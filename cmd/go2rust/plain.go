@@ -136,7 +136,7 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 			}
 			text = formatted
 		}
-		written["src/"+file] = text
+		written["src/"+file] = onOwnLines(text)
 	}
 	if fileAbove(o.top, "Cargo.toml") != "" {
 		written["Cargo.toml"] += "\n[workspace]\n"

@@ -231,3 +231,96 @@ func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
 		t.Errorf("the error is %v", err)
 	}
 }
+
+func TestAPlainOutputKeepsCommentsWhereTheyWere(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/comments\n\ngo 1.27\n",
+		"main.go": `// The file starts with a comment
+// of two lines.
+
+package main
+
+import "fmt"
+
+// limit has a comment.
+const limit = 3 // and one beside it
+
+// double has a comment
+// of two lines.
+func double(n int) int {
+	// Above a return.
+	return n * 2 // beside a return
+}
+
+func main() {
+	// Above a loop.
+	for i := 0; i < limit; i++ {
+		// First in a loop.
+		fmt.Println(double(i)) // beside a print
+		// Last in a loop.
+	}
+
+	list := [3]int{
+		// Above an element.
+		1,
+		2, // beside an element
+		// Above the last element.
+		3,
+	}
+	if list[0] == 1 {
+		// Alone in a branch.
+	} else {
+		fmt.Println("// not a comment")
+	}
+	fmt.Println(list[1])
+	// Last in main.
+}
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(err)
+	}
+	want := `// The file starts with a comment
+// of two lines.
+
+/// limit has a comment.
+pub const limit: isize = 3isize; // and one beside it
+
+/// double has a comment
+/// of two lines.
+pub fn double(mut n: isize) -> isize {
+    // Above a return.
+    return n * 2isize; // beside a return
+}
+
+fn main() {
+    // Above a loop.
+    {
+        let mut i: isize = 0isize;
+        while i < limit {
+            // First in a loop.
+            println!("{}", double(i)); // beside a print
+            // Last in a loop.
+            i += 1isize;
+        }
+    }
+    let mut list: [isize; 3] = [
+        // Above an element.
+        1isize, 2isize, // beside an element
+        // Above the last element.
+        3isize,
+    ];
+    if list[0] == 1isize {
+        // Alone in a branch.
+    } else {
+        println!("// not a comment");
+    }
+    println!("{}", list[1]);
+    // Last in main.
+}
+`
+	if got := readTree(t, out)["src/main.rs"]; !strings.HasSuffix(got, "\n"+want) {
+		t.Errorf("main.rs is\n%q", got)
+	}
+}
