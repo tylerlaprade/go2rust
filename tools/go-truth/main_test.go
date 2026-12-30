@@ -3,9 +3,11 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -185,6 +187,44 @@ func TestProgramThatHangsFails(t *testing.T) {
 	err := checker{runs: 1, timeout: 200 * time.Millisecond}.check(fixture(t, program, "", ""))
 	if err == nil || !strings.Contains(err.Error(), "still running") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestAProgramPastItsLimitIsSampledWithItsChildren(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("only macOS has sample")
+	}
+	parent := exec.Command("/bin/sh", "-c", "/bin/sleep 600 & echo $!; wait")
+	out, err := parent.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	var child int
+	if _, err := fmt.Fscan(out, &child); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	if err := sampleThenKill(parent.Process, t.TempDir(), &log); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(out); err != nil {
+		t.Fatal(err)
+	}
+	if err := parent.Wait(); err == nil {
+		t.Error("the program was not killed")
+	}
+	for _, want := range []string{
+		"Pages free:",
+		fmt.Sprintf("sample of process %d\n", parent.Process.Pid),
+		fmt.Sprintf("sample of process %d\n", child),
+		"nanosleep",
+	} {
+		if !strings.Contains(log.String(), want) {
+			t.Errorf("the log lacks %q:\n%s", want, log.String())
+		}
 	}
 }
 

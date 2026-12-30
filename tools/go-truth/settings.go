@@ -109,6 +109,7 @@ func (s settings) run(program, dir, place string, timeout time.Duration) (printe
 	}
 	cmd := exec.CommandContext(ctx, program)
 	cmd.WaitDelay = time.Second
+	cmd.Cancel = func() error { return sampleThenKill(cmd.Process, place, os.Stderr) }
 	cmd.Dir = own
 	if s.argument != "" {
 		cmd.Args = append(cmd.Args, s.argument)
