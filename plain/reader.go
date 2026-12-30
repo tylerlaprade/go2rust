@@ -136,7 +136,7 @@ func (e *writer) print(c *ast.CallExpr) string {
 		if d.Len() == 0 {
 			return ""
 		}
-		return e.prompt(&d)
+		return e.prompt(c, &d)
 	}
 	var parts []string
 	for _, x := range c.Args {
