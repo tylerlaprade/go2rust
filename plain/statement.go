@@ -112,7 +112,16 @@ func (e *writer) stmt(s ast.Stmt) string {
 	case *ast.BlockStmt:
 		return "{\n" + e.body(v) + "}\n"
 	case *ast.IfStmt:
-		code := "if " + e.expr(v.Cond) + " " + e.stmt(v.Body)
+		cond := e.expr(v.Cond)
+		guard := e.messageGuard(v)
+		if guard != nil {
+			cond = "let Some(" + e.name(guard) + ") = " + e.name(guard) + ".as_ref()"
+			e.borrows[guard] = byRef
+		}
+		code := "if " + cond + " " + e.stmt(v.Body)
+		if guard != nil {
+			delete(e.borrows, guard)
+		}
 		if v.Else != nil {
 			code += "else " + e.stmt(v.Else)
 		}

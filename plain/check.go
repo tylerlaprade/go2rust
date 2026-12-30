@@ -202,6 +202,9 @@ func (j *judge) file(f *ast.File) {
 	})
 }
 func (j *judge) nameStands(id *ast.Ident) bool {
+	if len(j.views) > 0 && slices.Contains([]string{"IntSlice", "Cell", "Rc", "Element", "grown_capacity"}, id.Name) {
+		return false
+	}
 	if id.Name == "GoString" || id.Name == "main_go" || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
@@ -439,6 +442,11 @@ func (j *judge) expression(e ast.Expr) {
 		j.name(id)
 	}
 	tv := j.TypesInfo.Types[e]
+	if tv.Type != nil && !tv.IsNil() && !failure(tv.Type) && !tv.IsType() && j.errorDestination(e) {
+		if _, tuple := tv.Type.(*types.Tuple); !tuple {
+			j.no(e, "a user-defined value is stored as an error")
+		}
+	}
 	if id, ok := e.(*ast.Ident); ok && j.TypesInfo.ObjectOf(id) != nil {
 		o := j.TypesInfo.ObjectOf(id)
 		switch o.(type) {
@@ -609,7 +617,7 @@ func (j *judge) name(id *ast.Ident) {
 		}
 		return
 	case *types.Nil:
-		if len(j.records) != 0 || j.elementPointers {
+		if (len(j.records) != 0 || j.elementPointers) && !j.errorDestination(id) {
 			j.no(id, "a shared pointer may be nil")
 		}
 		return
@@ -620,6 +628,12 @@ func (j *judge) name(id *ast.Ident) {
 }
 
 func (j *judge) call(c *ast.CallExpr) {
+	if len(c.Args) == 1 {
+		if _, tuple := j.TypesInfo.TypeOf(c.Args[0]).(*types.Tuple); tuple {
+			j.no(c, "one call supplies several arguments to another")
+			return
+		}
+	}
 	if j.errorCall(c) {
 		return
 	}
@@ -729,6 +743,9 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 
 func (j *judge) printable(a ast.Expr, verb string) bool {
 	t := j.TypesInfo.TypeOf(a)
+	if failure(t) {
+		return verb == "v"
+	}
 	if _, unnamed := types.Unalias(t).(*types.Basic); !unnamed {
 		return false
 	}

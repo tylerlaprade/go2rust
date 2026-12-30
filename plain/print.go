@@ -71,7 +71,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		}
 	}
 	id, _ := x.(*ast.Ident)
-	if failure(e.typ(x)) && !e.results.bound[e.TypesInfo.Uses[id]] {
+	if failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
 		d.args = append(d.args, e.describe(x))
 		return

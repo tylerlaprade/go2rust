@@ -79,6 +79,13 @@ func (s *scope) walk(list []*node) {
 			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1
+		case matches(list[i:], "if", "let", "Some", "(", "="):
+			s.walk(list[i+5 : block])
+			open := len(s.open)
+			s.declare(list[i+3].kids)
+			s.inside(list[block].kids)
+			s.open = s.open[:open]
+			i = block + 1
 		case n.text == "let":
 			statement := statements(list[i:])[0]
 			equals := slices.IndexFunc(statement, func(n *node) bool { return n.text == "=" })

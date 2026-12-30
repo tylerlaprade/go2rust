@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"go2rust/rules"
@@ -122,7 +123,7 @@ func (e *writer) errorWrap(c *ast.CallExpr) string {
 func (e *writer) errorIs(c *ast.CallExpr) string {
 	e.failureType()
 	e.helpers["is_failure"] = isFailure
-	return "is_failure(" + e.expr(c.Args[0]) + ".as_ref(), " + e.expr(c.Args[1]) + ".as_ref())"
+	return "is_failure(" + e.errorRef(c.Args[0]) + ", " + e.errorRef(c.Args[1]) + ")"
 }
 
 func (e *writer) describe(x ast.Expr) string {
@@ -152,4 +153,79 @@ func (e *writer) parseCause(which string) string {
 	}
 	e.helpers[name] = e.sentinelFunc(name, message)
 	return "Some(" + name + "())"
+}
+
+func (j *judge) errorDestination(x ast.Expr) bool {
+	parent := j.parents[x]
+	switch v := parent.(type) {
+	case *ast.ParenExpr:
+		return j.errorDestination(v)
+	case *ast.BinaryExpr:
+		return failure(j.TypesInfo.TypeOf(v.X)) || failure(j.TypesInfo.TypeOf(v.Y))
+	case *ast.AssignStmt:
+		if i := slices.Index(v.Rhs, x); i >= 0 && i < len(v.Lhs) {
+			return failure(j.TypesInfo.TypeOf(v.Lhs[i]))
+		}
+	case *ast.ValueSpec:
+		if i := slices.Index(v.Values, x); i >= 0 && i < len(v.Names) {
+			return failure(j.TypesInfo.TypeOf(v.Names[i]))
+		}
+	case *ast.ReturnStmt:
+		for n := j.parents[v]; n != nil; n = j.parents[n] {
+			if f, ok := n.(*ast.FuncDecl); ok {
+				rs := j.TypesInfo.Defs[f.Name].(*types.Func).Signature().Results()
+				i := slices.Index(v.Results, x)
+				return i >= 0 && i < rs.Len() && failure(rs.At(i).Type())
+			}
+		}
+	case *ast.CallExpr:
+		if sig, ok := j.TypesInfo.TypeOf(v.Fun).Underlying().(*types.Signature); ok {
+			i := slices.Index(v.Args, x)
+			return i >= 0 && i < sig.Params().Len() && failure(sig.Params().At(i).Type())
+		}
+	}
+	return false
+}
+
+func (e *writer) messageGuard(branch *ast.IfStmt) types.Object {
+	cond, ok := branch.Cond.(*ast.BinaryExpr)
+	if !ok || cond.Op != token.NEQ || !e.TypesInfo.Types[cond.Y].IsNil() {
+		return nil
+	}
+	obj, ok := e.object(cond.X).(*types.Var)
+	if !ok || !failure(obj.Type()) || isSentinel(obj) {
+		return nil
+	}
+	displayed := false
+	for n := range ast.Preorder(branch.Body) {
+		id, ok := n.(*ast.Ident)
+		if !ok || e.TypesInfo.Uses[id] != obj {
+			continue
+		}
+		call, ok := e.parents[id].(*ast.CallExpr)
+		if !ok {
+			return nil
+		}
+		switch e.functionName(call) {
+		case "fmt.Println", "fmt.Printf", "fmt.Sprintf":
+			displayed = true
+		case "errors.Is":
+		default:
+			return nil
+		}
+	}
+	if !displayed {
+		return nil
+	}
+	return obj
+}
+
+func (e *writer) errorRef(x ast.Expr) string {
+	if e.borrowed(x) == byRef {
+		return "Some(" + e.expr(x) + ")"
+	}
+	if e.TypesInfo.Types[x].IsNil() {
+		return "None"
+	}
+	return e.expr(x) + ".as_ref()"
 }
