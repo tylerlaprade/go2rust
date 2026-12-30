@@ -6,6 +6,7 @@ builds=(
     TestAMovedOutputBuildsAlone
     TestCargoTestDoesWhatGoTestDoes
     TestFoldersNamedAlike
+    TestPlainIntegersDoWhatGoDoes
     TestPlainProgramsDoWhatGoDoes
     TestProjectsCanShareATargetFolder
 )

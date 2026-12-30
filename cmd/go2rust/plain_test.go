@@ -69,7 +69,11 @@ func ran(cmd *exec.Cmd) (string, int, error) {
 var programName = regexp.MustCompile(`(?m)^name = "(.*)"$`)
 
 func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
-	programs := plainPrograms(t, "accepted")
+	plainProgramsMatchGo(t, plainPrograms(t, "accepted"), "dev")
+}
+
+func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...string) {
+	t.Helper()
 	workspace := t.TempDir()
 	saved := t.TempDir()
 	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
@@ -92,10 +96,12 @@ func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
 	if err := writeBelow(workspace, "Cargo.toml", []byte("[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n\n[profile.dev]\noverflow-checks = false\n")); err != nil {
 		t.Fatal(err)
 	}
-	build := exec.Command("cargo", "build", "--jobs", "3", "--target-dir", filepath.Join(workspace, "target"))
-	build.Dir = workspace
-	if out, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	for _, profile := range profiles {
+		build := exec.Command("cargo", "build", "--quiet", "--jobs", "3", "--profile", profile, "--target-dir", filepath.Join(workspace, "target"))
+		build.Dir = workspace
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")
@@ -115,15 +121,31 @@ func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", "debug", programName.FindStringSubmatch(string(manifest))[1])))
-		if err != nil {
-			return err
-		}
-		if got != want || exit != wantExit {
-			return fmt.Errorf("it printed\n%s\nand ended with %d; Go printed\n%s\nand should end with %d", got, exit, want, wantExit)
+		for _, profile := range profiles {
+			folder := profile
+			if profile == "dev" {
+				folder = "debug"
+			}
+			got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", folder, programName.FindStringSubmatch(string(manifest))[1])))
+			if err != nil {
+				return err
+			}
+			if got != want || exit != wantExit {
+				return fmt.Errorf("built for %s, it ended with %d and should end with %d; %s", profile, exit, wantExit, firstDifference(got, want))
+			}
 		}
 		return nil
 	})
+}
+
+func firstDifference(got, want string) string {
+	gotLines, wantLines := strings.Split(got, "\n"), strings.Split(want, "\n")
+	for i := range min(len(gotLines), len(wantLines)) {
+		if gotLines[i] != wantLines[i] {
+			return fmt.Sprintf("line %d is\n%s\nand in Go\n%s", i+1, gotLines[i], wantLines[i])
+		}
+	}
+	return fmt.Sprintf("it printed %d lines and Go %d", len(gotLines), len(wantLines))
 }
 
 func TestProgramsThatNeedTheLibraryKeepIt(t *testing.T) {
