@@ -16,6 +16,9 @@ func main(){
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
+	if strings.Contains(out.Files[0].Rust, "#![allow(") {
+		t.Fatal(out.Files[0].Rust)
+	}
 	for _, want := range []string{"std::fs::read", "args_os()", ".split_inclusive(", ".write_all("} {
 		if !strings.Contains(out.Files[0].Rust, want) {
 			t.Errorf("missing %q in %s", want, out.Files[0].Rust)

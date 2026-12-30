@@ -405,7 +405,7 @@ func (p *program) namesInCapitals() bool {
 	}
 	return somewhere(func(list []*node, i int) bool {
 		follows := i > 0 && (list[i-1].text == "fn" || list[i-1].text == "mod")
-		return badly(list[i].text) && (follows || i > 0 && list[i-1].text != "const" && matches(list[i+1:], ":"))
+		return badly(list[i].text) && (follows || (i == 0 || list[i-1].text != "const") && matches(list[i+1:], ":"))
 	})(p)
 }
 
@@ -427,7 +427,7 @@ func itemsOf(list []*node) map[string][]*node {
 				}
 				break
 			}
-			if slices.Contains([]string{"fn", "const", "struct"}, n.text) {
+			if slices.Contains([]string{"fn", "const", "struct", "type"}, n.text) {
 				items[item[i+1].text] = append(items[item[i+1].text], item[i+2:]...)
 				break
 			}

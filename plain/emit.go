@@ -173,6 +173,9 @@ func (e *writer) name(obj types.Object) string {
 }
 
 func (e *writer) rust(t types.Type) string {
+	if alias, ok := t.(*types.Alias); ok && alias.Obj().Pkg() == e.Package.Types {
+		return e.name(alias.Obj())
+	}
 	if failure(t) {
 		return e.failureType()
 	}
@@ -262,8 +265,31 @@ func literal(v constant.Value, t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked literal %s", v))
 }
 
+func publicType(t types.Type) bool {
+	switch t := types.Unalias(t).(type) {
+	case *types.Named:
+		return t.Obj().Exported() || t.Obj().Pkg() == nil
+	case *types.Slice:
+		return publicType(t.Elem())
+	case *types.Array:
+		return publicType(t.Elem())
+	case *types.Map:
+		return publicType(t.Key()) && publicType(t.Elem())
+	case *types.Pointer:
+		return publicType(t.Elem())
+	case *types.Signature:
+		for _, list := range []*types.Tuple{t.Params(), t.Results()} {
+			for v := range list.Variables() {
+				if !publicType(v.Type()) {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
 func visibility(obj types.Object) string {
-	if obj.Exported() {
+	if obj.Exported() && (obj.Pkg().Name() != "main" || publicType(obj.Type())) {
 		return "pub "
 	}
 	return ""

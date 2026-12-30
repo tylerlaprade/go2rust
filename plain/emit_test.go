@@ -56,3 +56,30 @@ func main(){s:=fmt.Sprintf(format, width); fmt.Println(s,width); x:=width; fmt.P
 		t.Fatal(rust)
 	}
 }
+
+func TestPrivateSignatureInMain(t *testing.T) {
+	p := checked(t, `package main
+type state struct{ N int }
+func New() state{return state{N:1}}
+func main(){_ = New()}`)
+	out := Emit(p)
+	if len(out.Refusals) != 0 {
+		t.Fatal(out.Refusals)
+	}
+	if strings.Contains(out.Files[0].Rust, "pub fn New") || !strings.Contains(out.Files[0].Rust, "non_snake_case") {
+		t.Fatal(out.Files[0].Rust)
+	}
+}
+
+func TestLocalTypeAlias(t *testing.T) {
+	p := checked(t, `package main
+type small = uint8
+func main(){var values [33]small; values[32]++}`)
+	out := Emit(p)
+	if len(out.Refusals) != 0 {
+		t.Fatal(out.Refusals)
+	}
+	if rust := out.Files[0].Rust; !strings.Contains(rust, "[small; 33]") || strings.Contains(rust, "dead_code") {
+		t.Fatal(rust)
+	}
+}

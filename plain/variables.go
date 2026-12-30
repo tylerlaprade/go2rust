@@ -25,7 +25,7 @@ func isAssignment(text string) bool {
 
 func (s *scope) declare(pattern []*node) {
 	var mut *node
-	for _, n := range pattern {
+	for i, n := range pattern {
 		switch {
 		case n.text == ":":
 			return
@@ -34,6 +34,8 @@ func (s *scope) declare(pattern []*node) {
 			continue
 		case isGroup(n):
 			s.declare(n.kids)
+		case matches(pattern[i+1:], "("):
+			continue
 		case word.MatchString(n.text) && n.text != "_" && !slices.Contains(keywords, n.text):
 			v := &variable{name: n.text, mut: mut, at: n, loops: s.loops}
 			s.all = append(s.all, v)

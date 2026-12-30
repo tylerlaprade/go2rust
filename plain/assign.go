@@ -69,7 +69,7 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 			e.helpers["int_capacity"] = sliceCapacity
 			return base + ".append([" + strings.Join(items, ", ") + "]);\n"
 		}
-		if len(items) == 1 {
+		if len(items) == 1 && e.TypesInfo.Types[s.Rhs[0].(*ast.CallExpr).Args[1]].Value == nil {
 			return base + ".push(" + items[0] + ");\n"
 		}
 		return base + ".extend([" + strings.Join(items, ", ") + "]);\n"
