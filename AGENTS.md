@@ -23,7 +23,7 @@ The goal is one finished transpiler that does what the project first promised.
 
 ## The Transpiler and the Old Code
 
-The transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/`, `order/` and `plain/`, above the runtime library in `rt/` (the crate `gort`). All translator work goes there. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
+The transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/`, `order/`, `prints/` and `plain/`, above the runtime library in `rt/` (the crate `gort`). All translator work goes there. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
 
 `go/` is the translator it replaces, called the old translator. It gets no new work. The translator now does what a user needs from it, so `go/`, its tests and its rules will be deleted. [go/AGENTS.md](go/AGENTS.md) holds the rules for that folder, and none of them apply outside it.
 
