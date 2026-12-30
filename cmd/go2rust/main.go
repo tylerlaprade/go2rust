@@ -250,7 +250,9 @@ func (t *translator) load() error {
 	}
 	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
 	if t.tree == nil {
+		listed := libraryPackages(slices.Concat(pkgs, t.shared))
 		t.printing.decide(slices.Concat(pkgs, t.shared))
+		t.shared = listed
 	} else {
 		if t.empty, err = trim(slices.Concat(pkgs, t.shared), t.keptAt); err != nil {
 			return err
