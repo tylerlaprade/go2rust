@@ -118,6 +118,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return e.withInit(v.Init, code)
 	case *ast.ForStmt:
+		if obj := e.ranges[v]; obj != nil {
+			return e.counted(v, obj)
+		}
 		t := e.target(v)
 		head := "loop"
 		if v.Cond != nil {
@@ -150,6 +153,9 @@ func (e *writer) counter(x ast.Expr) string {
 }
 
 func (e *writer) loop(v *ast.RangeStmt) string {
+	if scan, ok := e.scans[v]; ok {
+		return e.eachItem(v, v.Body, e.object(v.Key), scan)
+	}
 	k, a := e.counter(v.Key), e.counter(v.Value)
 	pattern := k
 	s := e.expr(v.X)
@@ -174,7 +180,10 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 	case *types.Slice, *types.Array:
 		if a == "_" {
-			over = "0.." + s + ".len() as isize"
+			over = "0.." + s + ".len()"
+			if k != "_" && !e.unsigned[e.object(v.Key)] {
+				over += " as isize"
+			}
 			break
 		}
 		over = e.value(v.X)
@@ -196,7 +205,16 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		pattern = a
 		if k != "_" {
 			pattern = tuple([]string{k, a})
-			over = "(0isize..).zip(" + over + ")"
+			if e.unsigned[e.object(v.Key)] {
+				if strings.HasPrefix(over, "&") {
+					over = over[1:] + ".iter()"
+				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") {
+					over += ".into_iter()"
+				}
+				over += ".enumerate()"
+			} else {
+				over = "(0isize..).zip(" + over + ")"
+			}
 		}
 	case *types.Map:
 		pattern = tuple([]string{k, a})
@@ -265,6 +283,9 @@ const (
 )
 
 func (e *writer) borrowed(x ast.Expr) borrow {
+	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
+		return byRef
+	}
 	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
 		return e.borrows[e.TypesInfo.ObjectOf(id)]
 	}

@@ -394,14 +394,10 @@ fn double(n: isize) -> isize {
 
 fn main() {
     // Above a loop.
-    {
-        let mut i: isize = 0isize;
-        while i < limit {
-            // First in a loop.
-            println!("{}", double(i)); // beside a print
-            // Last in a loop.
-            i += 1isize;
-        }
+    for i in 0isize..limit {
+        // First in a loop.
+        println!("{}", double(i)); // beside a print
+        // Last in a loop.
     }
     let list: [isize; 3] = [
         // Above an element.

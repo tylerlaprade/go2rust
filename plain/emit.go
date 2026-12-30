@@ -124,6 +124,7 @@ func finish(files []File) bool {
 }
 
 type writer struct {
+	counting
 	results results
 	*judge
 	*facts.Facts
@@ -269,6 +270,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
 		e.fn = e.Funcs[d]
+		e.countLoops(d.Body)
 		e.next = 0
 		out.WriteString(rules.DocMark(d.Pos()) + e.function(d) + rules.TrailingMark(d.Pos(), d.End()) + "\n")
 		e.fn = nil

@@ -79,6 +79,9 @@ func (e *writer) expr(x ast.Expr) string {
 	case *ast.SliceExpr:
 		return e.sliced(v)
 	case *ast.IndexExpr:
+		if item := e.items[v]; item != "" {
+			return item
+		}
 		if e.view(v.X) {
 			return e.expr(v.X) + "[" + e.index(v.Index) + "].get()"
 		}
@@ -150,6 +153,9 @@ func (e *writer) expr(x ast.Expr) string {
 		if err := e.errorCheck(v); err != "" {
 			return err
 		}
+		if e.unsigned[e.object(v.X)] || e.unsigned[e.object(v.Y)] {
+			return "(" + e.index(v.X) + " " + v.Op.String() + " " + e.index(v.Y) + ")"
+		}
 		if length := e.compareLength(v); length != "" {
 			return length
 		}
@@ -200,6 +206,12 @@ func (e *writer) fields(s string, t types.Type, path []int) string {
 func (e *writer) index(x ast.Expr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		return constant.ToInt(k).ExactString()
+	}
+	if e.unsigned[e.object(x)] {
+		return e.expr(x)
+	}
+	if e.builtin(x) == "len" {
+		return e.lengthOf(x.(*ast.CallExpr).Args[0])
 	}
 	if e.builtin(x) == "cap" {
 		e.helpers["int_capacity"] = sliceCapacity
@@ -306,10 +318,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			e.helpers["int_capacity"] = sliceCapacity
 			return "(" + e.expr(c.Args[0]) + ".capacity() as isize)"
 		case "len":
-			if e.isArgList(c.Args[0]) {
-				return "(std::env::args_os().count() as isize)"
-			}
-			return "(" + e.expr(c.Args[0]) + ".len() as isize)"
+			return "(" + e.lengthOf(c.Args[0]) + " as isize)"
 		case "make":
 			switch t := e.typ(c).Underlying().(type) {
 			case *types.Map:
@@ -372,6 +381,9 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		return ""
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
+		if e.positiveBound(y) {
+			return "(" + e.index(x) + " " + op.String() + " " + e.index(y) + ")"
+		}
 		return ""
 	}
 	list := e.expr(x.(*ast.CallExpr).Args[0])

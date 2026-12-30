@@ -20,6 +20,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
 		typ := e.rust(v.Type())
+		if e.unsigned[v] {
+			typ = "usize"
+		}
 		if e.view(id) {
 			typ = e.viewType()
 		}
@@ -30,7 +33,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	}
 	var values []string
 	for i, x := range right {
-		if e.view(left[i]) {
+		if e.unsigned[e.object(left[i])] {
+			values = append(values, e.index(x))
+		} else if e.view(left[i]) {
 			values = append(values, e.newView(x))
 		} else {
 			values = append(values, e.value(x))
