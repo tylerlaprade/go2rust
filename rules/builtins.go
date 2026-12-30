@@ -81,7 +81,7 @@ func (e *Emitter) builtin(x *ast.CallExpr, name string) string {
 		return fmt.Sprintf("gort::slice::copy(&%s, &%s)", recvU(0), src)
 	case "delete":
 		mt := core(e.typeOf(x.Args[0])).(*types.Map)
-		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key())) + MapMark
+		return fmt.Sprintf("%s.delete(&%s)", recvU(0), e.convert(x.Args[1], mt.Key()))
 	case "clear":
 		return recvU(0) + ".clear()"
 	case "close":
@@ -310,10 +310,10 @@ func (e *Emitter) arrayFill(x *ast.CompositeLit, u *types.Array) string {
 			v = kv.Value
 		}
 		store := fmt.Sprintf("%s[%d] = %s;\n", a, next, e.element(v, u.Elem()))
-		pre = append(pre, commentMark(el.Pos())+store+trailingMark(el.Pos(), el.End()))
+		pre = append(pre, CommentMark(el.Pos())+store+TrailingMark(el.Pos(), el.End()))
 		next++
 	}
-	return block(append(pre, commentMark(x.Rbrace)), a)
+	return block(append(pre, CommentMark(x.Rbrace)), a)
 }
 
 const mostOnGoStack = 64 << 10
@@ -335,13 +335,13 @@ func (e *Emitter) newLiteral(x *ast.CompositeLit, t types.Type) string {
 	}
 	p := e.fresh("p")
 	pre := []string{fmt.Sprintf("let %s = Ptr::<%s>::new_zero();\n", p, e.rustType(t))}
-	return block(append(pre, e.fill(x, t, p, "")...), commentMark(x.Rbrace)+p)
+	return block(append(pre, e.fill(x, t, p, "")...), CommentMark(x.Rbrace)+p)
 }
 
 func (e *Emitter) boxedLiteral(x *ast.CompositeLit, t types.Type) string {
 	b := e.fresh("b")
 	pre := []string{fmt.Sprintf("let mut %s: Box<%s> = Zero::zero();\n", b, e.rustType(t))}
-	return block(append(pre, e.fill(x, t, "", "*"+b)...), commentMark(x.Rbrace)+b)
+	return block(append(pre, e.fill(x, t, "", "*"+b)...), CommentMark(x.Rbrace)+b)
 }
 
 func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []string {
@@ -353,7 +353,7 @@ func (e *Emitter) fill(x *ast.CompositeLit, t types.Type, root, path string) []s
 			return e.fill(cl, t, root, path)
 		}
 		store := e.writePlace(root, path, e.element(value, t)) + ";\n"
-		return []string{commentMark(el.Pos()) + store + trailingMark(el.Pos(), el.End())}
+		return []string{CommentMark(el.Pos()) + store + TrailingMark(el.Pos(), el.End())}
 	}
 	var out []string
 	switch u := core(t).(type) {
@@ -405,11 +405,11 @@ func fieldNamed(st *types.Struct, name string) int {
 }
 
 func listItem(el ast.Expr, text string) string {
-	return commentMark(el.Pos()) + text + ",\n" + trailingMark(el.Pos(), el.End())
+	return CommentMark(el.Pos()) + text + ",\n" + TrailingMark(el.Pos(), el.End())
 }
 
 func listed(x *ast.CompositeLit, items []string) string {
-	return "\n" + strings.Join(items, "") + commentMark(x.Rbrace)
+	return "\n" + strings.Join(items, "") + CommentMark(x.Rbrace)
 }
 
 // element is one element of a composite literal; an element literal may
@@ -520,7 +520,7 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 	}
 	if len(fields) < st.NumFields() {
 		// The fields the literal leaves out are zero.
-		fields = append(fields, commentMark(x.Rbrace)+"..Zero::zero()")
+		fields = append(fields, CommentMark(x.Rbrace)+"..Zero::zero()")
 		return name + " {\n" + strings.Join(fields, "") + "}"
 	} else if n, ok := types.Unalias(t).(*types.Named); ok && len(unusedTypeParams(n.Origin(), n.Origin().Underlying().(*types.Struct))) > 0 {
 		fields = append(fields, phantomField+": std::marker::PhantomData,\n")

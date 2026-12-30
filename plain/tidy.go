@@ -163,14 +163,16 @@ func madeAndGiven(n *node) []*node {
 
 func isSpare(list []*node, i int) bool {
 	n := list[i]
-	if n.text != "(" || len(n.kids) == 0 || n.end != ")" || slices.ContainsFunc(n.kids, func(kid *node) bool { return kid.text == "," || kid.text == "{" }) {
+	if n.text != "(" || len(n.kids) == 0 || n.end != ")" || slices.ContainsFunc(n.kids, func(kid *node) bool {
+		return kid.text == "," || kid.text == "{" && i > 0 && (list[i-1].text == "if" || list[i-1].text == "while")
+	}) {
 		return false
 	}
 	return standsAlone(list, i)
 }
 
 func standsAlone(list []*node, i int) bool {
-	before := i == 0 || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while"}, list[i-1].text)
+	before := i == 0 || list[i-1].text == "{" || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while"}, list[i-1].text)
 	after := i == len(list)-1 || slices.Contains([]string{";", ",", "{"}, list[i+1].text)
 	return before && after
 }

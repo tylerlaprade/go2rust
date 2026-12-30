@@ -11,7 +11,7 @@ import (
 
 const LintHeader = "#![allow(arithmetic_overflow, clippy::all, dead_code, nonstandard_style, unconditional_panic, unreachable_code, unused_braces, unused_imports, unused_mut, unused_parens, unused_variables)]\n\n"
 
-const crateHeader = fileHeader + LintHeader + "use gort::prelude::*;\n"
+const crateHeader = FileHeader + LintHeader + "use gort::prelude::*;\n"
 
 // CrateRoot writes the root of a package's crate: its file modules and
 // the package initializer (imports first, then variables in Go's order,
@@ -91,7 +91,7 @@ func StartPackages(paths []string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString(fileHeader + startPackagesFunction)
+	b.WriteString(FileHeader + startPackagesFunction)
 	for _, path := range paths {
 		b.WriteString(startPackage(path))
 	}
@@ -101,7 +101,7 @@ func StartPackages(paths []string) string {
 
 func StartTestedPackages(paths []string) string {
 	var b strings.Builder
-	b.WriteString(fileHeader + "use gort::prelude::*;\n\n" + startPackagesFunction)
+	b.WriteString(FileHeader + "use gort::prelude::*;\n\n" + startPackagesFunction)
 	for _, path := range paths {
 		b.WriteString(startPackage(path))
 		if path == "testing" {

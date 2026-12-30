@@ -21,7 +21,7 @@ func (e *Emitter) rustType(t types.Type) string {
 		if isUintptr(t) {
 			return "gort::Uintptr"
 		}
-		return basicType(t)
+		return BasicType(t)
 	case *types.Named:
 		// A named interface is a newtype of Iface, as every named type is
 		// a newtype of its underlying type (4.6).
@@ -148,14 +148,14 @@ func (e *Emitter) tupleType(t *types.Tuple) string {
 // is c: a number's own Rust type, which for uintptr its newtype holds.
 func (e *Emitter) underType(c types.Type) string {
 	if b, ok := c.(*types.Basic); ok && isUintptr(b) {
-		return basicType(b)
+		return BasicType(b)
 	}
 	return e.rustType(c)
 }
 
 // basicType is the Rust type of a predeclared type's values as operands:
 // a uintptr's is what its newtype holds.
-func basicType(t *types.Basic) string {
+func BasicType(t *types.Basic) string {
 	switch t.Kind() {
 	case types.Bool, types.UntypedBool:
 		return "bool"
@@ -1085,10 +1085,10 @@ func (e *Emitter) zeroValue(t types.Type) string {
 				return "GoString::new()"
 			}
 			if b.Info()&types.IsInteger != 0 {
-				return e.wrap("0"+basicType(b), t)
+				return e.wrap("0"+BasicType(b), t)
 			}
 			if b.Info()&types.IsFloat != 0 {
-				return "0.0" + basicType(b)
+				return "0.0" + BasicType(b)
 			}
 		}
 	}

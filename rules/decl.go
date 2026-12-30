@@ -59,7 +59,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	}
 	tparams := e.typeParams(typeParamList(fn.Sig.TypeParams()))
 	res := e.tupleType(fn.Sig.Results())
-	head := fmt.Sprintf("%spub fn %s%s(%s)", docMark(d.Pos()), functionIdent(d), tparams, strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s%s(%s)", DocMark(d.Pos()), functionIdent(d), tparams, strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -84,7 +84,7 @@ func (e *Emitter) funcDecl(d *ast.FuncDecl) string {
 	if impl != "" {
 		out = impl + " {\n" + out + "}\n"
 	}
-	return out + trailingMark(d.Pos(), d.End()) + "\n"
+	return out + TrailingMark(d.Pos(), d.End()) + "\n"
 }
 
 func (e *Emitter) isEscapeIntrinsic(d *ast.FuncDecl) bool {
@@ -466,7 +466,7 @@ func (e *Emitter) nativeFunc(d *ast.FuncDecl) string {
 		args = append(args, n)
 	}
 	res := e.tupleType(sig.Results())
-	head := fmt.Sprintf("%spub fn %s(%s)", docMark(d.Pos()), functionIdent(d), strings.Join(params, ", "))
+	head := fmt.Sprintf("%spub fn %s(%s)", DocMark(d.Pos()), functionIdent(d), strings.Join(params, ", "))
 	if res != "()" {
 		head += " -> " + res
 	}
@@ -640,7 +640,7 @@ func (e *Emitter) genDecl(d *ast.GenDecl) (string, string) {
 		}
 	}
 	if d.Rparen.IsValid() && d.Tok != token.IMPORT {
-		b.WriteString(commentMark(d.Rparen))
+		b.WriteString(CommentMark(d.Rparen))
 	}
 	return b.String(), support.String()
 }
@@ -653,7 +653,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 		return "", ""
 	}
 	obj := e.facts.Types.Defs[s.Name].(*types.TypeName)
-	doc := docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
+	doc := DocMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End())
 	if obj.IsAlias() {
 		return fmt.Sprintf("%spub type %s%s = %s;\n\n", doc, e.objName(obj), aliasParams(obj.Type()), e.rustType(obj.Type())), ""
 	}
@@ -703,7 +703,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 	}
 	inner := e.rustType(u)
 	if b, ok := u.(*types.Basic); ok {
-		inner = basicType(b)
+		inner = BasicType(b)
 	}
 	if base != nil {
 		inner = e.rustType(base)
@@ -715,7 +715,7 @@ func (e *Emitter) typeSpec(s *ast.TypeSpec) (string, string) {
 		marker = fmt.Sprintf(", pub std::marker::PhantomData<fn() -> (%s,)>", strings.Trim(tparams, "<>"))
 		marked = " marked"
 	}
-	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]%s\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, typeMark(named), name, tparams, inner, marker)
+	decl := fmt.Sprintf("%s#[derive(Clone, Copy)]\n#[repr(transparent)]\npub struct %s%s(pub %s%s);\n\n", doc, name, tparams, inner, marker)
 	support := fmt.Sprintf("go_metadata! {\n    newtype %s%s(%s, %s)\n    %s%s => %s;\n%s}\n\n",
 		e.metadataName(named), marked, e.metadataHeader(named), kindOf(named), inner, flags, e.typeParts(named), e.goTypeImpls(named))
 	return decl, support
@@ -769,7 +769,7 @@ func typeArgsOf(n *types.Named) string {
 // (translation_rules.md 4.8).
 func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *types.Named, syntax ast.Expr) (string, string) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "#[derive(Clone, Copy)]%s\n#[repr(C)]\npub struct %s%s {\n", typeMark(named), name, tparams)
+	fmt.Fprintf(&b, "#[derive(Clone, Copy)]\n#[repr(C)]\npub struct %s%s {\n", name, tparams)
 	var fields strings.Builder
 	declared := fieldSyntax(syntax, st.NumFields())
 	for i := 0; i < st.NumFields(); i++ {
@@ -777,15 +777,15 @@ func (e *Emitter) structDecl(name, tparams string, st *types.Struct, named *type
 		fname := fieldIdent(st, i)
 		fields.WriteString(e.fieldRow(named, st, i))
 		if declared[i] != nil && (i == 0 || declared[i-1] != declared[i]) {
-			b.WriteString(docMark(declared[i].Pos()))
+			b.WriteString(DocMark(declared[i].Pos()))
 		}
 		fmt.Fprintf(&b, "    pub %s: %s,\n", fname, e.rustType(f.Type()))
 		if declared[i] != nil && (i == st.NumFields()-1 || declared[i+1] != declared[i]) {
-			b.WriteString(trailingMark(declared[i].Pos(), declared[i].End()))
+			b.WriteString(TrailingMark(declared[i].Pos(), declared[i].End()))
 		}
 	}
 	if body, ok := ast.Unparen(syntax).(*ast.StructType); ok {
-		b.WriteString(commentMark(body.Fields.Closing))
+		b.WriteString(CommentMark(body.Fields.Closing))
 	}
 	marker := ""
 	if unused := unusedTypeParams(named, st); len(unused) > 0 {
@@ -975,7 +975,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 		m := it.Method(i)
 		sig := m.Type().(*types.Signature)
 		if f := declared[m.Name()]; f != nil && (m.Exported() || m.Pkg() == e.pkg) {
-			b.WriteString(docMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
+			b.WriteString(DocMark(f.Pos()) + trailingAboveMark(f.Pos(), f.End()))
 		}
 		var ps, as, ts []string
 		for j := 0; j < sig.Params().Len(); j++ {
@@ -995,7 +995,7 @@ func (e *Emitter) interfaceDecl(name string, it *types.Interface, named *types.N
 			head, prefixComma(ts), res, methodIndex(ms, m), prefixComma(as))
 	}
 	if body, ok := ast.Unparen(syntax).(*ast.InterfaceType); ok {
-		b.WriteString(commentMark(body.Methods.Closing))
+		b.WriteString(CommentMark(body.Methods.Closing))
 	}
 	b.WriteString("}\n\n")
 	return b.String(), support.String()
@@ -1163,7 +1163,7 @@ func (e *Emitter) constSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	if !items {
 		return b.String()
 	}
-	return docMark(s.Pos()) + b.String() + trailingMark(s.Pos(), s.End())
+	return DocMark(s.Pos()) + b.String() + TrailingMark(s.Pos(), s.End())
 }
 
 func quotedNames(list string) []string {
@@ -1271,7 +1271,7 @@ func importedPointer(s *ast.ValueSpec, v *types.Var) string {
 // initializer's job, which assigns them in Go's order.
 func (e *Emitter) globalVarSpec(s *ast.ValueSpec, d *ast.GenDecl) string {
 	var b strings.Builder
-	b.WriteString(docMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End()))
+	b.WriteString(DocMark(s.Pos()) + trailingAboveMark(s.Pos(), s.End()))
 	for _, n := range s.Names {
 		if n.Name == "_" {
 			continue
@@ -1365,16 +1365,16 @@ func (e *Emitter) operandConst(v constant.Value, t types.Type) string {
 	case b.Info()&types.IsString != 0:
 		return goStringLit(constant.StringVal(v))
 	case b.Info()&types.IsInteger != 0:
-		return intLit(v, b)
+		return IntLit(v, b)
 	case b.Info()&types.IsFloat != 0:
-		return floatLit(v, b)
+		return FloatLit(v, b)
 	case b.Info()&types.IsComplex != 0:
 		re, _ := constant.Float64Val(constant.Real(v))
 		im, _ := constant.Float64Val(constant.Imag(v))
 		if b.Kind() == types.Complex64 {
-			return fmt.Sprintf("%s::new(%s, %s)", basicType(b), fmtFloat32(float32(re)), fmtFloat32(float32(im)))
+			return fmt.Sprintf("%s::new(%s, %s)", BasicType(b), fmtFloat32(float32(re)), fmtFloat32(float32(im)))
 		}
-		return fmt.Sprintf("%s::new(%s, %s)", basicType(b), fmtFloat(re), fmtFloat(im))
+		return fmt.Sprintf("%s::new(%s, %s)", BasicType(b), fmtFloat(re), fmtFloat(im))
 	}
 	return unsupported("constant", v)
 }

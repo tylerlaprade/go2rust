@@ -45,7 +45,7 @@ func plainPrograms(t *testing.T, kind string) map[string]string {
 func eachProgram(t *testing.T, programs map[string]string, do func(name, dir string) error) {
 	t.Helper()
 	var wg sync.WaitGroup
-	running := make(chan struct{}, 3)
+	running := make(chan struct{}, 2)
 	for name, dir := range programs {
 		wg.Add(1)
 		go func() {
@@ -109,7 +109,7 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 	cargo := func(args ...string) *exec.Cmd {
 		command := exec.Command("cargo", args...)
 		command.Dir = workspace
-		command.Env = append(os.Environ(), "RUSTFLAGS=", "CARGO_TARGET_DIR="+filepath.Join(workspace, "target"), "CARGO_BUILD_JOBS=3")
+		command.Env = append(os.Environ(), "RUSTFLAGS=", "CARGO_TARGET_DIR="+filepath.Join(workspace, "target"), "CARGO_BUILD_JOBS=2")
 		return command
 	}
 	for _, profile := range profiles {

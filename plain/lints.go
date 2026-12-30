@@ -456,7 +456,7 @@ func (p *program) keepsWhatNothingUses() bool {
 			reach(n.kids)
 		}
 	}
-	visit("main_go")
+	visit("main")
 	return len(reached) < len(items) || slices.ContainsFunc(p.files, func(file []*node) bool { return hasAnUnreadField(file, fields) })
 }
 

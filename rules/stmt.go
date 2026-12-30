@@ -52,15 +52,15 @@ func (e *Emitter) marked(s ast.Stmt, text string) string {
 	if text == "" {
 		return ""
 	}
-	return commentMark(s.Pos()) + posMark(s.Pos()) + text + trailingMark(s.Pos(), s.End())
+	return CommentMark(s.Pos()) + posMark(s.Pos()) + text + TrailingMark(s.Pos(), s.End())
 }
 
 func (e *Emitter) blockBody(b *ast.BlockStmt) string {
-	return e.stmtList(b.List) + commentMark(b.Rbrace)
+	return e.stmtList(b.List) + CommentMark(b.Rbrace)
 }
 
 func (e *Emitter) clauseBody(clause token.Pos, body []ast.Stmt) string {
-	return commentMark(clause) + e.stmtList(body)
+	return CommentMark(clause) + e.stmtList(body)
 }
 
 func (e *Emitter) stmtText(s ast.Stmt) string {
@@ -549,7 +549,7 @@ func (e *Emitter) update(l ast.Expr, op token.Token, rhs string, lt, rt types.Ty
 		mt := core(e.typeOf(m.X)).(*types.Map)
 		old := e.tmpName("old")
 		key, value := bare(e.convert(m.Index, mt.Key())), bare(e.applyOp(op, old, rhs, lt, rt))
-		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value)+MapMark+typeMark(mt.Elem()))) + ";\n"
+		return block(pre, placed(m.Lbrack, fmt.Sprintf("%s.update(%s, |%s| %s)", e.under(e.recvOperand(m.X), e.typeOf(m.X)), key, old, value))) + ";\n"
 	}
 	pre, root, path := e.target(l)
 	if len(pre) == 0 && updates(op, lt) && (root != "" || isSimple(path) || isSimple(rhs)) {
@@ -580,7 +580,7 @@ func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string
 	var v string
 	switch op {
 	case token.QUO, token.REM:
-		v = divide(op, e.divisionMark(lt)+lu, ru)
+		v = divide(op, lu, ru)
 	case token.SHL:
 		v = fmt.Sprintf("go_shl(%s, %s)", lu, ru)
 	case token.SHR:
@@ -588,7 +588,7 @@ func (e *Emitter) applyOp(op token.Token, l, r string, lt, rt types.Type) string
 	case token.AND_NOT:
 		v = fmt.Sprintf("(%s & !%s)", lu, ru)
 	default:
-		v = fmt.Sprintf("(%s %s%s %s)", lu, op, e.textMark(lt), ru)
+		v = fmt.Sprintf("(%s %s %s)", lu, op, ru)
 	}
 	return e.wrap(v, lt)
 }

@@ -34,25 +34,20 @@ func New(f *facts.Facts, pkg *types.Package) *Emitter {
 	return &Emitter{facts: f, pkg: pkg}
 }
 
-const fileHeader = "// Translated from Go by go2rust.\n\n"
+const FileHeader = "// Translated from Go by go2rust.\n\n"
 
 // File writes one Go file as a Rust module file.
 func (e *Emitter) File(f *ast.File) (program, tables string) {
-	program, tables = e.MarkedFile(f)
-	return WithoutPlainMarks(program), WithoutPlainMarks(tables)
-}
-
-func (e *Emitter) MarkedFile(f *ast.File) (program, tables string) {
 	var b, support strings.Builder
-	b.WriteString(fileHeader)
-	b.WriteString(packageMark(f.Package))
+	b.WriteString(FileHeader)
+	b.WriteString(PackageMark(f.Package))
 	b.WriteString("use gort::prelude::*;\n")
 	b.WriteString("use super::*;\n")
 	seen := map[string]bool{}
 	for _, imp := range f.Imports {
 		if use := e.importDecl(imp); use != "" && !seen[use] {
 			seen[use] = true
-			b.WriteString(commentMark(imp.Pos()) + use + trailingMark(imp.Pos(), imp.End()))
+			b.WriteString(CommentMark(imp.Pos()) + use + TrailingMark(imp.Pos(), imp.End()))
 		}
 	}
 	b.WriteString("\n")
@@ -66,7 +61,7 @@ func (e *Emitter) MarkedFile(f *ast.File) (program, tables string) {
 }
 
 func TypeTables(tables string) string {
-	return fileHeader + "use gort::prelude::*;\nuse super::*;\n\n" + tables
+	return FileHeader + "use gort::prelude::*;\nuse super::*;\n\n" + tables
 }
 
 func (e *Emitter) importDecl(imp *ast.ImportSpec) string {

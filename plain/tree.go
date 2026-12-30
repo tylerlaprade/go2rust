@@ -3,24 +3,17 @@ package plain
 import (
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
-
-	"go2rust/rules"
 )
 
 type node struct {
 	space, text, end string
-	value            string
 	kids             []*node
-
-	copied, literal, joins, fromMap, divides, loose, index bool
 }
 
 var (
-	lexeme  = regexp.MustCompile(`^(?:r#)?[\pL_][\pL\pN_]*|^[0-9](?:[\pL\pN_]|\.[0-9]|[eE]-)*|^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
+	lexeme  = regexp.MustCompile(`^(?:r#)?[\pL_][\pL\pN_]*|^[0-9](?:[\pL\pN_]|\.[0-9]|[eE]-)*|^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|<<=|>>=|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
 	between = regexp.MustCompile(`^(?:\s+|//[^\n]*|/\*(?s:.*?)\*/\n?)`)
-	comment = regexp.MustCompile("^/\\*\x01[CDHTU]")
 	word    = regexp.MustCompile(`^(?:r#)?[\pL_]`)
 )
 
@@ -32,27 +25,7 @@ func parse(rust string) ([]*node, string) {
 		in := open[len(open)-1]
 		if gap := between.FindString(rust); gap != "" {
 			rust = rust[len(gap):]
-			last := func() *node { return in.kids[len(in.kids)-1] }
-			mark := strings.TrimSuffix(gap, "\n")
-			switch mark {
-			case rules.CopyMark:
-				last().copied = true
-			case rules.TextMark:
-				last().joins = true
-			case rules.MapMark:
-				last().fromMap = true
-			case rules.DivideMark:
-				in.divides = true
-			default:
-				if value, found := rules.MarkedValue(mark); found {
-					last().value = value
-					last().literal = word.MatchString(last().text) && value[0] == '"'
-					continue
-				}
-				if !strings.HasPrefix(gap, "/*\x01") || comment.MatchString(gap) {
-					space += gap
-				}
-			}
+			space += gap
 			continue
 		}
 		t := lexeme.FindString(rust)
@@ -78,46 +51,12 @@ func isGroup(n *node) bool { return n.text == "(" || n.text == "[" || n.text == 
 func write(b *strings.Builder, list []*node) {
 	for _, n := range list {
 		b.WriteString(n.space)
-		if n.literal && n.text == `""` {
-			b.WriteString("String::new()")
-			continue
-		}
 		b.WriteString(n.text)
 		if isGroup(n) {
 			write(b, n.kids)
 			b.WriteString(n.end)
 		}
-		switch {
-		case n.literal:
-			b.WriteString(".to_string()")
-		case n.copied:
-			b.WriteString(".clone()")
-		}
 	}
-}
-
-func code(pattern string, holes ...[]*node) []*node {
-	list, _ := parse(pattern)
-	return fill(list, &holes)
-}
-
-func fill(list []*node, holes *[][]*node) []*node {
-	var out []*node
-	for _, n := range list {
-		if n.text == "$" {
-			for i, hole := range (*holes)[0] {
-				if i == 0 && hole.space == "" {
-					hole.space = n.space
-				}
-				out = append(out, hole)
-			}
-			*holes = (*holes)[1:]
-			continue
-		}
-		n.kids = fill(n.kids, holes)
-		out = append(out, n)
-	}
-	return out
 }
 
 func matches(list []*node, texts ...string) bool {
@@ -201,45 +140,4 @@ func operand(list []*node) []*node {
 		return list
 	}
 	return atom(list)
-}
-
-func bare(list []*node) []*node {
-	for len(list) == 1 && list[0].text == "(" && len(split(list[0].kids)) == 1 {
-		list = list[0].kids
-	}
-	return list
-}
-
-func borrow(list []*node) []*node {
-	if len(list) == 0 {
-		return list
-	}
-	last := list[len(list)-1]
-	last.copied, last.literal = false, false
-	if len(list) == 1 && last.text == "(" {
-		borrow(last.kids)
-	}
-	return list
-}
-
-func isLiteral(list []*node) bool { return len(list) == 1 && list[0].literal }
-
-func valueOf(list []*node) string {
-	if len(list) != 1 {
-		return ""
-	}
-	return list[0].value
-}
-
-func writtenOut(list []*node) (string, bool) {
-	value := valueOf(list)
-	return value, value != "" && !word.MatchString(list[0].text)
-}
-
-func textOf(value string) (string, bool) {
-	if !strings.HasPrefix(value, `"`) {
-		return value, false
-	}
-	text, err := strconv.Unquote(value)
-	return text, err == nil
 }

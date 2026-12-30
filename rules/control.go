@@ -195,7 +195,7 @@ func (e *Emitter) rangeOver(s *ast.RangeStmt, x string) string {
 		}
 		return fmt.Sprintf("{\nlet %s = %s;\n%s}\n", p, x, e.rangeLoop(s, head, bind(key, k, kt)+vbind, body))
 	case *types.Map:
-		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x) + MapMark
+		head = fmt.Sprintf("for (%s, %s) in %s.range()", k, v, x)
 		kt, vt = u.Key(), u.Elem()
 	case *types.Chan:
 		// The channel is evaluated once, before the loop.
@@ -620,7 +620,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 				fmt.Fprintf(&b, " else {\n%s}", e.clauseBody(def.Pos(), def.Body))
 			}
 		}
-		b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
+		b.WriteString("\n" + CommentMark(s.Body.Rbrace) + "}\n")
 		return b.String()
 	}
 	// With fallthrough: choose the clause first (the default when no case
@@ -656,7 +656,7 @@ func (e *Emitter) switchStmt(s *ast.SwitchStmt) string {
 		}
 		fmt.Fprintf(&b, "if %s == %d {\n%s%s}\n", clause, i+1, e.clauseBody(c.Pos(), body), next)
 	}
-	b.WriteString(commentMark(s.Body.Rbrace) + "}\n")
+	b.WriteString(CommentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -719,7 +719,7 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 			b.WriteString(" else ")
 		}
 		first = false
-		fmt.Fprintf(&b, "if %s {\n%s%s%s}", strings.Join(conds, " || "), commentMark(cc.Pos()), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
+		fmt.Fprintf(&b, "if %s {\n%s%s%s}", strings.Join(conds, " || "), CommentMark(cc.Pos()), e.caseBinding(cc, bound, val, e.typeOf(x)), e.stmtList(cc.Body))
 	}
 	if def != nil {
 		if !first {
@@ -727,9 +727,9 @@ func (e *Emitter) typeSwitch(s *ast.TypeSwitchStmt) string {
 		} else {
 			b.WriteString("{\n")
 		}
-		b.WriteString(commentMark(def.Pos()) + e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
+		b.WriteString(CommentMark(def.Pos()) + e.caseBinding(def, bound, val, e.typeOf(x)) + e.stmtList(def.Body) + "}")
 	}
-	b.WriteString("\n" + commentMark(s.Body.Rbrace) + "}\n")
+	b.WriteString("\n" + CommentMark(s.Body.Rbrace) + "}\n")
 	return b.String()
 }
 
@@ -1047,7 +1047,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 					bind.WriteString(e.store(l, e.convertValue(part, pt, e.typeOf(l))))
 				}
 			}
-			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s%s}\n", idx, got, commentMark(cc.Pos()), bind.String(), e.stmtList(cc.Body)))
+			arms = append(arms, fmt.Sprintf("(%d, %s) => {\n%s%s%s}\n", idx, got, CommentMark(cc.Pos()), bind.String(), e.stmtList(cc.Body)))
 		}
 		idx++
 	}
@@ -1055,7 +1055,7 @@ func (e *Emitter) selectStmt(s *ast.SelectStmt) string {
 		defaultArm = "_ => unreachable!(),\n"
 	}
 	arms = append(arms, defaultArm)
-	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), commentMark(s.Body.Rbrace))
+	fmt.Fprintf(&b, "match select(vec![%s], %v) {\n%s}\n%s}\n", strings.Join(cases, ", "), hasDefault, strings.Join(arms, ""), CommentMark(s.Body.Rbrace))
 	return b.String()
 }
 

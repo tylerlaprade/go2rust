@@ -1,0 +1,333 @@
+package plain
+
+import (
+	"fmt"
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+
+	"go2rust/rules"
+)
+
+func (e *writer) typ(x ast.Expr) types.Type { return e.TypesInfo.TypeOf(x) }
+
+func (e *writer) values(xs []ast.Expr) []string {
+	var args []string
+	for _, x := range xs {
+		args = append(args, e.value(x))
+	}
+	return args
+}
+
+func (e *writer) value(x ast.Expr) string {
+	s := e.expr(x)
+	tv := e.TypesInfo.Types[x]
+	if tv.Value != nil && tv.Value.Kind() == constant.String {
+		if constant.StringVal(tv.Value) == "" {
+			return "String::new()"
+		}
+		return s + ".to_string()"
+	}
+	if e.borrowed(x) == textLiteral {
+		return s + ".to_string()"
+	}
+	if tv.Addressable() && needsClone(tv.Type) {
+		return s + ".clone()"
+	}
+	return s
+}
+
+func (e *writer) ref(x ast.Expr) string {
+	s := e.expr(x)
+	if tv := e.TypesInfo.Types[x]; tv.Value != nil && tv.Value.Kind() == constant.String {
+		return s
+	}
+	if e.borrowed(x) != owned {
+		return s
+	}
+	return "&" + s
+}
+
+func (e *writer) expr(x ast.Expr) string {
+	tv := e.TypesInfo.Types[x]
+	if tv.Value != nil {
+		if id, ok := x.(*ast.Ident); ok {
+			if c, ok := e.TypesInfo.Uses[id].(*types.Const); ok && c.Pkg() == e.Package.Types && representable(c) && types.Identical(types.Default(c.Type()), types.Default(tv.Type)) {
+				return e.name(c)
+			}
+		}
+		return literal(tv.Value, tv.Type)
+	}
+	switch v := x.(type) {
+	case *ast.Ident:
+		return e.name(e.TypesInfo.ObjectOf(v))
+	case *ast.ParenExpr:
+		return e.expr(v.X)
+	case *ast.IndexExpr:
+		if m, ok := e.typ(v.X).Underlying().(*types.Map); ok {
+			copy := "copied"
+			if needsClone(m.Elem()) {
+				copy = "cloned"
+			}
+			read := e.expr(v.X) + ".get(" + e.ref(v.Index) + ")." + copy + "()"
+			if _, pair := tv.Type.(*types.Tuple); pair {
+				return read + ".map_or_else(Default::default, |v| (v, true))"
+			}
+			return read + ".unwrap_or_default()"
+		}
+		return e.expr(v.X) + "[" + e.index(v.Index) + "]"
+	case *ast.SelectorExpr:
+		sel := e.TypesInfo.Selections[v]
+		return e.fields(e.expr(v.X), sel.Recv(), sel.Index())
+	case *ast.CompositeLit:
+		return e.composite(v)
+	case *ast.CallExpr:
+		return e.apply(v)
+	case *ast.UnaryExpr:
+		a := e.expr(v.X)
+		switch v.Op {
+		case token.ADD:
+			return a
+		case token.SUB:
+			if is(tv.Type, types.IsUnsigned) {
+				return a + ".wrapping_neg()"
+			}
+			return "(-" + a + ")"
+		case token.XOR, token.NOT:
+			return "(!" + a + ")"
+		}
+	case *ast.BinaryExpr:
+		if length := e.compareLength(v); length != "" {
+			return length
+		}
+		left, right := e.expr(v.X), e.expr(v.Y)
+		if is(e.typ(v.X), types.IsString) {
+			if v.Op == token.ADD {
+				return "(" + e.value(v.X) + " + " + e.ref(v.Y) + ")"
+			}
+			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != owned || e.borrowed(v.Y) != owned {
+				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
+					left += ".as_str()"
+				}
+				if e.TypesInfo.Types[v.Y].Value == nil && e.borrowed(v.Y) != textLiteral {
+					right += ".as_str()"
+				}
+			}
+		}
+		return binary(v.Op, e.typ(v.X), left, right, e.TypesInfo.Types[v.Y].Value)
+	}
+	panic(fmt.Sprintf("plain: unchecked expression %T", x))
+}
+
+func binary(op token.Token, t types.Type, left, right string, k constant.Value) string {
+	if (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0) {
+		if op == token.QUO {
+			return left + ".wrapping_div(" + right + ")"
+		}
+		return left + ".wrapping_rem(" + right + ")"
+	}
+	if op == token.AND_NOT {
+		return "(" + left + " & !" + right + ")"
+	}
+	return "(" + left + " " + op.String() + " " + right + ")"
+}
+
+func (e *writer) fields(s string, t types.Type, path []int) string {
+	for _, i := range path {
+		if p, ok := t.Underlying().(*types.Pointer); ok {
+			t = p.Elem()
+		}
+		field := t.Underlying().(*types.Struct).Field(i)
+		s += "." + e.name(field)
+		t = field.Type()
+	}
+	return s
+}
+
+func (e *writer) index(x ast.Expr) string {
+	if k := e.TypesInfo.Types[x].Value; k != nil {
+		return constant.ToInt(k).ExactString()
+	}
+	a := e.expr(x)
+	if types.Identical(e.typ(x), types.Typ[types.Uint]) {
+		return a
+	}
+	return "(" + a + " as usize)"
+}
+
+func (e *writer) composite(x *ast.CompositeLit) string {
+	t := e.typ(x)
+	var items []string
+	switch v := t.Underlying().(type) {
+	case *types.Struct:
+		for i, expr := range x.Elts {
+			field := v.Field(i)
+			if kv, ok := expr.(*ast.KeyValueExpr); ok {
+				field = e.TypesInfo.Uses[kv.Key.(*ast.Ident)].(*types.Var)
+				expr = kv.Value
+			}
+			items = append(items, e.name(field)+": "+e.value(expr))
+		}
+		if len(items) < v.NumFields() {
+			items = append(items, "..Default::default()")
+		}
+		return "(" + e.rust(t) + " { " + strings.Join(items, ", ") + " })"
+	case *types.Map:
+		e.maps = true
+		if len(x.Elts) == 0 {
+			return "HashMap::new()"
+		}
+		for _, expr := range x.Elts {
+			kv := expr.(*ast.KeyValueExpr)
+			items = append(items, "("+e.value(kv.Key)+", "+e.value(kv.Value)+")")
+		}
+		return "HashMap::from([" + strings.Join(items, ", ") + "])"
+	case *types.Array:
+		if len(x.Elts) == 0 {
+			if !long(t) {
+				return "<" + e.rust(t) + ">::default()"
+			}
+			return e.zero(t)
+		}
+		return e.elements(x, v.Elem(), v.Len())
+	case *types.Slice:
+		return e.elements(x, v.Elem(), e.length(x))
+	}
+	panic(fmt.Sprintf("plain: unchecked literal %s", t))
+}
+
+func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) string {
+	items := make([]string, length)
+	keyed := slices.ContainsFunc(x.Elts, func(el ast.Expr) bool { _, ok := el.(*ast.KeyValueExpr); return ok })
+	i := 0
+	var pre strings.Builder
+	for _, expr := range x.Elts {
+		if kv, ok := expr.(*ast.KeyValueExpr); ok {
+			n, _ := constant.Int64Val(constant.ToInt(e.TypesInfo.Types[kv.Key].Value))
+			i = int(n)
+			expr = kv.Value
+		}
+		s := e.value(expr)
+		if keyed && e.TypesInfo.Types[expr].Value == nil {
+			name := e.temp("element")
+			fmt.Fprintf(&pre, "let %s = %s;\n", name, s)
+			s = name
+		}
+		items[i] = rules.CommentMark(expr.Pos()) + s + ",\n" + rules.TrailingMark(expr.Pos(), expr.End())
+		i++
+	}
+	for i, v := range items {
+		if v == "" {
+			items[i] = e.zero(elem) + ", "
+		}
+	}
+	array := "[" + strings.Join(items, "") + "]"
+	if _, ok := e.typ(x).Underlying().(*types.Slice); ok {
+		array = "vec!" + array
+	}
+	if pre.Len() > 0 {
+		return "{ " + pre.String() + array + " }"
+	}
+	return array
+}
+
+func (e *writer) apply(c *ast.CallExpr) string {
+	if e.TypesInfo.Types[c.Fun].IsType() {
+		x := c.Args[0]
+		if types.Identical(e.typ(x).Underlying(), e.typ(c).Underlying()) {
+			return e.value(x)
+		}
+		return "(" + e.value(x) + " as " + e.rust(e.typ(c)) + ")"
+	}
+	if name := e.builtin(c); name != "" {
+		switch name {
+		case "len":
+			return "(" + e.expr(c.Args[0]) + ".len() as isize)"
+		case "make":
+			switch t := e.typ(c).Underlying().(type) {
+			case *types.Map:
+				e.maps = true
+				return "HashMap::new()"
+			case *types.Slice:
+				if len(c.Args) == 3 {
+					return "Vec::with_capacity(" + e.index(c.Args[2]) + ")"
+				}
+				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
+			}
+		case "delete":
+			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
+		}
+	}
+	var name string
+	switch f := ast.Unparen(c.Fun).(type) {
+	case *ast.Ident:
+		name = e.name(e.TypesInfo.Uses[f])
+	case *ast.SelectorExpr:
+		obj := e.TypesInfo.Uses[f.Sel]
+		if sel := e.TypesInfo.Selections[f]; sel != nil {
+			if sel.Kind() == types.MethodExpr {
+				name = e.rust(sel.Recv()) + "::" + e.name(obj)
+			} else {
+				path := sel.Index()
+				name = e.fields(e.value(f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
+			}
+		} else {
+			return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
+		}
+	default:
+		panic(fmt.Sprintf("plain: unchecked call %T", f))
+	}
+	return name + "(" + strings.Join(e.values(c.Args), ", ") + ")"
+}
+
+func (e *writer) compareLength(v *ast.BinaryExpr) string {
+	if !slices.Contains([]token.Token{token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ}, v.Op) {
+		return ""
+	}
+	x, y, op := v.X, v.Y, v.Op
+	if e.builtin(y) == "len" && e.builtin(x) != "len" {
+		x, y = y, x
+		switch op {
+		case token.GTR:
+			op = token.LSS
+		case token.LSS:
+			op = token.GTR
+		case token.LEQ:
+			op = token.GEQ
+		case token.GEQ:
+			op = token.LEQ
+		}
+	}
+	if e.builtin(x) != "len" || e.TypesInfo.Types[x].Value != nil {
+		return ""
+	}
+	list := e.expr(x.(*ast.CallExpr).Args[0])
+	if e.builtin(y) == "len" && e.TypesInfo.Types[y].Value == nil {
+		return "(" + list + ".len() " + op.String() + " " + e.expr(y.(*ast.CallExpr).Args[0]) + ".len())"
+	}
+	k := e.TypesInfo.Types[y].Value
+	if k == nil || constant.Sign(k) < 0 {
+		return ""
+	}
+	n := constant.ToInt(k).ExactString()
+	if n == "0" {
+		switch op {
+		case token.EQL, token.LEQ:
+			return list + ".is_empty()"
+		case token.NEQ, token.GTR:
+			return "!" + list + ".is_empty()"
+		}
+	}
+	if n == "1" {
+		switch op {
+		case token.LSS:
+			return list + ".is_empty()"
+		case token.GEQ:
+			return "!" + list + ".is_empty()"
+		}
+	}
+	return "(" + list + ".len() " + op.String() + " " + n + ")"
+}

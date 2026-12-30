@@ -19,11 +19,23 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-var library = map[string]string{
-	"fmt":     "Println Printf Sprintf",
-	"math":    "Sqrt Abs Floor Ceil Trunc Pi E MaxInt MinInt MaxInt8 MinInt8 MaxInt16 MinInt16 MaxInt32 MinInt32 MaxInt64 MinInt64 MaxUint8 MaxUint16 MaxUint32 MaxUint64",
-	"strings": "Contains HasPrefix HasSuffix TrimSpace",
-	"strconv": "Itoa",
+func (j *judge) imports(path string) bool {
+	for key := range j.functions {
+		if strings.HasPrefix(key, path+".") {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) supports(obj types.Object) bool {
+	if obj.Parent() != obj.Pkg().Scope() {
+		return false
+	}
+	if _, ok := obj.(*types.Const); ok {
+		return j.imports(obj.Pkg().Path())
+	}
+	return j.functions[obj.Pkg().Path()+"."+obj.Name()] != nil
 }
 
 type Refusal struct {
@@ -45,13 +57,16 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	j := &judge{Package: p, parents: map[ast.Node]ast.Node{}}
+	j := &judge{Package: p, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
 		return j
 	}
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
+	}
+	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
+		j.no(p.Syntax[0], "the program has no main function")
 	}
 	if p.Name != "main" {
 		j.no(p.Syntax[0], "it isn't a program")
@@ -69,8 +84,9 @@ func inspect(p *packages.Package) *judge {
 
 type judge struct {
 	*packages.Package
-	parents map[ast.Node]ast.Node
-	whys    []Refusal
+	parents   map[ast.Node]ast.Node
+	whys      []Refusal
+	functions map[string]libraryRule
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
@@ -129,7 +145,7 @@ func (j *judge) file(f *ast.File) {
 	})
 	ast.Inspect(f, func(n ast.Node) bool {
 		if imp, ok := n.(*ast.ImportSpec); ok {
-			if path, err := strconv.Unquote(imp.Path.Value); err == nil && library[path] == "" {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) {
 				j.no(imp, "it imports "+path)
 			}
 			if imp.Name != nil && imp.Name.Name == "." {
@@ -233,10 +249,20 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.GoStmt:
 		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
+		if _, ok := n.Type.(*ast.StructType); !ok && !n.Assign.IsValid() {
+			if _, ok := j.TypesInfo.Defs[n.Name].Type().Underlying().(*types.Struct); ok {
+				j.no(n, "a new record type is defined from another record")
+			}
+		}
 		if long(j.TypesInfo.Defs[n.Name].Type()) {
 			j.no(n, "a named type is a long array")
 		}
 	case *ast.FuncDecl:
+		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
+			if _, ok := recv.Type().Underlying().(*types.Struct); !ok {
+				j.no(n, "a method needs a receiver other than a record")
+			}
+		}
 		if n.Body == nil || n.Name.Name == "init" || n.Type.TypeParams != nil {
 			j.no(n, "a function has no body, has type parameters or is init")
 		}
@@ -486,7 +512,7 @@ func (j *judge) name(id *ast.Ident) {
 	case *types.Nil:
 		j.no(id, "it uses nil")
 	}
-	if o.Pkg() != nil && o.Pkg() != j.Types && (o.Parent() != o.Pkg().Scope() || !slices.Contains(strings.Fields(library[o.Pkg().Path()]), o.Name())) {
+	if o.Pkg() != nil && o.Pkg() != j.Types && !j.supports(o) {
 		j.no(id, "it uses "+o.Pkg().Path()+"."+o.Name())
 	}
 }

@@ -125,18 +125,11 @@ func (e *Emitter) fieldPositions(base ast.Expr, indexes []int) []token.Pos {
 }
 
 func (e *Emitter) readAt(place ast.Expr, root, path string, t types.Type) string {
-	return placedAcross(e.accessPositions(place), e.readPlace(root, path, t)+e.mapMark(place))
+	return placedAcross(e.accessPositions(place), e.readPlace(root, path, t))
 }
 
 func (e *Emitter) writeAt(place ast.Expr, root, path, value string) string {
-	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value)+e.mapMark(place))
-}
-
-func (e *Emitter) mapMark(place ast.Expr) string {
-	if _, ok := e.mapIndex(place); ok {
-		return MapMark
-	}
-	return ""
+	return placedAcross(e.accessPositions(place), e.writePlace(root, path, value))
 }
 
 func (e *Emitter) addrAt(place ast.Expr, root, path string) string {
@@ -167,19 +160,19 @@ func entryMark(body *ast.BlockStmt) string {
 
 const noFunctionMark = "/*\x01N*/\n"
 
-func commentMark(p token.Pos) string {
+func CommentMark(p token.Pos) string {
 	return fmt.Sprintf("/*\x01C%d*/\n", p)
 }
 
-func docMark(p token.Pos) string {
+func DocMark(p token.Pos) string {
 	return fmt.Sprintf("/*\x01D%d*/\n", p)
 }
 
-func packageMark(p token.Pos) string {
+func PackageMark(p token.Pos) string {
 	return fmt.Sprintf("/*\x01H%d*/\n", p)
 }
 
-func trailingMark(from, to token.Pos) string {
+func TrailingMark(from, to token.Pos) string {
 	return fmt.Sprintf("/*\x01T%d:%d*/\n", from, to)
 }
 

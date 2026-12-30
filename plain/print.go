@@ -1,0 +1,139 @@
+package plain
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/types"
+	"strings"
+
+	"go2rust/rules"
+)
+
+type libraryRule func(*writer, *ast.CallExpr) string
+
+func libraryFunctions() map[string]libraryRule {
+	return map[string]libraryRule{
+		"math.Sqrt":         methodCall("sqrt"),
+		"math.Abs":          methodCall("abs"),
+		"math.Ceil":         methodCall("ceil"),
+		"math.Floor":        methodCall("floor"),
+		"math.Trunc":        methodCall("trunc"),
+		"strconv.Itoa":      methodCall("to_string"),
+		"strings.Contains":  predicate("contains"),
+		"strings.HasPrefix": predicate("starts_with"),
+		"strings.HasSuffix": predicate("ends_with"),
+		"strings.TrimSpace": methodCall("trim().to_string"),
+		"fmt.Printf":        (*writer).printf,
+		"fmt.Println":       (*writer).println,
+		"fmt.Sprintf":       (*writer).sprintf,
+	}
+}
+
+func methodCall(name string) libraryRule {
+	return func(e *writer, c *ast.CallExpr) string {
+		return e.expr(c.Args[0]) + "." + name + "()"
+	}
+}
+
+func predicate(name string) libraryRule {
+	return func(e *writer, c *ast.CallExpr) string {
+		return e.expr(c.Args[0]) + "." + name + "(" + e.ref(c.Args[1]) + ")"
+	}
+}
+
+func (e *writer) libraryCall(key string, c *ast.CallExpr) string {
+	return e.functions[key](e, c)
+}
+
+type display struct {
+	strings.Builder
+	args []string
+}
+
+func (d *display) show(e *writer, x ast.Expr, form string) {
+	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" {
+		switch k.Kind() {
+		case constant.String:
+			d.WriteString(braced(constant.StringVal(k)))
+			return
+		case constant.Bool, constant.Int:
+			d.WriteString(k.ExactString())
+			return
+		}
+	}
+	s := e.expr(x)
+	if call, ok := x.(*ast.CallExpr); ok {
+		if f, ok := call.Fun.(*ast.SelectorExpr); ok {
+			o := e.TypesInfo.Uses[f.Sel]
+			switch o.Pkg().Path() + "." + o.Name() {
+			case "strconv.Itoa":
+				s = e.expr(call.Args[0])
+			case "strings.TrimSpace":
+				s = e.expr(call.Args[0]) + ".trim()"
+			}
+		}
+	}
+	if id, ok := x.(*ast.Ident); ok && !strings.HasPrefix(s, "r#") && s != "_" {
+		if _, ok := e.TypesInfo.Uses[id].(*types.Var); ok && s == id.Name {
+			d.WriteString("{" + s + form[1:])
+			return
+		}
+	}
+	d.WriteString(form)
+	d.args = append(d.args, s)
+}
+
+func (d *display) write(macro string) string {
+	args := d.args
+	if d.Len() != 0 || macro == "format" {
+		args = append([]string{rules.TextLiteral(d.String())}, args...)
+	}
+	return macro + "!(" + strings.Join(args, ", ") + ")"
+}
+
+func (e *writer) println(c *ast.CallExpr) string {
+	var d display
+	for i, a := range c.Args {
+		if i > 0 {
+			d.WriteString(" ")
+		}
+		d.show(e, a, "{}")
+	}
+	return d.write("println")
+}
+
+func (e *writer) pattern(c *ast.CallExpr, format string) *display {
+	d := &display{}
+	args := c.Args[1:]
+	for {
+		before, after, found := strings.Cut(format, "%")
+		d.WriteString(braced(before))
+		if !found {
+			return d
+		}
+		m := verb.FindStringSubmatch("%" + after)
+		format = after[len(m[0])-1:]
+		if m[3] == "" {
+			d.WriteString("%")
+			continue
+		}
+		d.show(e, args[0], shape(m[1], m[2], m[3]))
+		args = args[1:]
+	}
+}
+
+func (e *writer) printf(c *ast.CallExpr) string {
+	s := constant.StringVal(e.TypesInfo.Types[c.Args[0]].Value)
+	if s == "" {
+		return ""
+	}
+	return e.pattern(c, strings.TrimSuffix(s, "\n")).write("println")
+}
+
+func (e *writer) sprintf(c *ast.CallExpr) string {
+	s := constant.StringVal(e.TypesInfo.Types[c.Args[0]].Value)
+	if s == "" {
+		return "String::new()"
+	}
+	return e.pattern(c, s).write("format")
+}

@@ -7,12 +7,8 @@ import (
 )
 
 func translatedFrom(items string) (rust, lints string, overflows bool, left string) {
-	files := []File{{Module: "main_go", Main: true, Rust: marked("// Translated from Go by go2rust.\n\nuse gort::prelude::*;\n\n" + items + "\n")}}
-	names := map[string]bool{}
-	for _, name := range strings.Fields("a b c d f g l n p s t x y T X P main") {
-		names[name] = true
-	}
-	overflows, left = Swap(files, names)
+	files := []File{{Main: true, Rust: fileStart + items + "\n"}}
+	overflows = finish(files)
 	rust = strings.TrimSpace(strings.TrimPrefix(files[0].Rust, "// Translated from Go by go2rust."))
 	if rest, found := strings.CutPrefix(rust, "#![allow("); found {
 		lints, rust, _ = strings.Cut(rest, `)]`)
@@ -35,7 +31,7 @@ func TestASmallProgramIsTidy(t *testing.T) {
 		{"a copy that only changes", `for (k1, mut x) in l.into_iter().enumerate() { x.y = b; }`, `for mut x in l.into_iter() { x.y = b; }`, "unused_assignments, unused_variables"},
 		{"a counter somebody reads", `for (k1, v2) in l.into_iter().enumerate() { f(k1, v2); }`, `for (k1, v2) in l.into_iter().enumerate() { f(k1, v2); }`, ""},
 	} {
-		got, lints, _, left := translatedFrom("pub fn main_go() { " + tidy.from + " }")
+		got, lints, _, left := translatedFrom("fn main() { " + tidy.from + " }")
 		if want := "fn main() { " + tidy.to + " }"; strings.Join(strings.Fields(got), " ") != want || lints != tidy.lints || left != "" {
 			t.Errorf("%s:\n%s\nallowing %q%s\nand not\n%s\nallowing %q", tidy.name, got, lints, left, want, tidy.lints)
 		}
@@ -53,7 +49,7 @@ func TestAFunctionEndsInItsResult(t *testing.T) {
 		`loop { return a; }`:  `loop { return a; }`,
 		`return { f(a); b };`: `return { f(a); b };`,
 	} {
-		got, _, _, left := translatedFrom("pub fn g(a: T, b: T, c: T) -> T { " + from + " } pub fn main_go() { g(a, b, c); }")
+		got, _, _, left := translatedFrom("pub fn g(a: T, b: T, c: T) -> T { " + from + " } fn main() { g(a, b, c); }")
 		if want := "pub fn g(a: T, b: T, c: T) -> T { " + to + " } fn main() { g(a, b, c); }"; strings.Join(strings.Fields(got), " ") != want || left != "" {
 			t.Errorf("%s becomes\n%s%s\nand not\n%s", from, got, left, want)
 		}
@@ -119,7 +115,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 			t.Errorf("%s has no example that sets it off", lint.name)
 			continue
 		}
-		list, _ := parse(items + " pub fn main_go() { " + statements + " }")
+		list, _ := parse(items + " fn main() { " + statements + " }")
 		list, variables := settled(list)
 		if p := (&program{files: [][]*node{list}, variables: variables}); !slices.Contains(p.named(), lint.name) {
 			t.Errorf("%s isn't named for\n%s%s", lint.name, statements, items)
@@ -145,7 +141,7 @@ func TestOnlyWholeNumbersThatCanOverflowNeedTheSetting(t *testing.T) {
 		`a *= b;`:                      true,
 		`f(l[(n - 1isize) as usize]);`: true,
 	} {
-		if _, _, overflows, left := translatedFrom("pub fn main_go() { " + statement + " }"); overflows != needed || left != "" {
+		if _, _, overflows, left := translatedFrom("fn main() { " + statement + " }"); overflows != needed || left != "" {
 			t.Errorf("%s: %v %s", statement, overflows, left)
 		}
 	}

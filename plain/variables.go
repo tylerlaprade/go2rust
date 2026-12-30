@@ -59,6 +59,13 @@ func (s *scope) walk(list []*node) {
 	for i := 0; i < len(list); {
 		block := blockIn(list, i)
 		switch n := list[i]; {
+		case strings.HasPrefix(n.text, `"`):
+			for _, v := range s.open {
+				if strings.Contains(n.text, "{"+v.name+"}") || strings.Contains(n.text, "{"+v.name+":") {
+					v.read = true
+				}
+			}
+			i++
 		case n.text == "struct" || n.text == "const" || n.text == "use" || n.text == "mod":
 			i += len(statements(list[i:])[0])
 		case n.text == "fn":

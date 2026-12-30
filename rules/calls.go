@@ -166,9 +166,6 @@ func (e *Emitter) methodCall(x *ast.CallExpr, fun *ast.SelectorExpr, sel *types.
 		return block(append(rpre, pre...), e.ifaceCall(static, m, recv, args))
 	}
 	recv, rpre := e.receiver(fun.X, sel)
-	if e.isAddressable(fun.X) && holdsText(sig.Recv().Type()) {
-		recv += CopyMark
-	}
 	pre, args := e.args(x, e.instantiatedSig(fun.Sel, sig))
 	return block(append(rpre, pre...), e.methodName(m, fun.Sel)+"("+strings.Join(append([]string{recv}, args...), ", ")+")")
 }
@@ -490,7 +487,7 @@ func (e *Emitter) conversion(x *ast.CallExpr) string {
 		if tu.(*types.Basic).Kind() == types.Complex64 {
 			part = types.Typ[types.Float32]
 		}
-		r = fmt.Sprintf("%s::new(%s, 0.0)", basicType(tu.(*types.Basic)), numericConversion(v, fu.(*types.Basic), part))
+		r = fmt.Sprintf("%s::new(%s, 0.0)", BasicType(tu.(*types.Basic)), numericConversion(v, fu.(*types.Basic), part))
 	case isNumeric(tu) && isNumeric(fu):
 		r = numericConversion(v, fu.(*types.Basic), tu.(*types.Basic))
 	case isUnsafePointer(tu) || isUnsafePointer(fu):
@@ -579,7 +576,7 @@ func isRuneSlice(t types.Type) bool {
 
 // numericConversion converts between numeric types as Go does.
 func numericConversion(v string, from, to *types.Basic) string {
-	ft, tt := basicType(from), basicType(to)
+	ft, tt := BasicType(from), BasicType(to)
 	switch {
 	case to.Info()&types.IsComplex != 0:
 		if from.Info()&types.IsComplex != 0 {
@@ -609,7 +606,7 @@ func (e *Emitter) unsafeConversion(v string, from, to types.Type) string {
 	case isUnsafePointer(to) && isIntegerType(core(from)):
 		return "UPtr::from_addr(" + v + " as usize)"
 	case isIntegerType(core(to)) && isUnsafePointer(from):
-		return "(" + v + ".addr() as " + basicType(core(to).(*types.Basic)) + ")"
+		return "(" + v + ".addr() as " + BasicType(core(to).(*types.Basic)) + ")"
 	}
 	return v
 }

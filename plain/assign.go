@@ -1,0 +1,132 @@
+package plain
+
+import (
+	"fmt"
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+func (e *writer) bind(left, right []ast.Expr) string {
+	var names, typs []string
+	for _, x := range left {
+		id := x.(*ast.Ident)
+		if id.Name == "_" {
+			names = append(names, "_")
+			typs = append(typs, "_")
+			continue
+		}
+		v := e.TypesInfo.ObjectOf(id)
+		names = append(names, "mut "+e.name(v))
+		typs = append(typs, e.rust(v.Type()))
+	}
+	values := e.values(right)
+	if len(right) == 0 {
+		for _, x := range left {
+			values = append(values, e.zero(e.typ(x)))
+		}
+	}
+	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
+}
+
+func (e *writer) assignment(s *ast.AssignStmt) string {
+	if s.Tok == token.DEFINE {
+		return e.bind(s.Lhs, s.Rhs)
+	}
+	if len(s.Rhs) == 1 && e.builtin(s.Rhs[0]) == "append" {
+		items := e.values(s.Rhs[0].(*ast.CallExpr).Args[1:])
+		base := e.expr(s.Lhs[0])
+		if len(items) == 1 {
+			return base + ".push(" + items[0] + ");\n"
+		}
+		return base + ".extend([" + strings.Join(items, ", ") + "]);\n"
+	}
+	if len(s.Lhs) == 1 {
+		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
+	}
+	var pre, post strings.Builder
+	var temps []string
+	for _, x := range s.Lhs {
+		name := e.temp("value")
+		if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
+			name = "_"
+		} else {
+			place, key := e.destination(x, &pre)
+			post.WriteString(put(place, key, name))
+		}
+		temps = append(temps, name)
+	}
+	fmt.Fprintf(&pre, "let %s = %s;\n", tuple(temps), tuple(e.values(s.Rhs)))
+	return "{\n" + pre.String() + post.String() + "}\n"
+}
+
+func put(place, key, value string) string {
+	if key != "" {
+		return place + ".insert(" + key + ", " + value + ");\n"
+	}
+	return place + " = " + value + ";\n"
+}
+
+func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) {
+	switch v := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		return e.expr(v), ""
+	case *ast.SelectorExpr:
+		base, _ := e.destination(v.X, pre)
+		sel := e.TypesInfo.Selections[v]
+		return e.fields(base, sel.Recv(), sel.Index()), ""
+	case *ast.IndexExpr:
+		base, _ := e.destination(v.X, pre)
+		if e.isMap(v.X) {
+			key := e.temp("key")
+			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index))
+			return base, key
+		}
+		index := e.index(v.Index)
+		if e.TypesInfo.Types[v.Index].Value == nil {
+			name := e.temp("index")
+			fmt.Fprintf(pre, "let %s = %s;\n", name, index)
+			index = name
+		}
+		return base + "[" + index + "]", ""
+	}
+	panic(fmt.Sprintf("plain: unchecked assignment to %T", x))
+}
+
+func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
+	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
+		return "let _ = " + right + ";\n"
+	}
+	var pre strings.Builder
+	place, key := e.destination(x, &pre)
+	t := e.typ(x)
+	if key != "" {
+		t = e.typ(x.(*ast.IndexExpr).X).Underlying().(*types.Map).Elem()
+	}
+	if op != token.ASSIGN {
+		if is(t, types.IsString) {
+			right = e.ref(operand)
+		}
+		if key == "" && pre.Len() == 0 && op != token.QUO_ASSIGN && op != token.REM_ASSIGN && op != token.AND_NOT_ASSIGN && !is(t, types.IsString) {
+			return place + " " + op.String() + " " + right + ";\n"
+		}
+		old := place
+		if key != "" {
+			copy := "copied"
+			if needsClone(t) {
+				copy = "cloned"
+			}
+			old += ".get(&" + key + ")." + copy + "().unwrap_or_default()"
+		} else if needsClone(t) {
+			old += ".clone()"
+		}
+		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
+	}
+	if key != "" || pre.Len() > 0 {
+		tmp := e.temp("value")
+		fmt.Fprintf(&pre, "let %s = %s;\n", tmp, right)
+		return "{\n" + pre.String() + put(place, key, tmp) + "}\n"
+	}
+	return put(place, key, right)
+}

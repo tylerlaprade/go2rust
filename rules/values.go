@@ -68,8 +68,8 @@ func rustStrLit(s string) string {
 }
 
 // intLit writes an integer constant with its type's suffix.
-func intLit(v constant.Value, b *types.Basic) string {
-	t := basicType(b)
+func IntLit(v constant.Value, b *types.Basic) string {
+	t := BasicType(b)
 	// An integer constant may be held as a float (1.0 in int context).
 	v = constant.ToInt(v)
 	if i, ok := constant.Int64Val(v); ok {
@@ -88,7 +88,7 @@ func intLit(v constant.Value, b *types.Basic) string {
 }
 
 // floatLit writes a floating-point constant exactly.
-func floatLit(v constant.Value, b *types.Basic) string {
+func FloatLit(v constant.Value, b *types.Basic) string {
 	if b.Kind() == types.Float32 {
 		f, _ := constant.Float32Val(v)
 		return fmtFloat32(f)
@@ -223,7 +223,7 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 		return "let _ = " + value + ";\n"
 	}
 	if e.facts.ShapeOf(v) == facts.Shared {
-		if WithoutPlainMarks(value) == e.zeroValue(v.Type()) {
+		if value == e.zeroValue(v.Type()) {
 			// A new variable of the zero value, made zeroed on the heap
 			// when it can be (Ptr::new_zero), not on the stack first.
 			return fmt.Sprintf("let %s: Ptr<%s> = Ptr::new_zero();\n", name, e.rustType(v.Type()))
@@ -237,7 +237,7 @@ func (e *Emitter) declareVar(v *types.Var, value string) string {
 }
 
 func (e *Emitter) boxed(t types.Type, value string) string {
-	if WithoutPlainMarks(value) == e.zeroValue(t) {
+	if value == e.zeroValue(t) {
 		return "Zero::zero()"
 	}
 	if owner, ok := strings.CutPrefix(value, "*"); ok && isSimple(owner) {
