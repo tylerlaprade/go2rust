@@ -1,6 +1,12 @@
 package plain
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -26,5 +32,37 @@ import "fmt"
 func main(){a:=make([]int,0,1); a=append(a,2,3);fmt.Println(cap(a))}`)
 	if len(Check(p)) == 0 {
 		t.Fatal("stack growth may change observable capacity")
+	}
+}
+
+func TestGrowthSizesMatchGo(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(runtime.GOROOT(), "src", "internal", "runtime", "gc", "sizeclasses.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	numbers := func(text, start, end string) []int {
+		_, text, ok := strings.Cut(text, start)
+		text, _, closed := strings.Cut(text, end)
+		if !ok || !closed {
+			t.Fatalf("missing table %q", start)
+		}
+		var values []int
+		for _, s := range regexp.MustCompile("[0-9]+").FindAllString(text, -1) {
+			n, err := strconv.Atoi(s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			values = append(values, n)
+		}
+		return values
+	}
+	sizes := numbers(string(src), "var SizeClassToSize = [NumSizeClasses]uint16{", "}")
+	got := numbers(sliceAppend, "const SIZES: &[usize] = &[", "]")
+	want := sizes[1:]
+	for i := range want {
+		want[i] /= 8
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }
