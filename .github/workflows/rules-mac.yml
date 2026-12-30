@@ -62,7 +62,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {os: macos-latest, part: all}
+          - {os: macos-latest, part: programs}
+          - {os: macos-latest, part: builds}
           - {os: macos-15-intel, part: programs}
           - {os: macos-15-intel, part: builds}
     steps:
@@ -70,70 +71,70 @@ jobs:
       - uses: ./.github/actions/rules-setup
         id: setup
       - name: Translate once for every system
-        if: matrix.part != 'builds'
+        if: matrix.part == 'programs'
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/upload-artifact@v4
-        if: matrix.part != 'builds'
+        if: matrix.part == 'programs'
         with:
           name: translated-on-${{ matrix.os }}
           path: ${{ runner.temp }}/translated
           include-hidden-files: true
           retention-days: 3
       - uses: actions/download-artifact@v4
-        if: matrix.part != 'builds'
+        if: matrix.part == 'programs'
         with:
           name: translated-on-ubuntu-latest
           path: ${{ runner.temp }}/translated-on-linux
       - name: Both systems write the same Rust
-        if: matrix.part != 'builds'
+        if: matrix.part == 'programs'
         run: tools/rules_cross.sh same "$RUNNER_TEMP/translated-on-linux" "$RUNNER_TEMP/translated"
       - name: Build and run Linux's Rust
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated-on-linux"
       - name: Runtime tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: cd rt && cargo test
       - name: Translator tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: tools/rules_translator_tests.sh rest
       - name: Fixtures for files, processes, networking, signals and goroutines
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: |
           names=$(python3 tools/mac_checks.py list dev)
           tools/rules_fixtures.sh $names
       - name: Programs run with only the parts of the library they can reach
-        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         env:
           RULES_OWN_LIBRARY: "1"
           RULES_WORK: ${{ runner.temp }}/own-library
         run: tools/rules_fixtures.sh $(< tools/own_library_fixtures.txt)
       - name: Fixtures for goroutines and line numbers in release
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'builds' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         env:
           RULES_PROFILE: release
         run: |
           names=$(python3 tools/mac_checks.py list release)
           tools/rules_fixtures.sh $names
       - name: A build without the generated flags leaves out Go lines
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: python3 tools/rules_lines.py --without-flags
       - name: Edited, formatted and renamed Rust reports right Go lines or none
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: python3 tools/changed_rust.py
       - name: A program builds as it stops using the runtime, one package at a time
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: python3 tools/refactored_rust.py
       - name: Floating-point results are Go's
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: tools/rules_floats.sh
       - name: Translator tests that build whole projects
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: tools/rules_translator_tests.sh builds
       - name: Translator tests that build projects in chosen folders
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: tools/rules_translator_tests.sh folders
       - name: Translator tests that run small programs
-        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part != 'programs' }}
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: tools/rules_translator_tests.sh small
 
   trimmed:
