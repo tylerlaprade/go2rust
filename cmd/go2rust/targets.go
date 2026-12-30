@@ -219,11 +219,9 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, t
 			}
 			graphs[i] = pkgs
 			built[i] = map[string]bool{}
-			packages.Visit(pkgs, translatesImports, func(p *packages.Package) {
-				if p.Module == nil && len(p.GoFiles) > 0 && p.Name != "main" {
-					built[i][p.PkgPath] = true
-				}
-			})
+			for _, p := range libraryPackages(pkgs) {
+				built[i][p.PkgPath] = true
+			}
 			return nil
 		})
 		if err != nil {
@@ -254,6 +252,16 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, t
 			return extra, graphs, nil
 		}
 	}
+}
+
+func libraryPackages(roots []*packages.Package) []*packages.Package {
+	var library []*packages.Package
+	packages.Visit(roots, translatesImports, func(p *packages.Package) {
+		if p.Module == nil && hasRust(p) && len(p.GoFiles) > 0 && p.Name != "main" {
+			library = append(library, p)
+		}
+	})
+	return library
 }
 
 func (t *translator) ownFiles(pkgs []*packages.Package) {

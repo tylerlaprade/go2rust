@@ -1,7 +1,9 @@
 package main
 
 import (
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -60,5 +62,46 @@ func TestEachPackageChoosesItsOwnFmt(t *testing.T) {
 	}
 	if !strings.Contains(files["vendor/go/std/os/lib.rs"], "runtime_hook::install();") {
 		t.Error("os does not take over the runtime's prints")
+	}
+}
+
+func TestAReplacedFmtLeavesSharedCratesWhole(t *testing.T) {
+	programs := map[string]string{}
+	for name, call := range map[string]string{
+		"replaced": "fmt.Println(1)",
+		"kept":     "fmt.Println(fmt.Errorf(\"e\"))",
+	} {
+		programs[name] = writeModule(t, map[string]string{
+			"go.mod":  "module " + name + "\n\ngo 1.27\n",
+			"main.go": "package main\n\nimport \"fmt\"\n\nfunc main() { " + call + " }\n",
+		})
+	}
+	translate := func(root, name string) map[string]string {
+		if err := run(programs[name], filepath.Join(root, name), "", filepath.Join(root, "cache"), everyTarget); err != nil {
+			t.Fatal(err)
+		}
+		return readTree(t, filepath.Join(root, "cache"))
+	}
+	root := t.TempDir()
+	fresh := map[string]map[string]string{}
+	for name := range programs {
+		fresh[name] = translate(filepath.Join(root, "fresh", name), name)
+		text := readTree(t, filepath.Join(root, "fresh", name, name))["main_go.rs"]
+		if printer := strings.Contains(text, "use gort::fmt;"); printer != (name == "replaced") {
+			t.Fatalf("%s has the wrong fmt:\n%s", name, text)
+		}
+	}
+	for _, order := range [][]string{{"replaced", "kept", "replaced"}, {"kept", "replaced", "kept"}} {
+		together := filepath.Join(root, "together", order[0])
+		for i, name := range order {
+			shared := translate(together, name)
+			for _, before := range order[:min(i+1, len(programs))] {
+				for _, file := range slices.Sorted(maps.Keys(fresh[before])) {
+					if shared[file] != fresh[before][file] {
+						t.Errorf("%s: after %s, %s differs from what %s has alone", strings.Join(order, ", "), name, file, before)
+					}
+				}
+			}
+		}
 	}
 }
