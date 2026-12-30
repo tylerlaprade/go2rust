@@ -16,3 +16,4 @@ tests/**/vendor/**/Cargo.toml
 !LICENSE
 !tests/**/regular-link
 /hermit/.claude/settings.local.json
+!tools/trial

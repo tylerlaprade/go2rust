@@ -5,6 +5,9 @@ inputs:
   go:
     description: A Go release to use in place of go.mod's, such as go1.28rc1
     default: ""
+  cache:
+    description: Whether to share Go's build cache with other runs
+    default: "true"
 
 runs:
   using: composite
@@ -16,6 +19,7 @@ runs:
     - uses: actions/setup-go@v5
       with:
         go-version-file: go.mod
+        cache: ${{ inputs.cache }}
     - name: Move to the Go release asked for
       if: inputs.go != ''
       shell: bash
