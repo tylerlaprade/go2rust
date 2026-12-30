@@ -144,8 +144,12 @@ pub(super) fn split_after(bytes: &[u8], sep: u8) -> impl Iterator<Item = &[u8]> 
 `
 
 const writeBytes = `
-pub(super) fn write_bytes(bytes: &[u8]) {
+pub(super) fn write_bytes(parts: &[&[u8]]) {
     use std::io::Write;
+    let bytes = match parts {
+        [one] => *one,
+        _ => &parts.concat(),
+    };
     let mut out = std::io::stdout().lock();
     #[cfg(windows)]
     if std::io::IsTerminal::is_terminal(&out) {

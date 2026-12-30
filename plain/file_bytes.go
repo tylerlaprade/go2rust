@@ -100,7 +100,11 @@ func (e *writer) byteParts(x ast.Expr) []string {
 		s += ".as_slice()"
 	case e.byteValue(x):
 	case is(e.typ(x), types.IsString):
-		s += ".as_bytes()"
+		if strings.HasPrefix(s, `"`) && ascii(s) && !strings.Contains(s, `\u{`) {
+			s = "b" + s
+		} else {
+			s += ".as_bytes()"
+		}
 	case !failure(e.typ(x)):
 		s += ".to_string().as_bytes()"
 	default:
@@ -118,17 +122,18 @@ func (e *writer) bytePrint(c *ast.CallExpr, line bool) string {
 	var parts []string
 	for i, x := range c.Args {
 		if line && i > 0 {
-			parts = append(parts, `" ".as_bytes()`)
+			last := len(parts) - 1
+			if strings.HasPrefix(parts[last], `b"`) && strings.HasSuffix(parts[last], `"`) {
+				parts[last] = strings.TrimSuffix(parts[last], `"`) + ` "`
+			} else {
+				parts = append(parts, `b" "`)
+			}
 		}
 		parts = append(parts, e.byteParts(x)...)
 	}
 	if line {
-		parts = append(parts, `"\n".as_bytes()`)
-	}
-	bytes := parts[0]
-	if len(parts) > 1 {
-		bytes = "&[" + strings.Join(parts, ", ") + "].concat()"
+		parts = append(parts, `b"\n"`)
 	}
 	e.helpers["write_bytes"] = writeBytes
-	return "write_bytes(" + bytes + ")"
+	return "write_bytes(&[" + strings.Join(parts, ", ") + "])"
 }

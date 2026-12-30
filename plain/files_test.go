@@ -50,3 +50,25 @@ func main(){f,err:=os.Open("x");if err!=nil{fmt.Println(err);return};`+body+`}`)
 		}
 	}
 }
+
+func TestBytePrinting(t *testing.T) {
+	out := Emit(checked(t, `package main
+import("fmt";"os";"bufio")
+func main(){
+    file,err:=os.Open("data")
+    if err!=nil{fmt.Println("problem",err);return}
+    defer file.Close()
+    s:=bufio.NewScanner(file)
+    for s.Scan(){
+        text:=s.Text()
+        fmt.Println("["+text+"]")
+    }
+}`))
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	rust := out.Files[0].Rust
+	if strings.Contains(rust, ".concat()") || strings.Contains(rust, `" ".as_bytes()`) {
+		t.Fatal(rust)
+	}
+}
