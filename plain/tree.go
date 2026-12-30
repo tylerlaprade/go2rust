@@ -7,6 +7,7 @@ import (
 )
 
 type node struct {
+	literal          bool
 	space, text, end string
 	kids             []*node
 }
@@ -30,12 +31,13 @@ func parse(rust string) ([]*node, string) {
 		}
 		t := lexeme.FindString(rust)
 		rust = rust[len(t):]
-		switch t {
-		case "(", "[", "{":
+		angle := t == "<" && space == "" && len(in.kids) > 0 && slices.Contains(genericTypes, in.kids[len(in.kids)-1].text)
+		switch {
+		case t == "(" || t == "[" || t == "{" || angle:
 			group := &node{space: space, text: t}
 			in.kids = append(in.kids, group)
 			open = append(open, group)
-		case ")", "]", "}":
+		case t == ")" || t == "]" || t == "}" || t == ">" && in.text == "<":
 			in.end = space + t
 			open = open[:len(open)-1]
 		default:
@@ -46,12 +48,20 @@ func parse(rust string) ([]*node, string) {
 	return top.kids, space
 }
 
-func isGroup(n *node) bool { return n.text == "(" || n.text == "[" || n.text == "{" }
+var genericTypes = strings.Fields("Vec HashMap Option Result Rc Cell")
+
+func isGroup(n *node) bool { return n.end != "" }
 
 func write(b *strings.Builder, list []*node) {
-	for _, n := range list {
+	for i, n := range list {
 		b.WriteString(n.space)
-		b.WriteString(n.text)
+		text := n.text
+		if i > 0 && isComparison(list[i-1].text) || i+1 < len(list) && isComparison(list[i+1].text) {
+			if parts := number.FindStringSubmatch(text); parts != nil {
+				text = parts[1]
+			}
+		}
+		b.WriteString(text)
 		if isGroup(n) {
 			write(b, n.kids)
 			b.WriteString(n.end)
@@ -89,7 +99,7 @@ func split(list []*node) [][]*node {
 var keywords = strings.Fields("as break const continue else fn for if impl in let loop match mod mut pub return struct type use while")
 
 func isOperand(n *node) bool {
-	return (word.MatchString(n.text) || strings.ContainsAny(n.text[:1], `"'0123456789`)) && !slices.Contains(keywords, n.text)
+	return n.text != "" && (word.MatchString(n.text) || strings.ContainsAny(n.text[:1], `"'0123456789`)) && !slices.Contains(keywords, n.text)
 }
 
 func chainStart(list []*node) int {

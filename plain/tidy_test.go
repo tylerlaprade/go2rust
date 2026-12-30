@@ -29,8 +29,8 @@ func TestASmallProgramIsTidy(t *testing.T) {
 		{"a variable that changes", `let mut a: isize = 1isize; a = 2isize; f(a);`, `let mut a: isize = 1isize; a = 2isize; f(a);`, "unused_assignments"},
 		{"a field that changes", `let mut p: P = b; p.x = 2isize; f(p.x);`, `let mut p: P = b; p.x = 2isize; f(p.x);`, "unused_assignments"},
 		{"one name for two variables", `let mut a: isize = 1isize; { let mut a: isize = 2isize; a += 1isize; f(a); } f(a);`, `let a: isize = 1isize; { let mut a: isize = 2isize; a += 1isize; f(a); } f(a);`, "arithmetic_overflow, unused_assignments"},
-		{"a pair where one changes", `let (mut a, mut b): (isize, isize) = g(); a += 1isize; f(a + b);`, `let (mut a, b): (isize, isize) = g(); a += 1isize; f(a + b);`, "arithmetic_overflow, unused_assignments"},
-		{"spare parentheses", `let mut a: isize = (b); if (a == 1isize) { f((a)); }`, `let a: isize = b; if a == 1isize { f(a); }`, ""},
+		{"a pair where one changes", `let (mut a, mut b): (isize, isize) = g(); a += 1isize; f(a + b);`, `let (mut a, b): (isize, isize) = g(); a += 1isize; f(a + b);`, "unused_assignments"},
+		{"spare parentheses", `let mut a: isize = (b); if (a == 1isize) { f((a)); }`, `let a: isize = b; if a == 1 { f(a); }`, ""},
 		{"parentheses that group", `let mut a: bool = (b == c) == d; f(a);`, `let a: bool = (b == c) == d; f(a);`, ""},
 		{"a counter nobody reads", `for (k1, v2) in l.into_iter().enumerate() { f(v2); }`, `for v2 in l.into_iter() { f(v2); }`, ""},
 		{"a loop that only counts", `for (k1, v2) in l.into_iter().enumerate() { f(a); }`, `for _ in l.into_iter() { f(a); }`, ""},
@@ -65,7 +65,7 @@ func TestAFunctionEndsInItsResult(t *testing.T) {
 
 func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 	fires := map[string]string{
-		"arithmetic_overflow":                 `f(a * b);`,
+		"arithmetic_overflow":                 `let a: i8 = 120; f(a * 2);`,
 		"clippy::absurd_extreme_comparisons":  `f(a <= 0u8);`,
 		"clippy::almost_swapped":              `a = b; b = a;`,
 		"clippy::approx_constant":             `f(3.14f64);`,
@@ -92,7 +92,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 		"clippy::needless_bool":               `if a { f(b); } else { true }`,
 		"clippy::needless_else":               `if a { f(b); } else { }`,
 		"clippy::needless_ifs":                `if a { }`,
-		"clippy::neg_multiply":                `f(a * (-1isize));`,
+		"clippy::neg_multiply":                `f(a * -1);`,
 		"clippy::never_loop":                  `loop { f(a); break; }`,
 		"clippy::unnecessary_to_owned":        `for x in l.iter().cloned() { f(x); }`,
 		"clippy::useless_format":              `f(format!("{}", a));`,
@@ -151,5 +151,23 @@ func TestOnlyWholeNumbersThatCanOverflowNeedTheSetting(t *testing.T) {
 		if _, _, overflows, left := translatedFrom("fn main() { " + statement + " }"); overflows != needed || left != "" {
 			t.Errorf("%s: %v %s", statement, overflows, left)
 		}
+	}
+}
+
+func TestWarningsForNestedCollections(t *testing.T) {
+	_, lints, _, _ := translatedFrom(`fn sum(items: &[Vec<Vec<usize>>], costs: &HashMap<String, usize>) -> usize {
+        let mut total: usize = 0;
+        let mut found = false;
+        for item in items {
+            if !item.is_empty() {
+                total += costs.len();
+                found = true;
+            }
+        }
+        if found { total } else { costs.len() }
+    }
+    fn main() { sum(&[], &HashMap::new()); }`)
+	if lints != "" {
+		t.Fatalf("unexpected lint names: %s", lints)
 	}
 }

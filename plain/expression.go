@@ -54,7 +54,7 @@ func (e *writer) ref(x ast.Expr) string {
 func (e *writer) numberInContext(x ast.Expr) bool {
 	switch p := e.parents[x].(type) {
 	case *ast.BinaryExpr:
-		if p.Op == token.SHL || p.Op == token.SHR || p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
+		if isComparison(p.Op.String()) || p.Op == token.SHL || p.Op == token.SHR || p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
 			return false
 		}
 		return e.TypesInfo.Types[p.X].Value == nil || e.TypesInfo.Types[p.Y].Value == nil

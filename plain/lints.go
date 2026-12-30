@@ -19,8 +19,8 @@ var lints = []struct {
 	name  string
 	fires func(*program) bool
 }{
-	{"arithmetic_overflow", (*program).calculates},
-	{"clippy::absurd_extreme_comparisons", somewhere(comparesWithALimit)},
+	{"arithmetic_overflow", (*program).constantArithmetic},
+	{"clippy::absurd_extreme_comparisons", somewhere(comparesAtAnExtreme)},
 	{"clippy::almost_swapped", somewhere(swapsByHand)},
 	{"clippy::approx_constant", somewhere(isNearAConstant)},
 	{"clippy::assign_op_pattern", somewhere(assignsWhatItReads)},
@@ -54,7 +54,7 @@ var lints = []struct {
 	{"clippy::needless_ifs", somewhere(ifHolding(nothing))},
 	{"clippy::needless_return", (*program).keepsAReturn},
 	{"clippy::neg_multiply", somewhere(func(list []*node, i int) bool {
-		return list[i].text == "*" && joinsTwo(list, i) && strings.HasPrefix(joined(list[i+1:i+2]), "(-1")
+		return list[i].text == "*" && joinsTwo(list, i) && negativeOne(list[i+1:])
 	})},
 	{"clippy::never_loop", somewhere(func(list []*node, i int) bool {
 		return isLoop(list, i) && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), diverges)
@@ -67,7 +67,9 @@ var lints = []struct {
 	{"clippy::useless_format", somewhere(func(list []*node, i int) bool {
 		return matches(list[i:], "format", "!", "(") && (len(list[i+2].kids) == 1 || list[i+2].kids[0].text == `"{}"`)
 	})},
-	{"clippy::useless_vec", somewhere(startsWith("vec", "!"))},
+	{"clippy::useless_vec", somewhere(func(list []*node, i int) bool {
+		return matches(list[i:], "vec", "!", "[") && len(list[i+2].kids) > 0
+	})},
 	{"clippy::vec_init_then_push", somewhere(startsWith("Vec", "::", "new", "(", ";", "", ".", "push"))},
 	{"clippy::wrong_self_convention", somewhere(takesAName(conversions.MatchString))},
 	{"dead_code", (*program).keepsWhatNothingUses},
@@ -78,7 +80,7 @@ var lints = []struct {
 	{"non_upper_case_globals", somewhere(func(list []*node, i int) bool {
 		return i > 0 && list[i-1].text == "const" && strings.ContainsFunc(list[i].text, unicode.IsLower)
 	})},
-	{"unconditional_panic", somewhere(mayPanic)},
+	{"unconditional_panic", (*program).constantPanic},
 	{"unreachable_code", somewhere(func(list []*node, i int) bool {
 		if list[i].text != "{" {
 			return false
@@ -166,7 +168,17 @@ func sidesOf(list []*node, i int) string {
 }
 
 func comparesBits(list []*node, i int) bool {
-	return isComparison(list[i].text) && joinsTwo(list, i) && strings.ContainsAny(sidesOf(list, i), "|&")
+	if !isComparison(list[i].text) || !joinsTwo(list, i) {
+		return false
+	}
+	for _, operand := range []*node{list[i-1], list[i+1]} {
+		for j, n := range operand.kids {
+			if (n.text == "|" || n.text == "&") && joinsTwo(operand.kids, j) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func comparesALength(list []*node, i int) bool {
@@ -179,31 +191,74 @@ func comparesALength(list []*node, i int) bool {
 
 var number = regexp.MustCompile(`^([0-9]+)([iu])(8|16|32|64|size)$`)
 
+func negativeOne(value []*node) bool {
+	if matches(value, "(") {
+		value = value[0].kids
+	}
+	if !matches(value, "-", "") {
+		return false
+	}
+	n := value[1].text
+	parts := number.FindStringSubmatch(n)
+	return n == "1" || parts != nil && parts[1] == "1"
+}
+
 func calculatesWith(value string, operators ...string) func([]*node, int) bool {
-	is := func(n *node) bool { m := number.FindStringSubmatch(n.text); return m != nil && m[1] == value }
+	is := func(n *node) bool {
+		m := number.FindStringSubmatch(n.text)
+		return n.text == value || m != nil && m[1] == value
+	}
 	return func(list []*node, i int) bool {
 		return slices.Contains(operators, list[i].text) && joinsTwo(list, i) && (is(list[i-1]) || is(list[i+1]))
 	}
 }
 
-func comparesWithALimit(list []*node, i int) bool {
-	return isComparison(list[i].text) && !isEquality(list[i].text) && joinsTwo(list, i) && (isLimit(list[:i]) || isLimit(list[i+1:min(operandEnd(list, i+1), len(list))]))
+func comparesAtAnExtreme(list []*node, i int) bool {
+	if comparesWithALimit(list, i) {
+		return true
+	}
+	if !isComparison(list[i].text) || !joinsTwo(list, i) {
+		return false
+	}
+	switch list[i].text {
+	case "<=":
+		return isLimit(list[i-1], true) || isLimit(list[i+1], false)
+	case ">=":
+		return isLimit(list[i+1], true) || isLimit(list[i-1], false)
+	}
+	return false
 }
 
-func isLimit(side []*node) bool {
-	last := side[len(side)-1]
-	if last.text == "(" && len(last.kids) > 0 {
-		return isLimit(last.kids)
+func comparesWithALimit(list []*node, i int) bool {
+	op := list[i].text
+	if !isComparison(op) || isEquality(op) || !joinsTwo(list, i) || isGroup(list[i]) {
+		return false
+	}
+	left, right := list[i-1], list[i+1]
+	if op == ">" || op == ">=" {
+		left, right = right, left
+	}
+	return isLimit(left, op == "<" || op == ">") || isLimit(right, op == "<=" || op == ">=")
+}
+
+func isLimit(last *node, high bool) bool {
+	negative := false
+	if last.text == "(" && len(last.kids) == 2 && last.kids[0].text == "-" {
+		negative = true
+		last = last.kids[1]
 	}
 	if last.text == "MIN" || last.text == "MAX" {
-		return true
+		return high == (last.text == "MAX")
 	}
 	m := number.FindStringSubmatch(last.text)
 	if m == nil {
 		return false
 	}
 	if m[1] == "0" {
-		return m[2] == "u"
+		return !high && m[2] == "u"
+	}
+	if high == negative {
+		return false
 	}
 	bits, err := strconv.Atoi(m[3])
 	if err != nil {
@@ -212,9 +267,11 @@ func isLimit(side []*node) bool {
 	if m[2] == "i" {
 		bits--
 	}
-	n, _ := new(big.Int).SetString(m[1], 10)
-	most := new(big.Int).Lsh(big.NewInt(1), uint(bits))
-	return n.Cmp(most) == 0 || n.Cmp(most.Sub(most, big.NewInt(1))) == 0
+	bound := new(big.Int).Lsh(big.NewInt(1), uint(bits))
+	if high {
+		bound.Sub(bound, big.NewInt(1))
+	}
+	return m[1] == bound.String()
 }
 
 var knownConstants = []float64{
@@ -321,6 +378,36 @@ func printsAFormat(list []*node, i int) bool {
 	return (matches(list[i:], "println", "!", "(") || matches(list[i:], "format", "!", "(")) && slices.ContainsFunc(split(list[i+2].kids), func(value []*node) bool { return matches(value, "format", "!") })
 }
 
+func (p *program) constantArithmetic() bool {
+	if !p.calculates() {
+		return false
+	}
+	return somewhere(func(list []*node, i int) bool {
+		switch list[i].text {
+		case "+", "*", "-", "+=", "*=", "-=":
+			if i+1 >= len(list) {
+				return false
+			}
+			right := list[i+1]
+			if !joinsTwo(list, i) {
+				return list[i].text == "-" && right.literal
+			}
+			left := list[i-1]
+			return (left.literal || unicode.IsDigit(firstLetter(left.text))) && (right.literal || unicode.IsDigit(firstLetter(right.text)))
+		}
+		return false
+	})(p)
+}
+
+func (p *program) constantPanic() bool {
+	return somewhere(func(list []*node, i int) bool {
+		if list[i].text == "[" {
+			return has(list[i].kids, ";")
+		}
+		return mayPanic(list, i)
+	})(p) && somewhere(mayPanic)(p)
+}
+
 func (p *program) calculates() bool {
 	return somewhere(func(list []*node, i int) bool {
 		switch text := list[i].text; text {
@@ -347,11 +434,11 @@ func assignsWhatItReads(list []*node, i int) bool {
 	}
 	place := joined(list[chainStart(list[:i]):i])
 	first, last := operandEnd(value, 0), chainStart(value)
-	return first < len(value) && operandEnd(value, first+1) == len(value) && (joined(value[:first]) == place || joined(value[last:]) == place)
+	return first < len(value) && slices.Contains(operators, value[first].text) && operandEnd(value, first+1) == len(value) && (joined(value[:first]) == place || joined(value[last:]) == place)
 }
 
 func comparesWithItself(list []*node, i int) bool {
-	if !slices.Contains([]string{"==", "!=", "<", "<=", ">", ">=", "&&", "||", "-", "/", "%", "&", "|", "^"}, list[i].text) || !joinsTwo(list, i) {
+	if isGroup(list[i]) || !slices.Contains([]string{"==", "!=", "<", "<=", ">", ">=", "&&", "||", "-", "/", "%", "&", "|", "^"}, list[i].text) || !joinsTwo(list, i) {
 		return false
 	}
 	end := min(operandEnd(list, i+1), len(list))

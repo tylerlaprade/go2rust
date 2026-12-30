@@ -3,6 +3,7 @@ package plain
 import (
 	"slices"
 	"strings"
+	"unicode"
 )
 
 type variable struct {
@@ -92,7 +93,12 @@ func (s *scope) walk(list []*node) {
 			statement := statements(list[i:])[0]
 			equals := slices.IndexFunc(statement, func(n *node) bool { return n.text == "=" })
 			s.walk(statement[equals+1:])
+			before := len(s.all)
 			s.declare(statement[1:max(1, equals)])
+			if len(s.all) == before+1 && equals >= 0 && equals+1 < len(statement) {
+				value := statement[equals+1:]
+				s.all[before].at.literal = unicode.IsDigit(firstLetter(value[0].text)) || matches(value, "-") || matches(value, "", "::", "MAX") || matches(value, "", "::", "MIN")
+			}
 			i += len(statement)
 		case rangeLoop(list, i):
 			in := i + slices.IndexFunc(list[i:], func(n *node) bool { return n.text == "in" })
@@ -182,13 +188,14 @@ func (s *scope) place(chain []*node, assigned string) {
 	if v == nil {
 		return
 	}
+	chain[0].literal = v.at.literal
 	if assigned == "" {
 		v.read = true
 		return
 	}
 	v.changed = true
 	whole := assigned == "=" && len(chain) == 1
-	v.mayWaste = v.mayWaste || whole || assigned != "replace" && s.loops == v.loops
+	v.mayWaste = v.mayWaste || assigned != "replace" && s.loops == v.loops
 	v.partly = v.partly || !whole && assigned == "="
 }
 
