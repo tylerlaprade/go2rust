@@ -15,7 +15,7 @@ func main(){m:=map[string]uint{"x":3};for i:=0;i<3;i++{fmt.Println(add(m),rand.I
 		t.Fatal(out.Refusals)
 	}
 	rust := out.Files[0].Rust
-	for _, want := range []string{"&HashMap<String, usize>", "entries(prices)", "add(&m)", "draw(", ".cycle().skip(", "wrapping_neg()"} {
+	for _, want := range []string{"&HashMap<String, usize>", "entries(prices)", "add(&m)", "fastrand::isize(0..1)", ".cycle().skip(", "fastrand::usize(0..n)"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %s in %s", want, rust)
 		}
@@ -82,5 +82,14 @@ func main(){first:=0;m:=map[int]int{1:1,2:2};for k:=range m{_ = k;`+test.body+`}
 		if strings.Contains(out.Files[0].Rust, "fn entries") != test.pick {
 			t.Errorf("unexpected traversal for %s", test.body)
 		}
+	}
+}
+
+func TestSeededDrawIsNotAnOpenChoice(t *testing.T) {
+	p := checked(t, `package main
+import ("fmt";"math/rand")
+func main(){ r:=rand.New(rand.NewSource(1));fmt.Println(r.Intn(3)) }`)
+	if len(Emit(p).Refusals) == 0 {
+		t.Fatal("discarded the seed")
 	}
 }

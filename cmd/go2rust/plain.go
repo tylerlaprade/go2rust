@@ -18,6 +18,7 @@ import (
 type plainOutcome struct {
 	files     map[string]string
 	overflows bool
+	random    bool
 	changed   bool
 	reason    string
 }
@@ -44,7 +45,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 		if out.files == nil {
 			return plainOutcome{changed: true, reason: out.reason}, nil
 		}
-		if !maps.Equal(first.files, out.files) {
+		if first.random != out.random || !maps.Equal(first.files, out.files) {
 			return plainOutcome{changed: true, reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
@@ -108,7 +109,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, random: result.Random}, nil
 }
 
 const plainManifest = `[package]
@@ -133,10 +134,16 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 		"Cargo.toml": fmt.Sprintf(plainManifest, name),
 		".gitignore": "/target/\n",
 	}
-	if o.overflows {
+	if o.plain.random {
+		written["Cargo.toml"] += `
+[dependencies]
+fastrand = "2.5.0"
+`
+	}
+	if o.plain.overflows {
 		written["Cargo.toml"] += overflowsAsGoDoes
 	}
-	for file, text := range o.plain {
+	for file, text := range o.plain.files {
 		if formatter.path != "" {
 			formatted, err := formatText(formatter.path, filepath.Dir(o.top), text, []string{"--edition", "2024", "--config", "newline_style=Unix"})
 			if err != nil {
@@ -173,5 +180,9 @@ func (o *outputTree) reportPlain(shown string) {
 	for _, file := range slices.Sorted(maps.Keys(omitted)) {
 		fmt.Printf("Go test left out: %s\n", file)
 	}
-	fmt.Printf("Wrote %s to %s. It uses nothing but Rust's own library.\nTo run it: cd %s && cargo run\n", strings.TrimSpace(o.module.path), shown, shown)
+	libraries := "It uses nothing but Rust's own library."
+	if o.plain.random {
+		libraries = "It uses fastrand for random numbers."
+	}
+	fmt.Printf("Wrote %s to %s. %s\nTo run it: cd %s && cargo run\n", strings.TrimSpace(o.module.path), shown, libraries, shown)
 }

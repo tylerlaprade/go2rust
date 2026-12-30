@@ -350,7 +350,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		switch {
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
-			e.helpers["draw"] = draw
+			e.random = true
 			over = "entries(" + over + ")"
 		case k == "_" && a != "_":
 			pattern = value

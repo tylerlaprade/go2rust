@@ -7,34 +7,14 @@ import (
 )
 
 func (e *writer) draw(c *ast.CallExpr) string {
-	e.helpers["draw"] = draw
-	return "draw(" + e.expr(c.Args[0]) + ")"
+	e.random = true
+	return "fastrand::isize(0.." + e.expr(c.Args[0]) + ")"
 }
-
-const draw = `
-fn draw(bound: isize) -> isize {
-    use std::hash::{BuildHasher, RandomState};
-    thread_local! {
-        static SEQUENCE: (RandomState, std::cell::Cell<u64>) = Default::default();
-    }
-    assert!(bound > 0);
-    let size = bound as u64;
-    let skip = size.wrapping_neg() % size;
-    loop {
-        let n = SEQUENCE.with(|(state, counter)| {
-            let i = counter.get();
-            counter.set(i.wrapping_add(1));
-            state.hash_one(i)
-        });
-        if n >= skip { return (n % size) as isize; }
-    }
-}
-`
 
 const entries = `
 fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)> {
     let n = table.len();
-    let start = if n == 0 { 0 } else { draw(n as isize) as usize };
+    let start = if n == 0 { 0 } else { fastrand::usize(0..n) };
     table.iter().cycle().skip(start).take(n)
 }
 `

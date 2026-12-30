@@ -20,6 +20,7 @@ import (
 type Translation struct {
 	Files     []File
 	Overflows bool
+	Random    bool
 	Refusals  []Refusal
 }
 
@@ -84,6 +85,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	var files []File
+	var random bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
@@ -112,6 +114,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
 		}
 		e.finishConstants(files[start:])
+		random = random || e.random
 		e.finishSlices()
 		e.finishScans()
 		if use := e.helpers["write"]; use != "" {
@@ -133,7 +136,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i := range files {
 		files[i].Rust += files[i].helpers
 	}
-	return Translation{Files: files, Overflows: overflows}
+	return Translation{Files: files, Overflows: overflows, Random: random}
 }
 
 func finish(files []File) bool {
@@ -171,6 +174,7 @@ type writer struct {
 	fn            *facts.Func
 	next          int
 	maps          bool
+	random        bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
 	helpers       map[string]string
