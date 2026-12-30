@@ -19,6 +19,8 @@ func libraryFunctions() map[string]libraryRule {
 		"math.Floor":        methodCall("floor"),
 		"math.Trunc":        methodCall("trunc"),
 		"strconv.Itoa":      methodCall("to_string"),
+		"strings.ToUpper":   methodCall("to_ascii_uppercase"),
+		"os.Exit":           func(e *writer, c *ast.CallExpr) string { return "std::process::exit(" + e.expr(c.Args[0]) + " as i32)" },
 		"strings.Contains":  predicate("contains"),
 		"strings.HasPrefix": predicate("starts_with"),
 		"strings.HasSuffix": predicate("ends_with"),

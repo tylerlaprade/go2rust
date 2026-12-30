@@ -71,6 +71,17 @@ func inspect(p *packages.Package) *judge {
 	if p.Name != "main" {
 		j.no(p.Syntax[0], "it isn't a program")
 	}
+	for _, file := range p.Syntax {
+		for _, imp := range file.Imports {
+			if path, _ := strconv.Unquote(imp.Path.Value); path == "strings" || path == "strconv" {
+				j.traceText()
+				break
+			}
+		}
+		if j.text != nil {
+			break
+		}
+	}
 	for _, f := range p.Syntax {
 		j.file(f)
 	}
@@ -87,6 +98,8 @@ type judge struct {
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
 	functions map[string]libraryRule
+	text      map[types.Object]*textSources
+	sources   []*textSources
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
@@ -362,6 +375,11 @@ func (j *judge) changed(e ast.Expr) {
 
 func (j *judge) expression(e ast.Expr) {
 	if id, ok := e.(*ast.Ident); ok {
+		if s, ok := j.parents[id].(*ast.SelectorExpr); ok && j.isArgList(s) && s.Sel == id {
+			if c, ok := j.parents[s].(*ast.CallExpr); ok && j.builtin(c) == "len" {
+				return
+			}
+		}
 		j.name(id)
 	}
 	tv := j.TypesInfo.Types[e]
@@ -518,6 +536,11 @@ func (j *judge) name(id *ast.Ident) {
 }
 
 func (j *judge) call(c *ast.CallExpr) {
+	if f := j.callee(c); f != nil && f.Pkg() != nil && f.Pkg().Path() == "strings" && f.Name() == "ToUpper" {
+		if len(c.Args) != 1 || !j.stringsOf(c.Args[0]).known(ascii) {
+			j.no(c, "strings.ToUpper can receive text outside ASCII")
+		}
+	}
 	fun := j.TypesInfo.Types[c.Fun]
 	if fun.IsType() {
 		from := j.TypesInfo.TypeOf(c.Args[0])

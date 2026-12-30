@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,11 +72,21 @@ func ran(cmd *exec.Cmd) (string, int, error) {
 
 var programName = regexp.MustCompile(`(?m)^name = "(.*)"$`)
 
+func TestPlainValuePrograms(t *testing.T) {
+	programs := plainPrograms(t, "values")
+	comparePlain(t, programs, [][]string{nil, {"missing"}, {"input"}, {"a", "b", "c", "d", "e"}}, "dev")
+}
+
 func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
 	plainProgramsMatchGo(t, plainPrograms(t, "accepted"), "dev")
 }
 
 func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...string) {
+	t.Helper()
+	comparePlain(t, programs, [][]string{nil}, profiles...)
+}
+
+func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, profiles ...string) {
 	t.Helper()
 	workspace := t.TempDir()
 	saved := t.TempDir()
@@ -129,26 +140,42 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		if out, err := build.CombinedOutput(); err != nil {
 			return fmt.Errorf("%w\n%s", err, out)
 		}
-		want, wantExit, err := ran(exec.Command(binary))
-		if err != nil {
-			return err
-		}
-		if wantExit == 2 {
-			wantExit = 101
-		}
-		for _, profile := range profiles {
-			folder := profile
-			if profile == "dev" {
-				folder = "debug"
+		for _, args := range inputs {
+			run := func(path string) (string, string, int, map[string]string, error) {
+				cwd := t.TempDir()
+				if err := os.WriteFile(filepath.Join(cwd, "input"), []byte("one\n\n\xff\ntwo"), 0600); err != nil {
+					return "", "", 0, nil, err
+				}
+				cmd := exec.Command(path, args...)
+				cmd.Dir = cwd
+				var stderr bytes.Buffer
+				cmd.Stderr = &stderr
+				out, exit, err := ran(cmd)
+				return out, stderr.String(), exit, readTree(t, cwd), err
 			}
-			got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", folder, binaries[name])))
+			want, goErr, wantExit, goFiles, err := run(binary)
 			if err != nil {
 				return err
 			}
-			if got != want || exit != wantExit {
-				return fmt.Errorf("built for %s, it ended with %d and should end with %d; %s", profile, exit, wantExit, firstDifference(got, want))
+			panicExit := wantExit == 2 && strings.HasPrefix(goErr, "panic: ")
+			if panicExit {
+				wantExit = 101
+			}
+			for _, profile := range profiles {
+				folder := profile
+				if folder == "dev" {
+					folder = "debug"
+				}
+				got, rustErr, exit, rustFiles, err := run(filepath.Join(workspace, "target", folder, binaries[name]))
+				if err != nil {
+					return err
+				}
+				if got != want || exit != wantExit || !panicExit && rustErr != goErr || !maps.Equal(rustFiles, goFiles) {
+					return fmt.Errorf("built for %s with arguments %q, exit %d (Go %d), stderr %q (Go %q), files %q (Go %q), %s", profile, args, exit, wantExit, rustErr, goErr, rustFiles, goFiles, firstDifference(got, want))
+				}
 			}
 		}
+
 		return nil
 	})
 }

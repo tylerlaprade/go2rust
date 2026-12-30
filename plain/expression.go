@@ -245,6 +245,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	if name := e.builtin(c); name != "" {
 		switch name {
 		case "len":
+			if e.isArgList(c.Args[0]) {
+				return "(std::env::args_os().count() as isize)"
+			}
 			return "(" + e.expr(c.Args[0]) + ".len() as isize)"
 		case "make":
 			switch t := e.typ(c).Underlying().(type) {
@@ -304,8 +307,14 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 	if e.builtin(x) != "len" || e.TypesInfo.Types[x].Value != nil {
 		return ""
 	}
+	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
+		return ""
+	}
 	list := e.expr(x.(*ast.CallExpr).Args[0])
 	if e.builtin(y) == "len" && e.TypesInfo.Types[y].Value == nil {
+		if e.isArgList(y.(*ast.CallExpr).Args[0]) {
+			return ""
+		}
 		return "(" + list + ".len() " + op.String() + " " + e.expr(y.(*ast.CallExpr).Args[0]) + ".len())"
 	}
 	k := e.TypesInfo.Types[y].Value
@@ -328,6 +337,9 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		case token.GEQ:
 			return "!" + list + ".is_empty()"
 		}
+	}
+	if e.isArgList(y.(*ast.CallExpr).Args[0]) {
+		return ""
 	}
 	return "(" + list + ".len() " + op.String() + " " + n + ")"
 }
