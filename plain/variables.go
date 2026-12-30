@@ -115,7 +115,11 @@ func (s *scope) walk(list []*node) {
 			if end < len(list) && isAssignment(list[end].text) {
 				last := i + len(statements(list[i:])[0])
 				s.walk(list[end+1 : last])
-				s.place(list[i:end], list[end].text)
+				op := list[end].text
+				if op == "=" && end == i+1 && matches(list[end+1:], n.text, "+") {
+					op = "replace"
+				}
+				s.place(list[i:end], op)
 				i = last
 				continue
 			}
@@ -169,7 +173,7 @@ func (s *scope) place(chain []*node, assigned string) {
 	}
 	v.changed = true
 	whole := assigned == "=" && len(chain) == 1
-	v.mayWaste = v.mayWaste || whole || s.loops == v.loops
+	v.mayWaste = v.mayWaste || whole || assigned != "replace" && s.loops == v.loops
 	v.partly = v.partly || !whole && assigned == "="
 }
 

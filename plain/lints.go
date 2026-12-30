@@ -347,7 +347,7 @@ func assignsWhatItReads(list []*node, i int) bool {
 	}
 	place := joined(list[chainStart(list[:i]):i])
 	first, last := operandEnd(value, 0), chainStart(value)
-	return first < len(value) && (joined(value[:first]) == place || joined(value[last:]) == place)
+	return first < len(value) && operandEnd(value, first+1) == len(value) && (joined(value[:first]) == place || joined(value[last:]) == place)
 }
 
 func comparesWithItself(list []*node, i int) bool {
@@ -468,6 +468,9 @@ func (p *program) keepsWhatNothingUses() bool {
 func hasAnUnreadField(file []*node, read map[string]bool) bool {
 	for i, n := range file {
 		if n.text != "struct" {
+			if hasAnUnreadField(n.kids, read) {
+				return true
+			}
 			continue
 		}
 		inside := file[i+2]

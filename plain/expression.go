@@ -159,11 +159,16 @@ func (e *writer) expr(x ast.Expr) string {
 		if length := e.compareLength(v); length != "" {
 			return length
 		}
-		left, right := e.expr(v.X), e.expr(v.Y)
 		if is(e.typ(v.X), types.IsString) {
 			if v.Op == token.ADD {
-				return "(" + e.value(v.X) + " + " + e.ref(v.Y) + ")"
+				return e.sum(v)
 			}
+			if empty := e.emptyComparison(v); empty != "" {
+				return empty
+			}
+		}
+		left, right := e.expr(v.X), e.expr(v.Y)
+		if is(e.typ(v.X), types.IsString) {
 			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != owned || e.borrowed(v.Y) != owned {
 				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
 					left += ".as_str()"
