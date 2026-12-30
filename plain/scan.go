@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -36,32 +37,171 @@ func (j *judge) checkScan(c *ast.CallExpr) {
 	j.no(c, "this scan needs another input type or more than one destination")
 }
 
+type scanMode uint8
+
+const (
+	scanIgnored scanMode = iota
+	scanChecked
+	scanPrinted
+	scanFull
+)
+
+func (e *writer) scanUse(c *ast.CallExpr) scanMode {
+	switch set := e.parents[c].(type) {
+	case *ast.ExprStmt:
+		return scanIgnored
+	case *ast.AssignStmt:
+		if set.Tok != token.DEFINE || len(set.Lhs) != 2 || set.Lhs[0].(*ast.Ident).Name != "_" {
+			return scanFull
+		}
+		err := e.object(set.Lhs[1])
+		block, ok := e.parents[set].(*ast.BlockStmt)
+		if !ok || err == nil || !failure(err.Type()) {
+			return scanFull
+		}
+		mode := scanChecked
+		for n := range ast.Preorder(block) {
+			id, ok := n.(*ast.Ident)
+			if !ok || e.TypesInfo.Uses[id] != err {
+				continue
+			}
+			switch use := e.parents[id].(type) {
+			case *ast.BinaryExpr:
+				if !e.TypesInfo.Types[use.X].IsNil() && !e.TypesInfo.Types[use.Y].IsNil() {
+					return scanFull
+				}
+			case *ast.CallExpr:
+				if e.functionName(c) != "fmt.Scanln" || e.functionName(use) != "fmt.Println" {
+					return scanFull
+				}
+				statement := e.parents[use]
+				body := e.parents[statement]
+				branch, ok := e.parents[body].(*ast.IfStmt)
+				if !ok || e.messageGuard(branch) != err || body != branch.Body {
+					return scanFull
+				}
+				mode = scanPrinted
+			default:
+				return scanFull
+			}
+		}
+		return mode
+	}
+	return scanFull
+}
+
+func (e *writer) scanBinding(s *ast.AssignStmt) string {
+	if len(s.Rhs) != 1 {
+		return ""
+	}
+	c, ok := s.Rhs[0].(*ast.CallExpr)
+	if !ok || e.scanName(c) == "" || e.scanModes[e.scanName(c)] == scanFull {
+		return ""
+	}
+	return "let " + e.name(e.object(s.Lhs[1])) + " = " + e.scanInput(c) + ".err();\n"
+}
+
+func (j *judge) scanName(c *ast.CallExpr) string {
+	switch j.functionName(c) {
+	case "fmt.Scan":
+		return "scan_uint"
+	case "fmt.Scanln":
+		if len(c.Args) == 0 {
+			return "scan_newline"
+		}
+		return "scan_line"
+	}
+	return ""
+}
+
+func (e *writer) planScans() {
+	e.scanModes = map[string]scanMode{}
+	e.scanned = map[types.Object]bool{}
+	for _, file := range e.Syntax {
+		for node := range ast.Preorder(file) {
+			c, ok := node.(*ast.CallExpr)
+			if !ok {
+				continue
+			}
+			if name := e.scanName(c); name != "" {
+				e.scanModes[name] = max(e.scanModes[name], e.scanUse(c))
+				if len(c.Args) == 1 {
+					e.scanned[e.object(c.Args[0].(*ast.UnaryExpr).X)] = true
+				}
+			}
+		}
+	}
+}
+
 func (e *writer) scanInput(c *ast.CallExpr) string {
-	e.failureType()
+	name := e.scanName(c)
 	e.helpers["input"] = inputSource
+	var arg string
 	if len(c.Args) == 0 {
-		e.helpers["scan_newline"] = scanNewline
 		e.helpers["line_end"] = lineEnd
-		return "scan_newline()"
+	} else {
+		addr := c.Args[0].(*ast.UnaryExpr)
+		arg = "&mut " + e.name(e.object(addr.X))
+		e.helpers["first_input"] = firstInput
+		if name == "scan_line" {
+			e.helpers["line_end"] = lineEnd
+		}
 	}
-	addr := c.Args[0].(*ast.UnaryExpr)
-	arg := "(&mut " + e.name(e.object(addr.X)) + ")"
-	e.helpers["first_input"] = firstInput
-	if e.functionName(c) == "fmt.Scan" {
-		e.helpers["context"] = contextError
-		e.parseCause("ErrRange")
-		e.parseCause("ErrSyntax")
-		e.helpers["scan_uint"] = scanUint
-		return "scan_uint" + arg
+
+	call := name + "(" + arg + ")"
+	if _, ignored := e.parents[c].(*ast.ExprStmt); ignored && e.scanModes[name] != scanFull {
+		return "let _ = " + call
 	}
-	e.helpers["line_end"] = lineEnd
-	e.helpers["scan_line"] = scanLine
-	return "scan_line" + arg
+	return call
+}
+
+func (e *writer) finishScans() {
+	for name, mode := range e.scanModes {
+		count, params, body := "", "", ""
+		if mode == scanFull {
+			e.failureType()
+			count = "*count = 1;"
+			e.helpers["read_input"] = readInput
+		}
+		switch name {
+		case "scan_line":
+			params = "value: &mut String"
+			body = fmt.Sprintf(scanLine, count)
+		case "scan_newline":
+			if mode != scanFull {
+				e.helpers[name] = "fn scan_newline() -> std::io::Result<()> { with_input(line_end) }"
+				continue
+			}
+			body = "line_end(input)"
+		case "scan_uint":
+			params = "value: &mut usize"
+			fail, invalid := scanInvalid, scanInvalid
+			if mode == scanFull {
+				e.helpers["context"] = contextError
+				e.parseCause("ErrRange")
+				e.parseCause("ErrSyntax")
+				fail = scanCause
+				invalid = `Err(std::io::Error::other("expected integer"))`
+			}
+			body = fmt.Sprintf(scanUint, invalid, count, fail)
+		default:
+			panic(name)
+		}
+		if mode == scanFull {
+			param := "count"
+			if name == "scan_newline" {
+				param = "_"
+			}
+			e.helpers[name] = fmt.Sprintf("fn %s(%s) -> (isize, Option<Failure>) { read_input(|input, %s| { %s }) }", name, params, param, body)
+		} else {
+			e.helpers[name] = fmt.Sprintf("fn %s(%s) -> std::io::Result<()> { with_input(|input| { %s }) }", name, params, body)
+		}
+	}
 }
 
 const inputSource = `
 struct Input {
-    reader: Box<dyn std::io::Read>,
+    reader: Box<dyn std::io::Read + Send>,
     pending: std::collections::VecDeque<u8>,
 }
 
@@ -74,7 +214,7 @@ impl Input {
             Box::new(std::fs::File::from(stdin.as_fd().try_clone_to_owned()?))
         };
         #[cfg(windows)]
-        let reader: Box<dyn std::io::Read> = {
+        let reader: Box<dyn std::io::Read + Send> = {
             use std::io::IsTerminal;
             use std::os::windows::io::AsHandle;
             if stdin.is_terminal() {
@@ -110,9 +250,23 @@ impl Input {
     }
 }
 
+fn with_input(read: impl FnOnce(&mut Input) -> std::io::Result<()>) -> std::io::Result<()> {
+    use std::sync::Mutex;
+    static READER: Mutex<Option<Input>> = Mutex::new(None);
+    let mut reader = READER.lock().unwrap();
+    if reader.is_none() {
+        *reader = Some(Input::open()?);
+    }
+    let input = reader.as_mut().unwrap();
+    input.pending.clear();
+    read(input)
+}
+`
+
+const readInput = `
 fn read_input(read: impl FnOnce(&mut Input, &mut isize) -> std::io::Result<()>) -> (isize, Option<Failure>) {
     let mut count = 0;
-    let result = Input::open().and_then(|mut input| read(&mut input, &mut count));
+    let result = with_input(|input| read(input, &mut count));
     (count, result.err().map(|err| std::sync::Arc::new(err) as Failure))
 }
 `
@@ -137,15 +291,7 @@ fn line_end(input: &mut Input) -> std::io::Result<()> {
 }
 `
 
-const scanNewline = `
-fn scan_newline() -> (isize, Option<Failure>) {
-    read_input(|input, _| line_end(input))
-}
-`
-
 const scanLine = `
-fn scan_line(value: &mut String) -> (isize, Option<Failure>) {
-    read_input(|input, count| {
         let mut word = String::from(first_input(input, true)?);
         let mut next = input.next()?;
         while let Some(c) = next.filter(|c| !c.is_whitespace()) {
@@ -153,18 +299,14 @@ fn scan_line(value: &mut String) -> (isize, Option<Failure>) {
             next = input.next()?;
         }
         *value = word;
-        *count = 1;
+        %s
         if matches!(next, None | Some('\n')) { Ok(()) } else { line_end(input) }
-    })
-}
 `
 
 const scanUint = `
-fn scan_uint(value: &mut usize) -> (isize, Option<Failure>) {
-    read_input(|input, count| {
         let first = first_input(input, false)?;
         if !first.is_ascii_digit() && first != '_' {
-            return Err(std::io::Error::other("expected integer"));
+            return %s;
         }
         let mut text = String::from(first);
         let mut next = input.next()?;
@@ -186,17 +328,21 @@ fn scan_uint(value: &mut usize) -> (isize, Option<Failure>) {
         }
         let digits = &text[start..];
         let result = usize::from_str_radix(&digits.replace('_', ""), base);
+        if let Ok(n) = result && !text.starts_with('_') && !text.ends_with('_') && !text.contains("__") {
+            *value = n;
+            %s
+            return Ok(());
+        }
+        %s
+`
+
+const scanInvalid = `Err(std::io::ErrorKind::InvalidInput.into())`
+
+const scanCause = `
         let cause = match result {
             Err(e) if e.kind() == &std::num::IntErrorKind::PosOverflow => out_of_range(),
-            Ok(n) if !text.starts_with('_') && !text.ends_with('_') && !text.contains("__") => {
-                *value = n;
-                *count = 1;
-                return Ok(());
-            }
             _ => invalid_syntax(),
         };
         let message = format!("strconv.ParseUint: parsing {text:?}: {cause}");
         Err(std::io::Error::other(Context {message, cause: Some(cause)}))
-    })
-}
 `

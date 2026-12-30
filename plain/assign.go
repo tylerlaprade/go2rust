@@ -60,6 +60,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			return "let " + names[1] + " = " + e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ");\n"
 		}
 	}
+	if len(left) == 1 && len(right) == 0 && e.scanned[e.object(left[0])] {
+		return "let " + names[0] + " = " + values[0] + ";\n"
+	}
 	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {
 		return "let " + tuple(names) + " = " + values[0] + ";\n"
 	}
@@ -68,6 +71,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 
 func (e *writer) assignment(s *ast.AssignStmt) string {
 	if s.Tok == token.DEFINE {
+		if scan := e.scanBinding(s); scan != "" {
+			return scan
+		}
 		return e.bind(s.Lhs, s.Rhs)
 	}
 	if len(s.Rhs) == 1 && e.builtin(s.Rhs[0]) == "append" {

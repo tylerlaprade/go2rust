@@ -89,6 +89,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
 		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
 		e.proveResults()
+		e.planScans()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
 		for k, f := range p.Syntax {
@@ -112,6 +113,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 		e.finishConstants(files[start:])
 		e.finishSlices()
+		e.finishScans()
 		if e.maps {
 			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
@@ -155,6 +157,8 @@ func finish(files []File) bool {
 
 type writer struct {
 	counting
+	scanModes map[string]scanMode
+	scanned   map[types.Object]bool
 	visible   map[types.Object]bool
 	methods   sliceMethods
 	results   results
