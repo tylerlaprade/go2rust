@@ -39,3 +39,20 @@ func main(){net.ParseIP("a");net.ParseIP("b")}`)
 		t.Fatalf("%+v", result)
 	}
 }
+
+func TestConstantNamesSurviveOnlyWhereNeeded(t *testing.T) {
+	p := checked(t, `package main
+import "fmt"
+const format = "<%03d>"
+const unused = 4
+const width = 12
+func main(){s:=fmt.Sprintf(format, width); fmt.Println(s,width); x:=width; fmt.Println(x)}`)
+	out := Emit(p)
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	rust := out.Files[0].Rust
+	if strings.Contains(rust, "const format") || !strings.Contains(rust, "const unused") || !strings.Contains(rust, "const width") || !strings.Contains(rust, "dead_code") {
+		t.Fatal(rust)
+	}
+}

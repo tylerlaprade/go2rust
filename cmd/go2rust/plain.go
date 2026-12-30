@@ -12,6 +12,7 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"go2rust/plain"
+	"go2rust/rules"
 )
 
 type plainOutcome struct {
@@ -88,6 +89,15 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 	}
 	written := map[string]string{}
 	for _, file := range result.Files {
+		for _, at := range slices.Sorted(maps.Keys(file.Comments)) {
+			var above strings.Builder
+			for _, group := range file.Comments[at] {
+				c := goComment{lines: group.List}
+				above.WriteString(ownLines(c.rust("//")))
+			}
+			mark := rules.CommentMark(at)
+			file.Rust = strings.Replace(file.Rust, mark, above.String()+mark, 1)
+		}
 		text, err := withComments(file.Rust, file.Package.Fset, file.Source, t.parsedSource)
 		if err != nil {
 			return plainOutcome{}, err

@@ -16,6 +16,13 @@ func translatedFrom(items string) (rust, lints string, overflows bool, left stri
 	return strings.TrimSpace(rust), lints, overflows, left
 }
 
+func TestMacroDoesNotUseConstant(t *testing.T) {
+	_, lints, _, _ := translatedFrom(`const format: &str = "%d"; fn main() { println!("{}", format!("{:03}", 1)); }`)
+	if !strings.Contains(lints, "dead_code") {
+		t.Fatal(lints)
+	}
+}
+
 func TestASmallProgramIsTidy(t *testing.T) {
 	for _, tidy := range []struct{ name, from, to, lints string }{
 		{"a variable that never changes", `let mut a: isize = 1isize; f(a);`, `let a: isize = 1isize; f(a);`, ""},

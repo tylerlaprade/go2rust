@@ -485,3 +485,19 @@ func Run(){url.Parse("")}
 		}
 	}
 }
+
+func TestPlainFoldedFormat(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":     "module example.org/format\n\ngo 1.27\n",
+		"print.go":   "package main\nimport \"fmt\"\nfunc main(){fmt.Println(1);fmt.Printf(format, 8)}\n",
+		"pattern.go": "package main\n// Display width.\nconst format = \"%03d\\n\"\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	got := readTree(t, out)["src/main.rs"]
+	if strings.Contains(got, "const format") || strings.Contains(got, "dead_code") || strings.Count(got, "Display width.") != 1 || !strings.Contains(got, "Display width.\n    println!") {
+		t.Fatal(got)
+	}
+}

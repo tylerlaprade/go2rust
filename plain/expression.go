@@ -56,6 +56,7 @@ func (e *writer) expr(x ast.Expr) string {
 	if tv.Value != nil {
 		if id, ok := x.(*ast.Ident); ok {
 			if c, ok := e.TypesInfo.Uses[id].(*types.Const); ok && c.Pkg() == e.Package.Types && representable(c) && types.Identical(types.Default(c.Type()), types.Default(tv.Type)) {
+				e.constants[c] = true
 				return e.name(c)
 			}
 		}

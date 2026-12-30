@@ -62,6 +62,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
 		e := writer{judge: j, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
 		e.proveResults()
+		e.constants = map[*types.Const]bool{}
 		start := len(files)
 		for k, f := range p.Syntax {
 			var b strings.Builder
@@ -82,6 +83,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			}
 			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
 		}
+		e.finishConstants(files[start:])
 		if e.maps {
 			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
@@ -128,11 +130,13 @@ type writer struct {
 	results results
 	*judge
 	*facts.Facts
-	fn      *facts.Func
-	next    int
-	maps    bool
-	helpers map[string]string
-	borrows map[types.Object]borrow
+	fn            *facts.Func
+	next          int
+	maps          bool
+	constants     map[*types.Const]bool
+	constantDecls []constantDecl
+	helpers       map[string]string
+	borrows       map[types.Object]borrow
 }
 
 func (e *writer) temp(prefix string) string {
@@ -323,21 +327,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
-					for _, id := range v.Names {
-						c := e.TypesInfo.Defs[id].(*types.Const)
-						if id.Name == "_" || !representable(c) {
-							continue
-						}
-						prefix := visibility(c)
-						if e.fn != nil {
-							prefix = ""
-						}
-						typ := e.rust(c.Type())
-						if is(c.Type(), types.IsString) {
-							typ = "&str"
-						}
-						fmt.Fprintf(&out, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, literal(c.Val(), c.Type()))
-					}
+					e.constantDecls = append(e.constantDecls, constantDecl{v, e.fn != nil})
 				}
 			}
 			out.WriteString(rules.TrailingMark(s.Pos(), s.End()))
@@ -398,6 +388,7 @@ type File struct {
 	Module, Rust, helpers string
 	Package               *packages.Package
 	Source                *ast.File
+	Comments              map[token.Pos][]*ast.CommentGroup
 	Main                  bool
 }
 

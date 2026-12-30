@@ -454,7 +454,9 @@ func (p *program) keepsWhatNothingUses() bool {
 	}
 	reach = func(list []*node) {
 		for i, n := range list {
-			visit(n.text)
+			if !matches(list[i+1:], "!") {
+				visit(n.text)
+			}
 			if i > 0 && list[i-1].text == "." {
 				fields[n.text] = true
 			}
