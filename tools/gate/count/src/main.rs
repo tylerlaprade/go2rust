@@ -150,6 +150,11 @@ impl Leaves<'_> {
                     self.covered.push(group.span_close().byte_range());
                 }
                 TokenTree::Punct(mark) if mark.as_char() == ',' && trees.peek().is_none() => self.covered.push(span),
+                TokenTree::Ident(word) if word == "true" || word == "false" => {
+                    self.tokens += 1;
+                    self.literal_bytes += span.len();
+                    self.covered.push(span);
+                }
                 TokenTree::Punct(_) | TokenTree::Ident(_) => {
                     self.tokens += 1;
                     self.covered.push(span);
