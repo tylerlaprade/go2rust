@@ -81,7 +81,7 @@ class TranslatorTests(unittest.TestCase):
         shards = fixtures.split("\n  fixtures:\n", 1)[1]
         self.assertIn("run: tools/rules_selfhost.sh", shards)
 
-    def test_the_mac_run_is_daily_and_a_newer_one_replaces_it(self) -> None:
+    def test_the_mac_run_is_daily(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
         events, rest = text.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)
         self.assertEqual(
@@ -91,7 +91,6 @@ class TranslatorTests(unittest.TestCase):
         self.assertRegex(events, r'- cron: "[0-9]+ [0-9]+ [*] [*] [*]"\n')
         rule = rest.split("\n\n", 1)[0]
         self.assertIn("|| github.ref }}\n", rule)
-        self.assertIn("  cancel-in-progress: true", rule)
 
     def test_every_workflow_runs_all_of_them(self) -> None:
         for name, times in (
@@ -144,12 +143,15 @@ class Macs(unittest.TestCase):
                 events = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
                 self.assertNotRegex(events, r"(?m)^  push")
 
-    def test_a_newer_run_on_a_branch_replaces_the_older(self) -> None:
+    def test_a_newer_run_replaces_the_older_except_on_master(self) -> None:
         for name, text in self.workflows().items():
             with self.subTest(name):
                 rule = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
                 self.assertRegex(rule, r"github\.workflow }}-\$\{\{.*github\.ref }}")
-                self.assertIn("cancel-in-progress: true", rule)
+                self.assertIn(
+                    "  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}",
+                    rule,
+                )
 
     def test_heavy_checks_stay_off_the_mac_here(self) -> None:
         self.assertIn(
