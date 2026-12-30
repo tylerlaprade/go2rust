@@ -94,6 +94,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}}
 		e.proveResults()
 		e.planScans()
+		e.countParameters()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
 		for k, f := range p.Syntax {
@@ -227,6 +228,7 @@ func finish(files []File) bool {
 }
 
 type writer struct {
+	dimensions map[types.Object]bool
 	counting
 	scanModes map[string]scanMode
 	scanned   map[types.Object]bool
@@ -470,7 +472,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			name = "mut " + name
 		}
 		typ := e.rust(v.Type())
-		if list := borrowedList(v.Type()); list != nil {
+		if e.dimensions[v] {
+			typ = "usize"
+		} else if list := borrowedList(v.Type()); list != nil {
 			typ = "&[" + e.rust(list.Elem()) + "]"
 		} else if _, ok := types.Unalias(v.Type()).(*types.Map); ok {
 			typ = "&" + typ

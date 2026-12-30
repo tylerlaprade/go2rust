@@ -22,6 +22,13 @@ func (e *writer) statements(list []ast.Stmt) string {
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
 			if i+1 < len(list) {
+				if loop, ok := list[i+1].(*ast.ForStmt); ok {
+					if rows := e.repeatedRows(assign, loop); rows != "" {
+						b.WriteString(rows + rules.TrailingMark(assign.Pos(), assign.End()) + rules.TrailingMark(loop.Pos(), loop.End()))
+						i++
+						continue
+					}
+				}
 				if test, ok := list[i+1].(*ast.IfStmt); ok {
 					if code := e.testResult(assign, test); code != "" {
 						b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
@@ -317,6 +324,10 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 		pattern = a
 		if k != "_" {
+			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.assigns(v.Body, e.object(v.Value)) {
+				over = strings.TrimSuffix(over, ".copied()")
+				a = "&" + strings.TrimPrefix(a, "mut ")
+			}
 			pattern = tuple([]string{k, a})
 			if e.unsigned[e.object(v.Key)] {
 				if strings.HasPrefix(over, "&") {

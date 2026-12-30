@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 )
 
@@ -16,7 +17,7 @@ type counting struct {
 }
 
 func (e *writer) countLoops(body *ast.BlockStmt) {
-	e.counting = counting{ranges: map[*ast.ForStmt]types.Object{}, unsigned: map[types.Object]bool{}, items: map[*ast.IndexExpr]string{}, scans: map[ast.Stmt]scanLoop{}}
+	e.counting = counting{ranges: map[*ast.ForStmt]types.Object{}, unsigned: maps.Clone(e.dimensions), items: map[*ast.IndexExpr]string{}, scans: map[ast.Stmt]scanLoop{}}
 	var uses []*ast.Ident
 	for n := range ast.Preorder(body) {
 		switch v := n.(type) {
@@ -40,7 +41,7 @@ func (e *writer) countLoops(body *ast.BlockStmt) {
 		case *ast.ForStmt:
 			if counter := e.stableLoop(v); counter != nil {
 				if e.indexed(v.Body, counter) && e.positiveBound(v.Cond.(*ast.BinaryExpr).Y) {
-					if !e.scanCount(v, counter) {
+					if !e.dimensions[e.object(v.Cond.(*ast.BinaryExpr).Y)] && !e.scanCount(v, counter) {
 						continue
 					}
 				}
@@ -132,6 +133,9 @@ func (e *writer) countUse(id *ast.Ident) bool {
 	case *ast.CallExpr:
 		return e.builtin(p) == "make"
 	case *ast.BinaryExpr:
+		if e.lineNumber(id, p) {
+			return true
+		}
 		if !slices.Contains([]token.Token{token.EQL, token.NEQ, token.LEQ, token.LSS, token.GEQ, token.GTR}, p.Op) {
 			return false
 		}

@@ -72,9 +72,12 @@ func (e *writer) borrowElement(to ast.Expr, item *ast.IndexExpr) bool {
 }
 
 func (e *writer) arguments(c *ast.CallExpr) string {
+	fn := e.callee(c)
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
+			args[i] = e.index(x)
 		case !e.lends(c, x):
 			args[i] = e.value(x)
 		case e.loans[e.object(x)]:
