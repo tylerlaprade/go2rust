@@ -77,6 +77,11 @@ func (t *translator) packagesToStart(main *packages.Package, startsMaps bool) ([
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(starts)), func(path string) bool { return starts[path] && fromAModule(path) }) {
 		return nil, nil
 	}
+	if !startsMaps {
+		for _, path := range t.leftToStartMaps(main, starts) {
+			starts[path] = true
+		}
+	}
 	withTask, err := t.withInitTask(g, byPath)
 	if err != nil {
 		return nil, err
@@ -96,9 +101,9 @@ func (t *translator) packagesToStart(main *packages.Package, startsMaps bool) ([
 	return named(order), nil
 }
 
-func startedBy(p *packages.Package) map[string]bool {
+func startedBy(roots ...*packages.Package) map[string]bool {
 	paths := map[string]bool{}
-	packages.Visit([]*packages.Package{p}, translatesImports, func(p *packages.Package) { paths[p.PkgPath] = true })
+	packages.Visit(roots, translatesImports, func(p *packages.Package) { paths[p.PkgPath] = true })
 	return paths
 }
 

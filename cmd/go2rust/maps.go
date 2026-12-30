@@ -3,6 +3,7 @@ package main
 import (
 	"go/ast"
 	"go/types"
+	"maps"
 	"slices"
 
 	"golang.org/x/tools/go/packages"
@@ -23,6 +24,22 @@ func (t *translator) startsMaps(p *packages.Package) bool {
 		starts = starts || t.inTheProgram(q) && namesMaps(q)
 	})
 	return starts
+}
+
+func (t *translator) leftToStartMaps(main *packages.Package, starts map[string]bool) []string {
+	var starting []string
+	var imported []*packages.Package
+	packages.Visit([]*packages.Package{main}, translatesImports, func(p *packages.Package) {
+		startsMaps := p != main && translatesImports(p) && t.startsMaps(p)
+		if startsMaps {
+			starting = append(starting, p.PkgPath)
+		}
+		if startsMaps || starts[p.PkgPath] {
+			imported = append(imported, slices.Collect(maps.Values(p.Imports))...)
+		}
+	})
+	started := startedBy(imported...)
+	return slices.DeleteFunc(starting, func(path string) bool { return starts[path] || started[path] })
 }
 
 func (t *translator) inTheProgram(p *packages.Package) bool {

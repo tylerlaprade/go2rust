@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -82,6 +83,66 @@ func TestLibraryPackagesStartTheirOwnMaps(t *testing.T) {
 	const want = "text/html; charset=utf-8\ntext/css; charset=utf-8\n"
 	if printed, err := run.CombinedOutput(); err != nil || string(printed) != want {
 		t.Errorf("cargo run gives %v and prints:\n%s\nwant:\n%s", err, printed, want)
+	}
+}
+
+func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
+	const early = "package early\n\nvar K = f()\n\nfunc f() int { return 4 }\n"
+	counting := func(name, imports, body string) string {
+		return "package " + name + "\n\n" + imports + "func Count(s string) int {\n" + body + "}\n"
+	}
+	const count = "\tm := map[rune]int{}\n\tfor _, r := range s {\n\t\tm[r]++\n\t}\n\treturn len(m)\n"
+	for _, test := range []struct {
+		name, main string
+		more       map[string]string
+		want       string
+		starts     []string
+	}{
+		{"a library", "import (\n\t\"example.org/dep\"\n\t\"program/early\"\n)\n\nfunc main() { println(early.K, dep.Count(\"zz\")) }\n",
+			map[string]string{"dep/dep.go": counting("dep", "", count)}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}},
+		{"a library behind another", "import (\n\t\"example.org/dep\"\n\t\"program/early\"\n)\n\nfunc main() { println(early.K, dep.Count(\"zz\")) }\n",
+			map[string]string{
+				"dep/dep.go":     counting("dep", "import \"example.org/dep/in\"\n\n", "\tm := map[int]bool{in.Count(s): true}\n\treturn len(m)\n"),
+				"dep/in/in.go":   counting("in", "", count),
+				"dep/not/not.go": counting("not", "", count),
+			}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}},
+		{"a library behind one with a variable", "import \"example.org/dep\"\n\nfunc main() { println(dep.K, dep.Count(\"zz\")) }\n",
+			map[string]string{
+				"dep/dep.go":   counting("dep", "import \"example.org/dep/in\"\n\nvar K = in.Count(\"ab\")\n\n", "\treturn in.Count(s)\n"),
+				"dep/in/in.go": counting("in", "", count),
+			}, "2 1\n", []string{"go_example_org__dep"}},
+		{"Go's library", "import (\n\t\"debug/pe\"\n\n\t\"program/early\"\n)\n\nfunc main() {\n\t_, err := new(pe.File).DWARF()\n\tprintln(early.K, err != nil)\n}\n",
+			nil, "4 true\n", []string{"go_internal_abi", "go_internal_strconv", "go_program_early", "go_debug_pe"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			sources := map[string]string{
+				"go.mod":         "module program\n\ngo 1.27\n\nrequire example.org/dep v0.0.0\n\nreplace example.org/dep => ./dep\n",
+				"dep/go.mod":     "module example.org/dep\n\ngo 1.27\n",
+				"early/early.go": early,
+				"main.go":        "package main\n\n" + test.main,
+			}
+			maps.Copy(sources, test.more)
+			src, out := writeModule(t, sources), filepath.Join(t.TempDir(), "out")
+			if _, err := printedBy(t, func() error {
+				return runWhole(src, out, savedForTests, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			var started []string
+			for line := range strings.Lines(readTree(t, out)["start_packages.rs"]) {
+				if name, ok := strings.CutSuffix(strings.TrimSpace(line), "::init();"); ok {
+					started = append(started, name)
+				}
+			}
+			if !slices.Equal(started, test.starts) {
+				t.Errorf("the program starts %v, want %v", started, test.starts)
+			}
+			run := exec.Command("cargo", "run", "--quiet")
+			run.Dir = out
+			if printed, err := run.CombinedOutput(); err != nil || string(printed) != test.want {
+				t.Errorf("cargo run gives %v and prints:\n%s\nwant:\n%s", err, printed, test.want)
+			}
+		})
 	}
 }
 
