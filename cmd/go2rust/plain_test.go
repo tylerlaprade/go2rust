@@ -231,3 +231,41 @@ func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
 		t.Errorf("the error is %v", err)
 	}
 }
+
+func TestAPlainOutputIndentsAStatementTooLongToFormat(t *testing.T) {
+	long := strings.Repeat("a text too long for a line ", 5)
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/long\n\ngo 1.27\n",
+		"main.go": `package main
+
+import "fmt"
+
+type note struct {
+	text string
+	size int
+}
+
+func main() {
+	for i := 0; i < 2; i++ {
+		n := note{
+			text: "` + long + `",
+			size: 2,
+		}
+		fmt.Println(n.text, n.size)
+	}
+}
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(err)
+	}
+	want := `            let n = note {
+                text: "` + long + `".to_string(),
+                size: 2,
+            };
+`
+	if got := readTree(t, out)["src/main.rs"]; !strings.Contains(got, "\n"+want) {
+		t.Errorf("main.rs is\n%s", got)
+	}
+}

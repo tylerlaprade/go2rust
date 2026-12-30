@@ -130,6 +130,7 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 		".gitignore": "/target/\n",
 	}
 	for file, text := range o.plain {
+		text = indented(text)
 		if formatter.path != "" {
 			formatted, err := formatText(formatter.path, filepath.Dir(o.top), text, []string{"--edition", "2024", "--config", "newline_style=Unix"})
 			if err != nil {
