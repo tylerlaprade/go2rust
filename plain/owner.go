@@ -24,6 +24,9 @@ func (j *judge) builtin(e ast.Expr) string {
 }
 
 func (j *judge) manages(c *ast.CallExpr, name string) {
+	if name == "cap" && j.view(c.Args[0]) {
+		return
+	}
 	stands := true
 	switch parent := j.parents[c].(type) {
 	case *ast.AssignStmt:
@@ -58,6 +61,9 @@ func (j *judge) makes(c *ast.CallExpr) bool {
 	list, ok := t.Underlying().(*types.Slice)
 	if !ok {
 		return len(c.Args) == 1
+	}
+	if j.makesView(c) {
+		return true
 	}
 	if len(c.Args) == 3 {
 		return j.between(c.Args[1], 0, 0) && j.between(c.Args[2], 0, 1000)

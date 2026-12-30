@@ -258,6 +258,9 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 
 func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
+	if e.view(loop.X) {
+		return s + ".iter().map(Cell::get)"
+	}
 	if !needsClone(t.Elem()) {
 		return s + ".iter().copied()"
 	}

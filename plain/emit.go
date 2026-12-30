@@ -146,6 +146,9 @@ func (e *writer) rust(t types.Type) string {
 		if e.record(v.Elem()) {
 			return "Rc<" + e.rust(v.Elem()) + ">"
 		}
+		if e.elementPointers {
+			return "Element"
+		}
 		return "Rc<Cell<isize>>"
 	case *types.Named:
 		return e.name(v.Obj())

@@ -20,12 +20,22 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
 		typ := e.rust(v.Type())
+		if e.view(id) {
+			typ = e.viewType()
+		}
 		if e.shared(v) {
 			typ = "Rc<" + typ + ">"
 		}
 		typs = append(typs, typ)
 	}
-	values := e.values(right)
+	var values []string
+	for i, x := range right {
+		if e.view(left[i]) {
+			values = append(values, e.newView(x))
+		} else {
+			values = append(values, e.value(x))
+		}
+	}
 	if len(right) == 0 {
 		for _, x := range left {
 			values = append(values, e.zero(e.typ(x)))
@@ -46,6 +56,11 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 	if len(s.Rhs) == 1 && e.builtin(s.Rhs[0]) == "append" {
 		items := e.values(s.Rhs[0].(*ast.CallExpr).Args[1:])
 		base := e.expr(s.Lhs[0])
+		if e.view(s.Lhs[0]) {
+			e.helpers["int_append"] = sliceAppend
+			e.helpers["int_capacity"] = sliceCapacity
+			return base + ".append([" + strings.Join(items, ", ") + "]);\n"
+		}
 		if len(items) == 1 {
 			return base + ".push(" + items[0] + ");\n"
 		}

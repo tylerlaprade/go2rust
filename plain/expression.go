@@ -76,7 +76,12 @@ func (e *writer) expr(x ast.Expr) string {
 		return e.name(obj)
 	case *ast.ParenExpr:
 		return e.expr(v.X)
+	case *ast.SliceExpr:
+		return e.sliced(v)
 	case *ast.IndexExpr:
+		if e.view(v.X) {
+			return e.expr(v.X) + "[" + e.index(v.Index) + "].get()"
+		}
 		if m, ok := e.typ(v.X).Underlying().(*types.Map); ok {
 			copy := "copied"
 			if needsClone(m.Elem()) {
@@ -110,6 +115,9 @@ func (e *writer) expr(x ast.Expr) string {
 	case *ast.UnaryExpr:
 		if v.Op == token.AND {
 			switch x := ast.Unparen(v.X).(type) {
+			case *ast.IndexExpr:
+				e.helpers["int_pointer"] = slicePointer
+				return e.expr(x.X) + ".pointer(" + e.index(x.Index) + ")"
 			case *ast.Ident:
 				return e.name(e.TypesInfo.ObjectOf(x)) + ".clone()"
 			case *ast.SelectorExpr:
@@ -129,7 +137,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
-		if e.pointer(e.typ(v.X)) {
+		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
 			if v.Op == token.NEQ {
 				prefix = "!"
@@ -189,6 +197,10 @@ func (e *writer) fields(s string, t types.Type, path []int) string {
 func (e *writer) index(x ast.Expr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		return constant.ToInt(k).ExactString()
+	}
+	if e.builtin(x) == "cap" {
+		e.helpers["int_capacity"] = sliceCapacity
+		return e.expr(x.(*ast.CallExpr).Args[0]) + ".capacity()"
 	}
 	a := e.expr(x)
 	if types.Identical(e.typ(x), types.Typ[types.Uint]) {
@@ -287,6 +299,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	}
 	if name := e.builtin(c); name != "" {
 		switch name {
+		case "cap":
+			e.helpers["int_capacity"] = sliceCapacity
+			return "(" + e.expr(c.Args[0]) + ".capacity() as isize)"
 		case "len":
 			if e.isArgList(c.Args[0]) {
 				return "(std::env::args_os().count() as isize)"

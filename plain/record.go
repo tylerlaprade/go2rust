@@ -88,7 +88,7 @@ func (j *judge) record(t types.Type) bool {
 
 func (j *judge) pointer(t types.Type) bool {
 	p, ok := t.(*types.Pointer)
-	return ok && (j.record(p.Elem()) || len(j.projections) > 0 && types.Identical(p.Elem(), types.Typ[types.Int]))
+	return ok && (j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
 }
 
 func (j *judge) projectedField(v *ast.SelectorExpr) *types.Var {
@@ -102,6 +102,8 @@ func (j *judge) projectedField(v *ast.SelectorExpr) *types.Var {
 
 func (j *judge) address(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
+	case *ast.IndexExpr:
+		return j.view(v.X)
 	case *ast.Ident:
 		return j.owners[j.TypesInfo.Uses[v]]
 	case *ast.SelectorExpr:
@@ -146,11 +148,20 @@ func (e *writer) recordPlace(v *ast.SelectorExpr) string {
 }
 
 func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
-	var cell string
+	var cell, pre string
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		if obj := e.TypesInfo.Uses[v]; e.shared(obj) {
 			return e.name(obj) + ".replace(" + right + ");\n"
+		}
+	case *ast.IndexExpr:
+		if e.view(v.X) {
+			cell = e.expr(v.X) + "[" + e.index(v.Index) + "]"
+			if op != token.ASSIGN && e.TypesInfo.Types[v.Index].Value == nil {
+				tmp := e.temp("cell")
+				pre = "let " + tmp + " = &" + cell + ";\n"
+				cell = tmp
+			}
 		}
 	case *ast.StarExpr:
 		cell = e.expr(v.X)
@@ -168,11 +179,13 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 	if op != token.ASSIGN {
 		right = binary(token.ADD+op-token.ADD_ASSIGN, types.Typ[types.Int], cell+".get()", right, e.TypesInfo.Types[operand].Value)
 	}
-	return cell + ".set(" + right + ");\n"
+	return pre + cell + ".set(" + right + ");\n"
 }
 
 func (j *judge) addressedPlace(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
+	case *ast.IndexExpr:
+		return j.view(v.X)
 	case *ast.Ident:
 		return j.owners[j.TypesInfo.Uses[v]]
 	case *ast.SelectorExpr:

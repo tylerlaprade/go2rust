@@ -69,6 +69,7 @@ func inspect(p *packages.Package) *judge {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
 	j.planRecords()
+	j.planSlices()
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
 		j.no(p.Syntax[0], "the program has no main function")
 	}
@@ -99,6 +100,7 @@ func inspect(p *packages.Package) *judge {
 
 type judge struct {
 	recordPlan
+	slicePlan
 	*packages.Package
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
@@ -444,6 +446,10 @@ func (j *judge) expression(e ast.Expr) {
 		if _, ok := j.parents[e].(*ast.ArrayType); !ok {
 			j.no(e, "it takes any number of arguments")
 		}
+	case *ast.SliceExpr:
+		if !j.view(e.X) || e.Slice3 {
+			j.no(e, "no rule covers this slice view")
+		}
 	case *ast.IndexExpr:
 		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
 			j.no(e, "text is read by byte position")
@@ -490,6 +496,10 @@ func (j *judge) expression(e ast.Expr) {
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())
+	case j.view(e):
+		if !j.viewUse(e) {
+			j.no(e, "a shared slice is used outside its local bindings")
+		}
 	case !tv.IsType() && !j.oneOwner(e):
 		j.no(e, "a list or map is passed, copied or kept")
 	}
@@ -513,6 +523,13 @@ func (j *judge) isMap(e ast.Expr) bool {
 }
 
 func (j *judge) oneOwner(e ast.Expr) bool {
+	if _, ok := e.(*ast.SliceExpr); ok {
+		switch j.parents[e].(type) {
+		case *ast.AssignStmt, *ast.ValueSpec:
+			return j.viewUse(e)
+		}
+		return false
+	}
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
 	case *ast.IndexExpr:
@@ -565,12 +582,12 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if !slices.Contains([]string{"len", "append", "delete", "make"}, o.Name()) {
+		if !slices.Contains([]string{"len", "cap", "append", "delete", "make"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
 	case *types.Nil:
-		if len(j.records) != 0 {
+		if len(j.records) != 0 || j.elementPointers {
 			j.no(id, "a shared pointer may be nil")
 		}
 		return
