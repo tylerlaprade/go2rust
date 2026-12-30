@@ -388,6 +388,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		typ := e.rust(v.Type())
 		if list := borrowedList(v.Type()); list != nil {
 			typ = "&[" + e.rust(list.Elem()) + "]"
+		} else if _, ok := types.Unalias(v.Type()).(*types.Map); ok {
+			typ = "&" + typ
 		}
 		args = append(args, name+": "+typ)
 	}

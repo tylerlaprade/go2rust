@@ -72,7 +72,7 @@ func (j *judge) planSlices() {
 					}
 				}
 			case *ast.SliceExpr:
-				if obj := j.intList(v.X); obj != nil {
+				if obj := j.intList(v.X); obj != nil && !j.loans[obj] {
 					j.views[obj] = true
 				}
 			case *ast.CallExpr:
@@ -179,6 +179,13 @@ func (e *writer) newView(x ast.Expr) string {
 }
 
 func (e *writer) sliced(v *ast.SliceExpr) string {
+	if e.rangeTail(v) {
+		low := ""
+		if v.Low != nil {
+			low = e.index(v.Low)
+		}
+		return e.expr(v.X) + "[" + low + "..]"
+	}
 	e.helpers["int_view"] = sliceView
 	e.helpers["int_capacity"] = sliceCapacity
 	low, high := "0", e.expr(v.X)+".len()"

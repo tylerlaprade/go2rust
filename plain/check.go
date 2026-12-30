@@ -78,8 +78,8 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
 	j.planRecords()
-	j.planSlices()
 	j.planLoans()
+	j.planSlices()
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
 		j.no(p.Syntax[0], "the program has no main function")
 	}
@@ -242,6 +242,9 @@ func (j *judge) simple(t types.Type) bool {
 func (j *judge) many(t types.Type) bool {
 	switch t := t.Underlying().(type) {
 	case *types.Slice:
+		if inner := borrowedList(t.Elem()); inner != nil {
+			return j.simple(inner.Elem()) && !long(inner.Elem())
+		}
 		return j.simple(t.Elem()) && !long(t.Elem())
 	case *types.Map:
 		key, unnamed := t.Key().(*types.Basic)
@@ -479,7 +482,7 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "it takes any number of arguments")
 		}
 	case *ast.SliceExpr:
-		if !j.view(e.X) || e.Slice3 {
+		if (!j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
@@ -558,7 +561,10 @@ func (j *judge) isMap(e ast.Expr) bool {
 }
 
 func (j *judge) oneOwner(e ast.Expr) bool {
-	if _, ok := e.(*ast.SliceExpr); ok {
+	if view, ok := e.(*ast.SliceExpr); ok {
+		if j.rangeTail(view) {
+			return true
+		}
 		switch j.parents[e].(type) {
 		case *ast.AssignStmt, *ast.ValueSpec:
 			return j.viewUse(e)
@@ -567,18 +573,35 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	}
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
+	case *ast.CompositeLit:
+		return literal && borrowedList(j.TypesInfo.TypeOf(e)) != nil
+	case *ast.SliceExpr:
+		return p.X == e && j.rangeTail(p)
+	case *ast.ReturnStmt:
+		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
 	case *ast.Field:
+		if len(p.Names) == 0 && borrowedList(j.TypesInfo.TypeOf(e)) != nil {
+			fields, ok := j.parents[p].(*ast.FieldList)
+			if !ok || len(fields.List) != 1 {
+				return false
+			}
+			fn, ok := j.parents[fields].(*ast.FuncType)
+			return ok && fields == fn.Results
+		}
 		return j.loans[j.object(e)]
 	case *ast.IndexExpr:
 		return p.X == e && !literal
 	case *ast.RangeStmt:
-		return p.X == e
+		return p.X == e || p.Value == e && j.loans[j.object(e)]
 	case *ast.CallExpr:
+		if j.builtin(p) == "append" && p.Args[0] != e {
+			return literal
+		}
 		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
-		return literal || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
+		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
 	return false
 }
@@ -597,7 +620,7 @@ func (j *judge) madeHere(names, values []ast.Expr, name ast.Expr) bool {
 		return false
 	}
 	_, literal := values[at].(*ast.CompositeLit)
-	return (literal || j.builtin(values[at]) == "make") && j.TypesInfo.Defs[name.(*ast.Ident)] != nil
+	return (literal || j.builtin(values[at]) == "make" || j.returnsList(values[at])) && j.TypesInfo.Defs[name.(*ast.Ident)] != nil
 }
 
 func (j *judge) isFunction(e ast.Expr) bool {
@@ -666,6 +689,9 @@ func (j *judge) call(c *ast.CallExpr) {
 	if name := j.builtin(c); name != "" {
 		j.manages(c, name)
 		return
+	}
+	if j.returnsList(c) && !j.oneOwner(c) {
+		j.no(c, "a returned list is shared")
 	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {

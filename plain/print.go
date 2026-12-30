@@ -13,6 +13,7 @@ type libraryRule func(*writer, *ast.CallExpr) string
 
 func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
+		"math/rand.Intn":     (*writer).draw,
 		"os.ReadFile":        (*writer).readFile,
 		"strings.SplitAfter": (*writer).splitAfter,
 		"fmt.Scan":           (*writer).scanInput,

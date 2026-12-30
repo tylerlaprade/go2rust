@@ -95,6 +95,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 			c := v.Results[1].(*ast.CallExpr)
 			return "return Err(" + e.newCause(c) + ");\n"
 		}
+		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
+			return "return " + e.expr(v.Results[0]) + ";\n"
+		}
 		values := e.values(v.Results)
 		if len(values) == 0 {
 			for r := range e.fn.Sig.Results().Variables() {
@@ -133,7 +136,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		t := e.target(v)
 		head := "loop"
 		if v.Cond != nil {
-			head = "while " + e.expr(v.Cond)
+			if value := e.expr(v.Cond); value != "true" {
+				head = "while " + value
+			}
 		}
 		body := e.body(v.Body)
 		if t.BodyLabel != "" {
@@ -226,8 +231,39 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			}
 		}
 	case *types.Map:
-		pattern = tuple([]string{k, a})
-		over = s + ".clone()"
+		bind := func(x ast.Expr, part string, typ types.Type) string {
+			if part == "_" {
+				return part
+			}
+			if !needsClone(typ) {
+				return "&" + part
+			}
+			name := strings.TrimPrefix(part, "mut ")
+			if e.changesWhatItReads(v, e.object(x)) {
+				initial += "let mut " + name + " = " + name + ".clone();\n"
+			} else {
+				e.borrows[e.object(x)] = byRef
+			}
+			return name
+		}
+		key, value := bind(v.Key, k, t.Key()), bind(v.Value, a, t.Elem())
+		pattern = tuple([]string{key, value})
+		over = s
+		if !e.loans[e.object(v.X)] {
+			over = "&" + s
+		}
+		switch {
+		case e.picksEntry(v):
+			e.helpers["entries"] = entries
+			e.helpers["draw"] = draw
+			over = "entries(" + over + ")"
+		case k == "_" && a != "_":
+			pattern = value
+			over = s + ".values()"
+		case a == "_":
+			pattern = key
+			over = s + ".keys()"
+		}
 	}
 	return label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
@@ -331,7 +367,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		}
 	}
 	e.borrows[obj] = byRef
-	if e.loans[e.object(loop.X)] {
+	if e.loans[e.object(loop.X)] || e.borrowed(loop.X) == byRef {
 		return s
 	}
 	return "&" + s

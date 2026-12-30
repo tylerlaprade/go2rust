@@ -34,7 +34,7 @@ func (j *judge) manages(c *ast.CallExpr, name string) {
 	case *ast.ValueSpec:
 		stands = name == "len" || name == "make" && j.makes(c)
 	case *ast.ExprStmt:
-		stands = name == "delete"
+		stands = name == "delete" && !j.loans[j.object(c.Args[0])]
 	default:
 		stands = name == "len"
 	}
@@ -48,6 +48,22 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 		return false
 	}
 	c := s.Rhs[0].(*ast.CallExpr)
+	if to, ok := s.Lhs[0].(*ast.IndexExpr); ok {
+		from, ok := c.Args[0].(*ast.IndexExpr)
+		if !ok || j.object(to.X) == nil || j.object(to.X) != j.object(from.X) || j.isMap(to.X) || c.Ellipsis.IsValid() || len(c.Args) < 2 {
+			return false
+		}
+		for _, arg := range c.Args[1:] {
+			if j.inPlace(arg, j.object(to.X)) != 0 {
+				return false
+			}
+		}
+		if obj := j.object(to.Index); obj != nil {
+			return obj == j.object(from.Index)
+		}
+		a, b := j.TypesInfo.Types[to.Index].Value, j.TypesInfo.Types[from.Index].Value
+		return a != nil && b != nil && constant.Compare(a, token.EQL, b)
+	}
 	to, named := s.Lhs[0].(*ast.Ident)
 	from, same := c.Args[0].(*ast.Ident)
 	return named && same && j.TypesInfo.Uses[to] == j.TypesInfo.Uses[from] && len(c.Args) > 1 && !c.Ellipsis.IsValid() && unnamed(j.TypesInfo.TypeOf(to))
@@ -95,6 +111,12 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	if !ok || !unnamed(j.TypesInfo.TypeOf(owner)) {
 		j.no(place, "a list or map is changed that no variable holds")
 		return
+	}
+	if borrowedList(j.TypesInfo.TypeOf(at)) != nil {
+		set, ok := j.parents[place].(*ast.AssignStmt)
+		if !ok || !j.grows(set) {
+			j.no(at, "a row is replaced by a list that could be shared")
+		}
 	}
 	if j.loans[j.TypesInfo.Uses[owner]] {
 		j.no(place, "a borrowed list is changed")

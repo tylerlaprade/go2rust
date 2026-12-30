@@ -12,9 +12,21 @@ func borrowedList(t types.Type) *types.Slice {
 	return list
 }
 
+func borrowedCollection(t types.Type) bool {
+	_, ok := types.Unalias(t).(*types.Map)
+	return ok || borrowedList(t) != nil
+}
+
 func (j *judge) planLoans() {
 	j.loans = map[types.Object]bool{}
 	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			if r, ok := n.(*ast.RangeStmt); ok && r.Value != nil {
+				if obj := j.object(r.Value); obj != nil && borrowedList(obj.Type()) != nil {
+					j.loans[obj] = true
+				}
+			}
+		}
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
 			if !ok {
@@ -22,7 +34,7 @@ func (j *judge) planLoans() {
 			}
 			sig := j.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
 			for v := range sig.Params().Variables() {
-				if borrowedList(v.Type()) != nil {
+				if borrowedCollection(v.Type()) {
 					j.loans[v] = true
 				}
 			}
@@ -37,7 +49,7 @@ func (j *judge) lends(c *ast.CallExpr, x ast.Expr) bool {
 	}
 	sig := j.TypesInfo.TypeOf(c.Fun).Underlying().(*types.Signature)
 	i := slices.Index(c.Args, x)
-	if i < 0 || i >= sig.Params().Len() || borrowedList(sig.Params().At(i).Type()) == nil {
+	if i < 0 || i >= sig.Params().Len() || !borrowedCollection(sig.Params().At(i).Type()) {
 		return false
 	}
 	if j.view(x) {
@@ -65,4 +77,18 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 		}
 	}
 	return strings.Join(args, ", ")
+}
+
+func (j *judge) returnsList(x ast.Expr) bool {
+	c, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	fn := j.callee(c)
+	return fn != nil && fn.Pkg() == j.Types && borrowedList(j.TypesInfo.TypeOf(c)) != nil
+}
+
+func (j *judge) rangeTail(v *ast.SliceExpr) bool {
+	loop, ok := j.parents[v].(*ast.RangeStmt)
+	return ok && loop.X == v && v.High == nil && j.loans[j.object(v.X)] && borrowedList(j.TypesInfo.TypeOf(v.X)) != nil
 }
