@@ -51,6 +51,58 @@ func (e *writer) ref(x ast.Expr) string {
 	return "&" + s
 }
 
+func (e *writer) numberInContext(x ast.Expr) bool {
+	switch p := e.parents[x].(type) {
+	case *ast.BinaryExpr:
+		if p.Op == token.SHL || p.Op == token.SHR || p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
+			return false
+		}
+		return e.TypesInfo.Types[p.X].Value == nil || e.TypesInfo.Types[p.Y].Value == nil
+	case *ast.AssignStmt:
+		if loop, ok := e.parents[p].(*ast.ForStmt); ok && e.ranges[loop] != nil && loop.Init == p {
+			return false
+		}
+		if len(p.Lhs) != 1 || p.Tok == token.SHL_ASSIGN || p.Tok == token.SHR_ASSIGN {
+			return false
+		}
+		id, ok := p.Lhs[0].(*ast.Ident)
+		return !ok || id.Name != "_"
+	case *ast.CompositeLit:
+		switch e.typ(p).Underlying().(type) {
+		case *types.Struct:
+			return true
+		}
+		switch e.parents[p].(type) {
+		case *ast.AssignStmt, *ast.ValueSpec, *ast.ReturnStmt:
+			return true
+		}
+	case *ast.KeyValueExpr:
+		lit, ok := e.parents[p].(*ast.CompositeLit)
+		if !ok {
+			return false
+		}
+		switch e.typ(lit).Underlying().(type) {
+		case *types.Struct:
+			return true
+		case *types.Map:
+			switch e.parents[lit].(type) {
+			case *ast.AssignStmt, *ast.ValueSpec, *ast.ReturnStmt:
+				return true
+			}
+		}
+	case *ast.ValueSpec, *ast.ReturnStmt:
+		return true
+	case *ast.CallExpr:
+		if e.builtin(p) == "append" || e.functionName(p) == "math/rand.Intn" {
+			return true
+		}
+		if f := e.callee(p); f != nil && f.Pkg() != nil && (f.Pkg() == e.Package.Types || e.local[f.Pkg().Path()] != "") {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *writer) expr(x ast.Expr) string {
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
@@ -59,6 +111,9 @@ func (e *writer) expr(x ast.Expr) string {
 				e.constants[c] = true
 				return e.name(c)
 			}
+		}
+		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
+			return constant.ToInt(tv.Value).ExactString()
 		}
 		return literal(tv.Value, tv.Type)
 	}

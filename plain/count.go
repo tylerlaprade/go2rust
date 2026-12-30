@@ -163,7 +163,11 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	if target.BodyLabel != "" {
 		body = label(target.BodyLabel) + "{\n" + body + "}\n"
 	}
-	return label(target.Label) + "for " + e.name(obj) + " in " + expr(start) + span + expr(cond.Y) + " {\n" + body + "}\n"
+	first := expr(start)
+	if e.TypesInfo.Types[cond.Y].Value == nil && e.TypesInfo.Types[start].Value != nil {
+		first = e.index(start)
+	}
+	return label(target.Label) + "for " + e.name(obj) + " in " + first + span + expr(cond.Y) + " {\n" + body + "}\n"
 }
 
 func (e *writer) lengthOf(x ast.Expr) string {

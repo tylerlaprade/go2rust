@@ -108,15 +108,19 @@ func (e *writer) emptyComparison(x *ast.BinaryExpr) string {
 }
 
 func (e *writer) infers(x ast.Expr) bool {
-	if is(e.typ(x), types.IsString) {
+	if is(e.typ(x), types.IsString|types.IsBoolean) || e.pointer(e.typ(x)) {
 		return true
 	}
-	_, ok := x.(*ast.CompositeLit)
-	if !ok {
-		return false
+	switch v := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
+		_, ok := e.typ(x).Underlying().(*types.Struct)
+		return ok
+	case *ast.CallExpr:
+		return e.TypesInfo.Types[v].Value == nil && e.builtin(v) != "make"
+	case *ast.Ident:
+		return !e.TypesInfo.Types[v].IsNil() && e.TypesInfo.Types[v].Value == nil
 	}
-	_, ok = e.typ(x).Underlying().(*types.Struct)
-	return ok
+	return false
 }
 
 func (e *writer) fieldReadsOnly(t types.Type) bool {

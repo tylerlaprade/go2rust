@@ -51,8 +51,8 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			values[i] = "Rc::new(" + values[i] + ")"
 		}
 	}
-	if len(left) == 1 && len(right) == 1 && names[0] != "_" && e.infers(right[0]) {
-		return "let " + names[0] + " = " + values[0] + ";\n"
+	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {
+		return "let " + tuple(names) + " = " + values[0] + ";\n"
 	}
 	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
 }

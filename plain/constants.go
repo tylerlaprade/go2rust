@@ -3,6 +3,7 @@ package plain
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -67,7 +68,11 @@ func (e *writer) finishConstants(files []File) {
 			if is(c.Type(), types.IsString) {
 				typ = "&str"
 			}
-			fmt.Fprintf(&text, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, literal(c.Val(), c.Type()))
+			value := literal(c.Val(), c.Type())
+			if is(c.Type(), types.IsInteger) {
+				value = constant.ToInt(c.Val()).ExactString()
+			}
+			fmt.Fprintf(&text, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, value)
 		}
 		mark := rules.DocMark(v.Pos())
 		edits = append(edits, mark, mark+text.String())

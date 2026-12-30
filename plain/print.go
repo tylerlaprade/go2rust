@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"strconv"
 	"strings"
 
 	"go2rust/rules"
@@ -30,7 +31,7 @@ func libraryFunctions() map[string]libraryRule {
 		"math.Trunc":         methodCall("trunc"),
 		"strconv.Itoa":       methodCall("to_string"),
 		"strings.ToUpper":    methodCall("to_ascii_uppercase"),
-		"os.Exit":            func(e *writer, c *ast.CallExpr) string { return "std::process::exit(" + e.expr(c.Args[0]) + " as i32)" },
+		"os.Exit":            (*writer).exit,
 		"strings.Contains":   predicate("contains"),
 		"strings.HasPrefix":  predicate("starts_with"),
 		"strings.HasSuffix":  predicate("ends_with"),
@@ -39,6 +40,15 @@ func libraryFunctions() map[string]libraryRule {
 		"fmt.Println":        (*writer).println,
 		"fmt.Sprintf":        (*writer).sprintf,
 	}
+}
+
+func (e *writer) exit(c *ast.CallExpr) string {
+	x := c.Args[0]
+	if k := e.TypesInfo.Types[x].Value; k != nil {
+		n, _ := constant.Int64Val(constant.ToInt(k))
+		return "std::process::exit(" + strconv.FormatInt(int64(int32(n)), 10) + ")"
+	}
+	return "std::process::exit(" + e.expr(x) + " as i32)"
 }
 
 func methodCall(name string) libraryRule {

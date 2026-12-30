@@ -75,12 +75,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if v.Tok == token.DEC {
 			op = token.SUB_ASSIGN
 		}
-		t := e.typ(v.X)
-		if at, ok := v.X.(*ast.IndexExpr); ok && e.isMap(at.X) {
-			t = e.typ(at.X).Underlying().(*types.Map).Elem()
-		}
-		one := "1" + e.rust(t.Underlying())
-		return e.store(v.X, op, one, nil)
+		return e.store(v.X, op, "1", nil)
 	case *ast.ExprStmt:
 		value := e.expr(v.X)
 		if value == "" {

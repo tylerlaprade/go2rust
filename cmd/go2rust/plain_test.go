@@ -416,13 +416,13 @@ func main() {
 // of two lines.
 
 /// limit has a comment.
-const limit: isize = 3isize; // and one beside it
+const limit: isize = 3; // and one beside it
 
 /// double has a comment
 /// of two lines.
 fn double(n: isize) -> isize {
     // Above a return.
-    n * 2isize // beside a return
+    n * 2 // beside a return
 }
 
 fn main() {
@@ -434,11 +434,11 @@ fn main() {
     }
     let list: [isize; 3] = [
         // Above an element.
-        1isize, 2isize, // beside an element
+        1, 2, // beside an element
         // Above the last element.
-        3isize,
+        3,
     ];
-    if list[0] == 1isize {
+    if list[0] == 1 {
         // Alone in a branch.
     } else {
         println!("// not a comment");

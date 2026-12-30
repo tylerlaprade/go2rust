@@ -15,7 +15,7 @@ func main(){ a:=Pair{1,2};p:=&a; x:=&p.X; copy:=a; *p=Pair{3,4}; *x++; fmt.Print
 		t.Fatal(out.Refusals)
 	}
 	text := out.Files[0].Rust
-	for _, want := range []string{"Rc<Pair>", "Rc<Cell<isize>>", "Y: Cell<isize>", "self.X.set(", "Rc::ptr_eq("} {
+	for _, want := range []string{"Rc::new(Pair", "Rc<Cell<isize>>", "Y: Cell<isize>", "self.X.set(", "Rc::ptr_eq("} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in %s", want, text)
 		}
