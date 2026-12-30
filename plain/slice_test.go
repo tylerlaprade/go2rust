@@ -9,7 +9,7 @@ func TestSharedBacking(t *testing.T) {
 	p := checked(t, `package main
 import "fmt"
 func main(){a:=make([]int,1,3); b:=a[0:3]; p:=&b[0]; a=append(a,9); *p=7;fmt.Println(b[1],cap(a),p==&a[0])}`)
-	out := Emit(p, []string{"example"})
+	out := Emit(p)
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}

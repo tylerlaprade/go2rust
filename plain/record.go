@@ -136,7 +136,7 @@ func (e *writer) recordDefinition(name, prefix string, t *types.Struct) string {
 		if e.projections[f] {
 			storage = "Rc<Cell<isize>>"
 		}
-		fmt.Fprintf(&fields, "pub %s: %s,\n", key, storage)
+		fmt.Fprintf(&fields, "%s%s: %s,\n", visibility(f), key, storage)
 		fmt.Fprintf(&copy, "%s: %s,\n", key, e.cell(f, "self."+key+".get()"))
 		fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 	}

@@ -384,7 +384,10 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		if err != nil {
 			return nil, formatter, err
 		}
-		outcome, err := plainProgram(made, tree)
+		var outcome plainOutcome
+		if saved == nil || len(tree.own) == 1 && len(tree.names) == 1 && tree.tests.none() {
+			outcome, err = plainProgram(made)
+		}
 		if err != nil {
 			return nil, formatter, err
 		}

@@ -19,7 +19,7 @@ func TestPlainSource(t *testing.T) {
 	} {
 		t.Run(test.body, func(t *testing.T) {
 			p := checked(t, "package main\nimport \"fmt\"\nfunc main(){"+test.body+"}")
-			got := Emit(p, []string{"example"})
+			got := Emit(p)
 			if len(got.Refusals) > 0 {
 				t.Fatal(got.Refusals)
 			}
@@ -34,7 +34,7 @@ func TestRefusalReturnsNoPartialFiles(t *testing.T) {
 	p := checked(t, `package main
 import "net"
 func main(){net.ParseIP("a");net.ParseIP("b")}`)
-	result := Emit(p, []string{"example"})
+	result := Emit(p)
 	if len(result.Files) != 0 || len(result.Refusals) != 3 || result.Refusals[1].Position.Column >= result.Refusals[2].Position.Column {
 		t.Fatalf("%+v", result)
 	}

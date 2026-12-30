@@ -383,11 +383,11 @@ func main() {
 // of two lines.
 
 /// limit has a comment.
-pub const limit: isize = 3isize; // and one beside it
+const limit: isize = 3isize; // and one beside it
 
 /// double has a comment
 /// of two lines.
-pub fn double(n: isize) -> isize {
+fn double(n: isize) -> isize {
     // Above a return.
     n * 2isize // beside a return
 }
@@ -432,5 +432,60 @@ func TestPlainRefusalLeavesNoOutput(t *testing.T) {
 	}
 	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("unexpected output: %v", err)
+	}
+}
+
+func TestPlainLocalPackages(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/example\n\ngo 1.27\n",
+		"main.go": `package main
+import("fmt"; calc "example.org/example/mathpart")
+func main(){fmt.Println(calc.Double(2),calc.Point{X:3}.X)}
+`,
+		"mathpart/public.go": `package mathpart
+type Point struct{X int}
+func Double(x int)int{return plus(x,x)}
+`,
+		"mathpart/private.go": `package mathpart
+func plus(x,y int)int{return x+y}
+`,
+		"mathpart/public_test.go": `package mathpart_test
+import "testing"
+func TestValue(t *testing.T){}
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	printed, err := printedBy(t, func() error { return writeProgram(src, out, nil, oneOfEach[:1], false) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := readTree(t, out)
+	module := files["src/mathpart.rs"]
+	if !strings.Contains(printed, "mathpart/public_test.go") || !strings.Contains(printed, "left out") || !strings.Contains(module, "pub fn Double") || !strings.Contains(module, "fn plus") || strings.Contains(module, "pub fn plus") || !strings.Contains(files["src/main.rs"], "mod mathpart;") {
+		t.Fatalf("%s\n%v", printed, files)
+	}
+}
+
+func TestPlainLocalRefusals(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/example\n\ngo 1.27\n",
+		"main.go": `package main
+import ("net";"example.org/example/helper")
+func main(){net.ParseIP(""); helper.Run()}
+`,
+		"helper/command.go": `package helper
+import "net/url"
+var Count int
+func init(){Count++}
+func Run(){url.Parse("")}
+`})
+	err := writeProgram(src, filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+	if err == nil {
+		t.Fatal("unsupported packages were written")
+	}
+	for _, want := range []string{"main.go:3: it uses net.ParseIP", "helper/command.go:5: it uses net/url.Parse", "a package variable", "or is init"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
 	}
 }

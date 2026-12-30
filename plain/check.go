@@ -20,6 +20,9 @@ import (
 )
 
 func (j *judge) imports(path string) bool {
+	if j.local[path] != "" {
+		return true
+	}
 	for key := range j.functions {
 		if strings.HasPrefix(key, path+".") {
 			return true
@@ -29,6 +32,9 @@ func (j *judge) imports(path string) bool {
 }
 
 func (j *judge) supports(obj types.Object) bool {
+	if j.local[obj.Pkg().Path()] != "" {
+		return true
+	}
 	if obj.Parent() != obj.Pkg().Scope() {
 		return false
 	}
@@ -60,7 +66,10 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	j := &judge{Package: p, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
+	return inspectProgram(p, nil)
+}
+func inspectProgram(p *packages.Package, local map[string]string) *judge {
+	j := &judge{Package: p, local: local, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
 		return j
@@ -73,7 +82,7 @@ func inspect(p *packages.Package) *judge {
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
 		j.no(p.Syntax[0], "the program has no main function")
 	}
-	if p.Name != "main" {
+	if p.Name != "main" && local == nil {
 		j.no(p.Syntax[0], "it isn't a program")
 	}
 	for _, file := range p.Syntax {
@@ -103,6 +112,7 @@ type judge struct {
 	slicePlan
 	readerPlan
 	*packages.Package
+	local     map[string]string
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
 	functions map[string]libraryRule
@@ -206,7 +216,7 @@ func (j *judge) nameStands(id *ast.Ident) bool {
 
 func (j *judge) simple(t types.Type) bool {
 	t = types.Unalias(t)
-	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types || n.TypeParams().Len() > 0) {
+	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "") || n.TypeParams().Len() > 0) {
 		return false
 	}
 	switch t := t.Underlying().(type) {

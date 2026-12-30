@@ -96,6 +96,9 @@ func (e *writer) expr(x ast.Expr) string {
 		return e.expr(v.X) + "[" + e.index(v.Index) + "]"
 	case *ast.SelectorExpr:
 		if obj := e.TypesInfo.Uses[v.Sel]; isSentinel(obj) {
+			if e.local[obj.Pkg().Path()] != "" {
+				return "Some(" + e.name(obj) + "())"
+			}
 			return e.parseCause(obj.Name())
 		}
 		if e.projectedField(v) != nil {
@@ -336,7 +339,10 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				name = e.fields(e.value(f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
 			}
 		} else {
-			return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
+			if e.local[obj.Pkg().Path()] == "" {
+				return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
+			}
+			name = e.name(obj)
 		}
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))

@@ -20,7 +20,7 @@ func TestCaseMappingFollowsCallArguments(t *testing.T) {
 import ("strings"; "fmt")
 func upper(x string)string{return strings.ToUpper(x)}
 func main(){`+test.body+`}`)
-		out := Emit(p, []string{"example"})
+		out := Emit(p)
 		if test.ok {
 			if len(out.Files) != 1 || !strings.Contains(out.Files[0].Rust, ".to_ascii_uppercase()") {
 				t.Errorf("refused %s: %v", test.body, out.Refusals)

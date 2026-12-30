@@ -12,7 +12,7 @@ func main(){
  data,err:=os.ReadFile(os.Args[1]);if err!=nil{os.Exit(1)}
  for _,line:=range strings.SplitAfter(string(data),"\n"){fmt.Print(line)}
 }`)
-	out := Emit(p, []string{"example"})
+	out := Emit(p)
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}

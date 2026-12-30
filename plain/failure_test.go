@@ -21,7 +21,7 @@ func TestFailureValues(t *testing.T) {
 			imports += `;"strconv"`
 		}
 		p := checked(t, "package main\nimport ("+imports+")\nfunc main(){"+test.body+"}")
-		result := Emit(p, []string{"example"})
+		result := Emit(p)
 		if (len(result.Files) > 0) != test.ok {
 			t.Errorf("%s: %v", test.body, result.Refusals)
 		}
@@ -47,7 +47,7 @@ func main(){
  fmt.Println(v)
  }
 }`)
-		result := Emit(p, []string{"example"})
+		result := Emit(p)
 		if len(result.Files) != 1 || !strings.Contains(result.Files[0].Rust, example.want) || strings.Contains(result.Files[0].Rust, "return Ok(") {
 			t.Errorf("missing %q: %v", example.want, result.Refusals)
 		}

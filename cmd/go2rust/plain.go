@@ -5,6 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"strings"
 
@@ -20,10 +21,7 @@ type plainOutcome struct {
 	reason    string
 }
 
-func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, error) {
-	if len(tree.own) != 1 || len(tree.names) != 1 || !tree.tests.none() {
-		return plainOutcome{reason: "the translation covers more than one package or includes Go tests"}, nil
-	}
+func plainProgram(translators []*translator) (plainOutcome, error) {
 	targets := make([]string, len(translators))
 	for i, t := range translators {
 		targets[i] = t.target
@@ -57,38 +55,48 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 	if err := t.load(); err != nil {
 		return plainOutcome{}, err
 	}
-	for _, p := range t.roots {
-		if _, adapter := t.adapters[p.PkgPath]; !adapter {
-			return t.plainPackage(p)
+	own := map[string]*packages.Package{}
+	packages.Visit(t.roots, func(p *packages.Package) bool {
+		if !t.tree.module.holds(p) || len(p.GoFiles) == 0 {
+			return false
 		}
+		own[p.PkgPath] = p
+		return true
+	}, nil)
+	var pkgs []*packages.Package
+	for _, path := range sortedPaths(own) {
+		pkgs = append(pkgs, own[path])
 	}
-	return plainOutcome{reason: "the package has no program"}, nil
-}
-
-func (t *translator) plainPackage(p *packages.Package) (plainOutcome, error) {
-	modules := make([]string, len(p.Syntax))
-	for i := range p.Syntax {
-		modules[i] = moduleName(p.CompiledGoFiles[i])
+	if len(pkgs) == 0 {
+		return plainOutcome{reason: "the package has no program"}, nil
 	}
-	result := plain.Emit(p, modules)
+	result := plain.Emit(pkgs...)
 	if len(result.Refusals) > 0 {
 		var reasons []string
 		for _, r := range result.Refusals {
-			reasons = append(reasons, r.String())
+			if r.Position.Filename == "" {
+				reasons = append(reasons, r.Reason)
+				continue
+			}
+			rel, err := filepath.Rel(t.tree.module.dir, withoutLinks(r.Position.Filename))
+			if err != nil {
+				return plainOutcome{}, err
+			}
+			reasons = append(reasons, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), r.Position.Line, r.Reason))
 		}
 		return plainOutcome{reason: strings.Join(reasons, "\n")}, nil
 	}
 	written := map[string]string{}
-	for i, file := range result.Files {
-		text, err := withComments(file.Rust, p.Fset, p.Syntax[i], t.parsedSource)
+	for _, file := range result.Files {
+		text, err := withComments(file.Rust, file.Package.Fset, file.Source, t.parsedSource)
 		if err != nil {
 			return plainOutcome{}, err
 		}
 		name := file.Module + ".rs"
-		if file.Main {
-			name = "main.rs"
+		if written[name] != "" {
+			written[name] += "\n"
 		}
-		written[name] = text
+		written[name] += text
 	}
 	return plainOutcome{files: written, overflows: result.Overflows}, nil
 }
@@ -140,5 +148,20 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 }
 
 func (o *outputTree) reportPlain(shown string) {
+	omitted := map[string]bool{}
+	for _, graph := range o.tests.graphs {
+		for _, p := range graph {
+			for _, file := range p.GoFiles {
+				if strings.HasSuffix(file, "_test.go") {
+					if rel, err := filepath.Rel(o.module.dir, withoutLinks(file)); err == nil && filepath.IsLocal(rel) {
+						omitted[filepath.ToSlash(rel)] = true
+					}
+				}
+			}
+		}
+	}
+	for _, file := range slices.Sorted(maps.Keys(omitted)) {
+		fmt.Printf("Go test left out: %s\n", file)
+	}
 	fmt.Printf("Wrote %s to %s. It uses nothing but Rust's own library.\nTo run it: cd %s && cargo run\n", strings.TrimSpace(o.module.path), shown, shown)
 }

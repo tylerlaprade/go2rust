@@ -23,52 +23,79 @@ type Translation struct {
 	Refusals  []Refusal
 }
 
-func Emit(p *packages.Package, modules []string) Translation {
-	j := inspect(p)
-	if len(j.whys) != 0 {
-		return Translation{Refusals: j.whys}
-	}
-	order.Package(p.TypesInfo, p.Types, p.Syntax)
-	e := writer{judge: j, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
-	e.proveResults()
-	files := make([]File, len(p.Syntax))
-	main := p.Types.Scope().Lookup("main").Pos()
-	var imports strings.Builder
-	for i, f := range p.Syntax {
-		files[i] = File{Module: modules[i], Main: f.FileStart <= main && main < f.FileEnd}
-		if !files[i].Main {
-			fmt.Fprintf(&imports, "mod %s;\nuse %s::*;\n", modules[i], modules[i])
+func Emit(pkgs ...*packages.Package) Translation {
+	local := map[string]string{}
+	var names []string
+	var reasons []Refusal
+	for _, p := range pkgs {
+		name := rules.Ident(p.Name)
+		if p.Name == "main" {
+			name = "main"
 		}
+		local[p.PkgPath] = name
+		names = append(names, name)
 	}
-	for i, f := range p.Syntax {
-		var b strings.Builder
-		b.WriteString(fileStart)
-		b.WriteString(rules.PackageMark(f.Package))
-		if files[i].Main {
-			b.WriteString(imports.String())
-		} else {
-			b.WriteString("use super::*;\n")
+	judges := make([]*judge, len(pkgs))
+	for i, p := range pkgs {
+		j := inspectProgram(p, local)
+		judges[i] = j
+		if len(p.Syntax) > 0 {
+			name := names[i]
+			if slices.Contains(names[:i], name) {
+				j.no(p.Syntax[0], "another package has the same module name "+name)
+			}
+			if name != "main" && slices.Contains(written, name) {
+				j.no(p.Syntax[0], "Rust already uses the module name "+name)
+			}
 		}
-		e.maps = false
-		for _, d := range f.Decls {
-			b.WriteString(e.declaration(d))
+		reasons = append(reasons, j.whys...)
+	}
+	if len(pkgs) > 0 && !slices.Contains(names, "main") {
+		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
+	}
+	if len(reasons) > 0 {
+		return Translation{Refusals: reasons}
+	}
+	var files []File
+	for i, j := range judges {
+		p := j.Package
+		order.Package(p.TypesInfo, p.Types, p.Syntax)
+		e := writer{judge: j, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
+		e.proveResults()
+		start := len(files)
+		for k, f := range p.Syntax {
+			var b strings.Builder
+			main := p.Name == "main" && k == 0
+			if k == 0 {
+				b.WriteString(fileStart)
+			}
+			b.WriteString(rules.PackageMark(f.Package))
+			if main {
+				for _, name := range names {
+					if name != "main" {
+						fmt.Fprintf(&b, "mod %s;\n", name)
+					}
+				}
+			}
+			for _, d := range f.Decls {
+				b.WriteString(e.declaration(d))
+			}
+			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
 		}
 		if e.maps {
-			files[i].Rust = strings.Replace(b.String(), fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
-			continue
+			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
-		files[i].Rust = b.String()
+		for _, key := range slices.Sorted(maps.Keys(e.helpers)) {
+			files[start].helpers += "\n" + e.helpers[key] + "\n"
+		}
+		reasons = append(reasons, j.whys...)
 	}
-	if len(j.whys) > 0 {
-		return Translation{Refusals: j.whys}
+	if len(reasons) > 0 {
+		return Translation{Refusals: reasons}
 	}
 	overflows := finish(files)
 	for i := range files {
-		if files[i].Main {
-			for _, key := range slices.Sorted(maps.Keys(e.helpers)) {
-				files[i].Rust += "\n" + e.helpers[key] + "\n"
-			}
-		}
+		files[i].Rust += files[i].helpers
 	}
 	return Translation{Files: files, Overflows: overflows}
 }
@@ -133,6 +160,9 @@ func (e *writer) name(obj types.Object) string {
 	}
 	if obj.Name() == "main" && obj.Parent() == e.Package.Types.Scope() {
 		return "main"
+	}
+	if pkg := obj.Pkg(); pkg != nil && pkg != e.Package.Types && obj.Parent() == pkg.Scope() && e.local[pkg.Path()] != "" {
+		return "crate::" + e.local[pkg.Path()] + "::" + rules.Ident(obj.Name())
 	}
 	return rules.Ident(obj.Name())
 }
@@ -227,6 +257,13 @@ func literal(v constant.Value, t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked literal %s", v))
 }
 
+func visibility(obj types.Object) string {
+	if obj.Exported() {
+		return "pub "
+	}
+	return ""
+}
+
 func (e *writer) declaration(decl ast.Decl) string {
 	var out strings.Builder
 	switch d := decl.(type) {
@@ -239,15 +276,15 @@ func (e *writer) declaration(decl ast.Decl) string {
 		if d.Tok == token.IMPORT {
 			return ""
 		}
-		prefix := "pub "
-		if e.fn != nil {
-			prefix = ""
-		}
 		for _, s := range d.Specs {
 			out.WriteString(rules.DocMark(s.Pos()))
 			switch v := s.(type) {
 			case *ast.TypeSpec:
 				obj := e.TypesInfo.Defs[v.Name].(*types.TypeName)
+				prefix := visibility(obj)
+				if e.fn != nil {
+					prefix = ""
+				}
 				t := obj.Type()
 				name := e.name(obj)
 				if rec, ok := t.Underlying().(*types.Struct); ok && !obj.IsAlias() {
@@ -261,7 +298,11 @@ func (e *writer) declaration(decl ast.Decl) string {
 					}
 					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)
 					for f := range rec.Fields() {
-						fmt.Fprintf(&out, "pub %s: %s,\n", e.name(f), e.rust(f.Type()))
+						access := visibility(f)
+						if e.fn != nil {
+							access = ""
+						}
+						fmt.Fprintf(&out, "%s%s: %s,\n", access, e.name(f), e.rust(f.Type()))
 					}
 					out.WriteString("}\n")
 				} else {
@@ -274,7 +315,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 			case *ast.ValueSpec:
 				if e.fn == nil && e.sentinel(v) {
 					arg := v.Values[0].(*ast.CallExpr).Args[0]
-					out.WriteString("pub " + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+					out.WriteString(visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
@@ -282,6 +323,10 @@ func (e *writer) declaration(decl ast.Decl) string {
 						c := e.TypesInfo.Defs[id].(*types.Const)
 						if id.Name == "_" || !representable(c) {
 							continue
+						}
+						prefix := visibility(c)
+						if e.fn != nil {
+							prefix = ""
 						}
 						typ := e.rust(c.Type())
 						if is(c.Type(), types.IsString) {
@@ -308,10 +353,7 @@ func representable(c *types.Const) bool {
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
-	prefix := "pub "
-	if d.Name.Name == "main" && sig.Recv() == nil {
-		prefix = ""
-	}
+	prefix := visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		args = append(args, "mut self")
@@ -345,8 +387,10 @@ func (e *writer) function(d *ast.FuncDecl) string {
 }
 
 type File struct {
-	Module, Rust string
-	Main         bool
+	Module, Rust, helpers string
+	Package               *packages.Package
+	Source                *ast.File
+	Main                  bool
 }
 
 func allowed(names []string) string {
