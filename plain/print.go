@@ -142,7 +142,17 @@ func (e *writer) printf(c *ast.CallExpr) string {
 	if s == "" {
 		return ""
 	}
-	return e.pattern(c, strings.TrimSuffix(s, "\n")).write("println")
+	if line, ok := strings.CutSuffix(s, "\n"); ok {
+		return e.pattern(c, line).write("println")
+	}
+	e.helpers["write_bytes"] = writeBytes
+	var text string
+	if len(c.Args) == 1 {
+		text = rules.TextLiteral(strings.ReplaceAll(s, "%%", "%"))
+	} else {
+		text = e.pattern(c, s).write("format")
+	}
+	return "write_bytes(" + text + ".as_bytes())"
 }
 
 func (e *writer) sprintf(c *ast.CallExpr) string {

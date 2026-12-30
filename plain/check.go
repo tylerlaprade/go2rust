@@ -718,9 +718,6 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		return
 	}
 	rest, args := constant.StringVal(format), args[1:]
-	if name == "Printf" && rest != "" && !strings.HasSuffix(rest, "\n") {
-		j.no(c, "it prints text that may not end its line")
-	}
 	for at := strings.Index(rest, "%"); at >= 0; at = strings.Index(rest, "%") {
 		m := verb.FindStringSubmatch(rest[at:])
 		if m == nil || m[3] != "" && len(args) == 0 {

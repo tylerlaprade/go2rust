@@ -544,3 +544,15 @@ func main(){fmt.Print("bounded");os.Exit(37)}
 		}
 	}
 }
+
+func TestPlainPromptIsFlushed(t *testing.T) {
+	src := plainPrograms(t, "compile_only")["text_held_back"]
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	got := readTree(t, out)["src/main.rs"]
+	if !strings.Contains(got, `write_bytes("working... ".as_bytes())`) || !strings.Contains(got, "out.flush()") {
+		t.Fatal(got)
+	}
+}
