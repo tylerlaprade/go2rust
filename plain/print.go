@@ -158,14 +158,17 @@ func (e *writer) printf(c *ast.CallExpr) string {
 	if line, ok := strings.CutSuffix(s, "\n"); ok {
 		return e.pattern(c, line).write("println")
 	}
-	e.helpers["write_bytes"] = writeBytes
-	var text string
-	if len(c.Args) == 1 {
-		text = rules.TextLiteral(strings.ReplaceAll(s, "%%", "%"))
-	} else {
-		text = e.pattern(c, s).write("format")
+	return e.prompt(e.pattern(c, s))
+}
+
+func (e *writer) prompt(d *display) string {
+	if line, ok := strings.CutSuffix(d.String(), "\n"); ok {
+		d.Reset()
+		d.WriteString(line)
+		return d.write("println")
 	}
-	return "write_bytes(" + text + ".as_bytes())"
+	e.helpers["write"] = "use std::io::Write;"
+	return d.write("print") + ";\nstd::io::stdout().flush().unwrap()"
 }
 
 func (e *writer) sprintf(c *ast.CallExpr) string {

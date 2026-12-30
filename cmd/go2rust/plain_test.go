@@ -536,12 +536,23 @@ func TestPlainFoldedFormat(t *testing.T) {
 }
 
 func TestPlainClosedPipe(t *testing.T) {
-	src := writeModule(t, map[string]string{
-		"go.mod": "module example.org/pipe\n\ngo 1.27\n",
-		"main.go": `package main
-import ("fmt";"os")
+	for _, raw := range []bool{false, true} {
+		t.Run(fmt.Sprintf("raw=%t", raw), func(t *testing.T) { checkClosedPipe(t, raw) })
+	}
+}
+
+func checkClosedPipe(t *testing.T, raw bool) {
+	body := `import ("fmt";"os")
 func main(){fmt.Print("bounded");os.Exit(37)}
-`,
+`
+	if raw {
+		body = `import ("fmt";"os";"strings")
+func main(){for _,line:=range strings.SplitAfter("bounded","/"){fmt.Print(line)};os.Exit(37)}
+`
+	}
+	src := writeModule(t, map[string]string{
+		"go.mod":  "module example.org/pipe\n\ngo 1.27\n",
+		"main.go": "package main\n" + body,
 	})
 	dir := t.TempDir()
 	out := filepath.Join(dir, "out")
@@ -572,7 +583,10 @@ func main(){fmt.Print("bounded");os.Exit(37)}
 		} else if bin == goBin {
 			want = -1
 		}
-		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want || stderr.Len() != 0 {
+		if !raw && bin == rustBin {
+			want = 101
+		}
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want || (want != 101 && stderr.Len() != 0) || (want == 101 && !strings.Contains(stderr.String(), "panicked")) {
 			t.Errorf("%s: %v %s, want %d", bin, err, stderr.String(), want)
 		}
 	}
@@ -585,7 +599,7 @@ func TestPlainPromptIsFlushed(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := readTree(t, out)["src/main.rs"]
-	if !strings.Contains(got, `write_bytes("working... ".as_bytes())`) || !strings.Contains(got, "out.flush()") {
+	if !strings.Contains(got, `print!("working... ")`) || !strings.Contains(got, "stdout().flush()") {
 		t.Fatal(got)
 	}
 }

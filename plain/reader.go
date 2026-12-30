@@ -122,6 +122,22 @@ func (e *writer) print(c *ast.CallExpr) string {
 	if len(c.Args) == 0 {
 		return ""
 	}
+	raw := false
+	for _, x := range c.Args {
+		if e.raw[e.object(x)] {
+			raw = true
+		}
+	}
+	if !raw {
+		var d display
+		for _, x := range c.Args {
+			d.show(e, x, "{}")
+		}
+		if d.Len() == 0 {
+			return ""
+		}
+		return e.prompt(&d)
+	}
 	var parts []string
 	for _, x := range c.Args {
 		part := e.expr(x)
