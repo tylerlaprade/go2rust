@@ -1,1 +1,1 @@
-it prints a (int, int)
+one call supplies several arguments to another
