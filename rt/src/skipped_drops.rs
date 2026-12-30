@@ -59,7 +59,7 @@ extern "C" fn each_frame(at: *mut UnwindContext, walk: *mut c_void) -> c_int {
     KEEP_GOING
 }
 
-const CALLERS_NAMED: usize = 6;
+const CALLERS_NAMED: usize = 16;
 
 #[unsafe(no_mangle)]
 static GORT_SKIPPED_DROPS_ANCHOR: u8 = 0;
