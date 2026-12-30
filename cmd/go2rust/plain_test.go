@@ -92,8 +92,9 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 }
 
 type plainInput struct {
-	args  []string
-	stdin string
+	args   []string
+	stdin  string
+	shared bool
 }
 
 func TestPlainInput(t *testing.T) {
@@ -101,6 +102,16 @@ func TestPlainInput(t *testing.T) {
 	for _, s := range []string{
 		"",
 		"hello",
+		"\xe2\x82",
+		"\xe2a\n",
+		"\xe2\x82\n1 2",
+		"a\n1 2",
+		"a\n0x_f 07 0B_1 0o_7 12__3 0_",
+		"a b\n",
+		"a\n1x2",
+		"a\n1\r\n2",
+		"a\n1\xe2x2",
+		"a\n18446744073709551616",
 		"  June\t\r\n0 12 0077 0o33 0X_FF 0b1010 \r\n",
 		" café\u2003\n1_2 0_7 -1 +2 3 4\n",
 		"\n18446744073709551615 18446744073709551616 0X 0B_ 1__2 3_ \n",
@@ -111,6 +122,7 @@ func TestPlainInput(t *testing.T) {
 	} {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
+	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 
@@ -179,11 +191,36 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 				}
 				cmd := exec.Command(path, args...)
 				cmd.Dir = cwd
-				cmd.Stdin = strings.NewReader(input.stdin)
+				var stdin *os.File
+				if input.shared {
+					var fileErr error
+					stdin, fileErr = os.CreateTemp(t.TempDir(), "stdin")
+					if fileErr != nil {
+						return "", "", 0, nil, fileErr
+					}
+					defer stdin.Close()
+					if _, err := stdin.WriteString(input.stdin); err != nil {
+						return "", "", 0, nil, err
+					}
+					if _, err := stdin.Seek(0, io.SeekStart); err != nil {
+						return "", "", 0, nil, err
+					}
+					cmd.Stdin = stdin
+				} else {
+					cmd.Stdin = strings.NewReader(input.stdin)
+				}
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				out, exit, err := ran(cmd)
-				return out, stderr.String(), exit, readTree(t, cwd), err
+				files := readTree(t, cwd)
+				if stdin != nil {
+					rest, readErr := io.ReadAll(stdin)
+					if readErr != nil {
+						return "", "", 0, nil, readErr
+					}
+					files["/unread stdin"] = string(rest)
+				}
+				return out, stderr.String(), exit, files, err
 			}
 			want, goErr, wantExit, goFiles, err := run(binary)
 			if err != nil {
@@ -203,10 +240,10 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 					return err
 				}
 				if !maps.Equal(rustFiles, goFiles) {
-					return fmt.Errorf("built for %s with input %q, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
+					return fmt.Errorf("built for %s with input %+v, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
 				}
 				if got != want || exit != wantExit || !panicExit && rustErr != goErr {
-					return fmt.Errorf("built for %s with input %q, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
+					return fmt.Errorf("built for %s with input %+v, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}
 		}

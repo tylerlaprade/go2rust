@@ -23,6 +23,15 @@ func main(){
 		t.Fatal(out.Refusals)
 	}
 	rust := out.Files[0].Rust
+	helper := out.Helpers["input.rs"]
+	for _, avoid := range []string{"Mutex", "with_input", "pending.clear()", "let start", "static READER"} {
+		if strings.Contains(helper, avoid) {
+			t.Errorf("input kept %q", avoid)
+		}
+	}
+	if !strings.Contains(helper, "discarded") {
+		t.Error("extra character has no name")
+	}
 	for _, part := range []string{"scan_line(&mut name)", "scan_uint(&mut n)", "scan_newline()"} {
 		if !strings.Contains(rust, part) {
 			t.Errorf("missing %q in %s", part, rust)

@@ -147,15 +147,21 @@ func (e *writer) scanInput(c *ast.CallExpr) string {
 	return call
 }
 
+func (e *writer) hasScan(name string) bool { _, ok := e.scanModes[name]; return ok }
+
 func (e *writer) finishScans() {
+	if len(e.scanModes) == 0 {
+		return
+	}
+	var methods string
+	if e.hasScan("scan_line") || e.hasScan("scan_uint") {
+		methods += scanWord
+	}
+	if e.hasScan("scan_line") || e.hasScan("scan_newline") {
+		methods += lineEnd
+	}
+	e.helpers["input"] = inputSource + methods + "}\n"
 	for name, mode := range e.scanModes {
-		e.helpers["input"] = inputSource
-		if name != "scan_newline" {
-			e.helpers["first_input"] = firstInput
-		}
-		if name != "scan_uint" {
-			e.helpers["line_end"] = lineEnd
-		}
 		count, params, body := "", "", ""
 		if mode == scanFull {
 			e.failureType()
@@ -167,11 +173,7 @@ func (e *writer) finishScans() {
 			params = "value: &mut String"
 			body = fmt.Sprintf(scanLine, count)
 		case "scan_newline":
-			if mode != scanFull {
-				e.helpers[name] = "pub(super) fn scan_newline() -> std::io::Result<()> { with_input(line_end) }"
-				continue
-			}
-			body = "line_end(input)"
+			body = "input.line_end()"
 		case "scan_uint":
 			params = "value: &mut usize"
 			fail, invalid := scanInvalid, scanInvalid
@@ -180,7 +182,7 @@ func (e *writer) finishScans() {
 				e.parseCause("ErrRange")
 				e.parseCause("ErrSyntax")
 				fail = scanCause
-				invalid = `Err(std::io::Error::other("expected integer"))`
+				invalid = `Err(io::Error::other("expected integer"))`
 			}
 			body = fmt.Sprintf(scanUint, invalid, count, fail)
 		default:
@@ -193,27 +195,29 @@ func (e *writer) finishScans() {
 			}
 			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> (isize, Option<Failure>) { read_input(|input, %s| { %s }) }", name, params, param, body)
 		} else {
-			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> std::io::Result<()> { with_input(|input| { %s }) }", name, params, body)
+			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> io::Result<()> { let mut input = Input::open()?; %s }", name, params, body)
 		}
 	}
 }
 
 const inputSource = `
+use std::io::{self, Read};
+
 struct Input {
-    reader: Box<dyn std::io::Read + Send>,
-    pending: std::collections::VecDeque<u8>,
+    reader: Box<dyn Read>,
+    bytes: Vec<u8>,
 }
 
 impl Input {
-    fn open() -> std::io::Result<Self> {
-        let stdin = std::io::stdin();
+    fn open() -> io::Result<Self> {
+        let stdin = io::stdin();
         #[cfg(unix)]
         let reader = {
             use std::os::fd::AsFd;
             Box::new(std::fs::File::from(stdin.as_fd().try_clone_to_owned()?))
         };
         #[cfg(windows)]
-        let reader: Box<dyn std::io::Read + Send> = {
+        let reader: Box<dyn Read> = {
             use std::io::IsTerminal;
             use std::os::windows::io::AsHandle;
             if stdin.is_terminal() {
@@ -222,120 +226,97 @@ impl Input {
                 Box::new(std::fs::File::from(stdin.as_handle().try_clone_to_owned()?))
             }
         };
-        Ok(Self {reader, pending: Default::default()})
+        Ok(Self {reader, bytes: Vec::new()})
     }
 
-    fn next(&mut self) -> std::io::Result<Option<char>> {
-        let mut bytes = [0; 4];
-        for i in 0..bytes.len() {
-            if let Some(b) = self.pending.pop_front() {
-                bytes[i] = b;
-            } else if let Err(error) = self.reader.read_exact(&mut bytes[i..=i]) {
-                if error.kind() != std::io::ErrorKind::UnexpectedEof { return Err(error); }
-                if i == 0 { return Ok(None); }
-                self.pending.extend(&bytes[1..i]);
-                return Ok(Some(char::REPLACEMENT_CHARACTER));
-            }
-            match std::str::from_utf8(&bytes[..=i]) {
-                Ok(text) => return Ok(text.chars().next()),
-                Err(e) if e.error_len().is_none() => continue,
-                Err(_) => {
-                    self.pending.extend(&bytes[1..=i]);
-                    return Ok(Some(char::REPLACEMENT_CHARACTER));
+    fn next(&mut self) -> io::Result<Option<char>> {
+        loop {
+            match str::from_utf8(&self.bytes) {
+                Ok(text) if !text.is_empty() => {
+                    let c = text.chars().next();
+                    self.bytes.clear();
+                    return Ok(c);
                 }
+                Err(e) if e.error_len().is_some() => break,
+                _ => {}
+            }
+            let mut byte = [0];
+            match self.reader.read_exact(&mut byte) {
+                Ok(()) => self.bytes.push(byte[0]),
+                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break,
+                Err(e) => return Err(e),
             }
         }
-        unreachable!()
+        if self.bytes.is_empty() { return Ok(None); }
+        self.bytes.remove(0);
+        Ok(Some(char::REPLACEMENT_CHARACTER))
     }
-}
-
-fn with_input(read: impl FnOnce(&mut Input) -> std::io::Result<()>) -> std::io::Result<()> {
-    use std::sync::Mutex;
-    static READER: Mutex<Option<Input>> = Mutex::new(None);
-    let mut reader = READER.lock().unwrap();
-    if reader.is_none() {
-        *reader = Some(Input::open()?);
-    }
-    let input = reader.as_mut().unwrap();
-    input.pending.clear();
-    read(input)
-}
 `
 
 const readInput = `
-fn read_input(read: impl FnOnce(&mut Input, &mut isize) -> std::io::Result<()>) -> (isize, Option<Failure>) {
+fn read_input(read: impl FnOnce(&mut Input, &mut isize) -> io::Result<()>) -> (isize, Option<Failure>) {
     let mut count = 0;
-    let result = with_input(|input| read(input, &mut count));
+    let result = Input::open().and_then(|mut input| read(&mut input, &mut count));
     (count, result.err().map(|err| std::sync::Arc::new(err) as Failure))
 }
 `
 
-const firstInput = `
-fn first_input(input: &mut Input, line: bool) -> std::io::Result<char> {
-    while let Some(c) = input.next()? {
-        if line && c == '\n' { return Err(std::io::Error::other("unexpected newline")); }
-        if !c.is_whitespace() { return Ok(c); }
+const scanWord = `
+    fn word(&mut self, line: bool, mut accept: impl FnMut(&str, char) -> bool) -> io::Result<(String, Option<char>)> {
+        let mut text = String::new();
+        while let Some(c) = self.next()? {
+            if text.is_empty() && c.is_whitespace() {
+                if line && c == '\n' { return Err(io::Error::other("unexpected newline")); }
+                continue;
+            }
+            if !accept(&text, c) { return Ok((text, Some(c))); }
+            text.push(c);
+        }
+        if text.is_empty() { return Err(io::Error::other("EOF")); }
+        Ok((text, None))
     }
-    Err(std::io::Error::other("EOF"))
-}
 `
 
 const lineEnd = `
-fn line_end(input: &mut Input) -> std::io::Result<()> {
-    while let Some(c) = input.next()? {
-        if c == '\n' { break; }
-        if !c.is_whitespace() { return Err(std::io::Error::other("expected newline")); }
+    fn line_end(&mut self) -> io::Result<()> {
+        while let Some(c) = self.next()? {
+            if c == '\n' { break; }
+            if !c.is_whitespace() { return Err(io::Error::other("expected newline")); }
+        }
+        Ok(())
     }
-    Ok(())
-}
 `
 
 const scanLine = `
-        let mut word = String::from(first_input(input, true)?);
-        let mut next = input.next()?;
-        while let Some(c) = next.filter(|c| !c.is_whitespace()) {
-            word.push(c);
-            next = input.next()?;
-        }
+        let (word, discarded) = input.word(true, |_, c| !c.is_whitespace())?;
         *value = word;
-        %s
-        if matches!(next, None | Some('\n')) { Ok(()) } else { line_end(input) }
+        %sif matches!(discarded, None | Some('\n')) { Ok(()) } else { input.line_end() }
 `
 
 const scanUint = `
-        let first = first_input(input, false)?;
-        if !first.is_ascii_digit() && first != '_' {
-            return %s;
-        }
-        let mut text = String::from(first);
-        let mut next = input.next()?;
-        let base = match (first, next) {
-            ('0', Some('x'|'X')) => 16,
-            ('0', Some('o'|'O')) => 8,
-            ('0', Some('b'|'B')) => 2,
-            ('0', _) => 8,
-            _ => 10,
-        };
-        if first == '0' && let Some(prefix @ ('x'|'X'|'o'|'O'|'b'|'B')) = next {
-            text.push(prefix);
-            next = input.next()?;
-        }
-        let start = if text.len() == 2 { 2 } else { 0 };
-        while let Some(c) = next.filter(|c| *c == '_' || c.is_digit(base)) {
-            text.push(c);
-            next = input.next()?;
-        }
-        let digits = &text[start..];
-        let result = usize::from_str_radix(&digits.replace('_', ""), base);
+        let (mut base, mut prefix) = (10, 0);
+        let (text, _discarded) = input.word(false, |word, c| {
+            if word == "0" {
+                (base, prefix) = match c {
+                    'x' | 'X' => (16, 2),
+                    'o' | 'O' => (8, 2),
+                    'b' | 'B' => (2, 2),
+                    _ => (8, 0),
+                };
+                if prefix != 0 { return true; }
+            }
+            c == '_' || c.is_digit(base)
+        })?;
+        if text.is_empty() { return %s; }
+        let result = usize::from_str_radix(&text[prefix..].replace('_', ""), base);
         if let Ok(n) = result && !text.starts_with('_') && !text.ends_with('_') && !text.contains("__") {
             *value = n;
-            %s
-            return Ok(());
+            %sreturn Ok(());
         }
         %s
 `
 
-const scanInvalid = `Err(std::io::ErrorKind::InvalidInput.into())`
+const scanInvalid = `Err(io::ErrorKind::InvalidInput.into())`
 
 const scanCause = `
         let cause = match result {
@@ -343,5 +324,5 @@ const scanCause = `
             _ => invalid_syntax(),
         };
         let message = format!("strconv.ParseUint: parsing {text:?}: {cause}");
-        Err(std::io::Error::other(Context {message, cause: Some(cause)}))
+        Err(io::Error::other(Context {message, cause: Some(cause)}))
 `
