@@ -62,6 +62,15 @@ func (j *judge) lends(c *ast.CallExpr, x ast.Expr) bool {
 	return true
 }
 
+func (e *writer) borrowElement(to ast.Expr, item *ast.IndexExpr) bool {
+	obj := e.object(to)
+	if obj == nil || !is(e.typ(item), types.IsString) || borrowedList(e.typ(item.X)) == nil || e.assigns(e.fn.Node, obj) {
+		return false
+	}
+	base := e.object(item.X)
+	return e.loans[base] && !e.assigns(e.fn.Node, base)
+}
+
 func (e *writer) arguments(c *ast.CallExpr) string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {

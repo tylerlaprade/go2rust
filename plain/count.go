@@ -39,7 +39,7 @@ func (e *writer) countLoops(body *ast.BlockStmt) {
 			}
 		case *ast.ForStmt:
 			if counter := e.stableLoop(v); counter != nil {
-				if e.indexed(v.Body, counter) {
+				if e.indexed(v.Body, counter) && e.positiveBound(v.Cond.(*ast.BinaryExpr).Y) {
 					if !e.scanCount(v, counter) {
 						continue
 					}
@@ -139,7 +139,19 @@ func (e *writer) countUse(id *ast.Ident) bool {
 		if p.X == id {
 			other = p.Y
 		}
-		return e.positiveBound(other)
+		if e.positiveBound(other) {
+			return true
+		}
+		if sub, ok := ast.Unparen(other).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
+			for node := e.parents[p]; node != nil; node = e.parents[node] {
+				loop, ok := node.(*ast.RangeStmt)
+				if !ok || e.object(loop.Key) != e.object(id) || e.object(loop.X) == nil || loop.Value == nil || e.object(loop.X) != e.object(sub.X.(*ast.CallExpr).Args[0]) {
+					continue
+				}
+				return !e.assigns(loop.Body, e.object(loop.X))
+			}
+		}
+		return false
 	}
 	return false
 }

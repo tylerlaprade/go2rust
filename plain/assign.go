@@ -33,7 +33,11 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	}
 	var values []string
 	for i, x := range right {
-		if e.unsigned[e.object(left[i])] {
+		if item, ok := x.(*ast.IndexExpr); ok && e.borrowElement(left[i], item) {
+			value := e.ref(item)
+			e.borrows[e.object(left[i])] = byRef
+			values = append(values, value)
+		} else if e.unsigned[e.object(left[i])] {
 			values = append(values, e.index(x))
 		} else if e.view(left[i]) {
 			values = append(values, e.newView(x))
@@ -49,6 +53,11 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	for i, x := range left {
 		if e.shared(e.TypesInfo.ObjectOf(x.(*ast.Ident))) {
 			values[i] = "Rc::new(" + values[i] + ")"
+		}
+	}
+	if len(left) == 2 && names[0] == "_" && len(right) == 1 {
+		if lookup, ok := right[0].(*ast.IndexExpr); ok && e.isMap(lookup.X) {
+			return "let " + names[1] + " = " + e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ");\n"
 		}
 	}
 	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {
@@ -69,7 +78,7 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 			e.methods.growth = e.methods.growth || e.needsRoom(s)
 			return base + ".append([" + strings.Join(items, ", ") + "]);\n"
 		}
-		if len(items) == 1 && e.TypesInfo.Types[s.Rhs[0].(*ast.CallExpr).Args[1]].Value == nil {
+		if len(items) == 1 {
 			return base + ".push(" + items[0] + ");\n"
 		}
 		return base + ".extend([" + strings.Join(items, ", ") + "]);\n"
@@ -132,6 +141,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
 		return write
+	}
+	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil) {
+		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
 	var pre strings.Builder
 	place, key := e.destination(x, &pre)

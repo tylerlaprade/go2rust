@@ -90,6 +90,12 @@ func (e *writer) stmt(s ast.Stmt) string {
 			c := v.Results[1].(*ast.CallExpr)
 			return "return Err(" + e.newCause(c) + ");\n"
 		}
+		if len(v.Results) == 1 {
+			x := v.Results[0]
+			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && obj.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned {
+				return "return " + e.expr(x) + ";\n"
+			}
+		}
 		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
 			return "return " + e.expr(v.Results[0]) + ";\n"
 		}
@@ -217,6 +223,8 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if e.unsigned[e.object(v.Key)] {
 				if strings.HasPrefix(over, "&") {
 					over = over[1:] + ".iter()"
+				} else if e.loans[e.object(v.X)] && over == s {
+					over += ".iter()"
 				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") {
 					over += ".into_iter()"
 				}

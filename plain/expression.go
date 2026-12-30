@@ -225,7 +225,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
 		if is(e.typ(v.X), types.IsString) {
-			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != owned || e.borrowed(v.Y) != owned {
+			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != e.borrowed(v.Y) {
 				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
 					left += ".as_str()"
 				}
@@ -270,6 +270,9 @@ func (e *writer) index(x ast.Expr) string {
 	}
 	if e.unsigned[e.object(x)] {
 		return e.expr(x)
+	}
+	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
+		return "(" + e.index(sub.X) + " - 1)"
 	}
 	if e.builtin(x) == "len" {
 		return e.lengthOf(x.(*ast.CallExpr).Args[0])
