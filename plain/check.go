@@ -220,6 +220,9 @@ func (j *judge) nameStands(id *ast.Ident) bool {
 }
 
 func (j *judge) simple(t types.Type) bool {
+	if duration(t) {
+		return true
+	}
 	t = types.Unalias(t)
 	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "") || n.TypeParams().Len() > 0) {
 		return false

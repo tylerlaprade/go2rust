@@ -303,6 +303,9 @@ func (e *writer) name(obj types.Object) string {
 }
 
 func (e *writer) rust(t types.Type) string {
+	if duration(t) {
+		return "i64"
+	}
 	if alias, ok := t.(*types.Alias); ok && alias.Obj().Pkg() == e.Package.Types {
 		return e.name(alias.Obj())
 	}
