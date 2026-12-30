@@ -87,7 +87,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	var files []File
 	helpers := map[string]string{}
-	var random bool
+	var random, messages bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
@@ -122,10 +122,26 @@ func Emit(pkgs ...*packages.Package) Translation {
 		random = random || e.random
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
+		messages = messages || e.messages
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
+	}
+	if messages {
+		if slices.Contains(names, "system_errors") || pkgs[slices.Index(names, "main")].Types.Scope().Lookup("system_errors") != nil {
+			return Translation{Refusals: []Refusal{{Reason: "the program already uses the name system_errors"}}}
+		}
+		table, err := systemErrors()
+		if err != nil {
+			return Translation{Refusals: []Refusal{{Reason: err.Error()}}}
+		}
+		helpers["system_errors.rs"] = table
+		for i, f := range files {
+			if f.Main {
+				files[i].Rust = strings.Replace(f.Rust, fileStart, fileStart+"mod system_errors;\n", 1)
+			}
+		}
 	}
 	overflows := finish(files)
 	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random}
@@ -246,6 +262,7 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
+	messages      bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
 	helpers       map[string]string
