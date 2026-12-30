@@ -39,8 +39,8 @@ pub trait GoType: Copy + Send + Sync + Zero + 'static {
     }
     /// A parameter of this type as a dynamic call's argument
     /// (reflect.MakeFunc).
-    fn to_arg(self) -> Iface {
-        Iface::new(self)
+    fn to_arg(v: Self) -> Iface {
+        Iface::new(v)
     }
 }
 
@@ -66,8 +66,8 @@ impl<T: GoType> GoType for Variadic<T> {
     fn from_arg(i: Iface) -> Self {
         Variadic(<Slice<T> as GoType>::from_arg(i))
     }
-    fn to_arg(self) -> Iface {
-        Iface::new(self.0)
+    fn to_arg(v: Self) -> Iface {
+        Iface::new(v.0)
     }
 }
 
@@ -83,7 +83,7 @@ impl<T: PartialEq + GoHash> GoEq for T {}
 /// A type parameter with a core type reaches its operations through it.
 pub trait GoUnder: Sized {
     type Under;
-    fn under(self) -> Self::Under;
+    fn under(v: Self) -> Self::Under;
     fn wrap(u: Self::Under) -> Self;
     /// The underlying value in place: what generic code indexes when a
     /// type parameter's core type is an array.
@@ -94,7 +94,7 @@ macro_rules! under_identity {
     ($($t:ty),*) => {
         $(impl GoUnder for $t {
             type Under = $t;
-            fn under(self) -> Self { self }
+            fn under(v: Self) -> Self { v }
             fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
         })*
@@ -103,37 +103,37 @@ macro_rules! under_identity {
 under_identity!(bool, i8, i16, i32, i64, isize, u8, u16, u32, u64, usize, f32, f64, C64, C128, GoString, UPtr, Iface);
 impl<T> GoUnder for Slice<T> {
     type Under = Slice<T>;
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<K, V> GoUnder for Map<K, V> {
     type Under = Map<K, V>;
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T> GoUnder for Ptr<T> {
     type Under = Ptr<T>;
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T, const D: u8> GoUnder for Chan<T, D> {
     type Under = Chan<T, D>;
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<F: ?Sized> GoUnder for crate::func::Func<F> {
     type Under = crate::func::Func<F>;
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
 impl<T, const N: usize> GoUnder for [T; N] {
     type Under = [T; N];
-    fn under(self) -> Self { self }
+    fn under(v: Self) -> Self { v }
     fn wrap(u: Self) -> Self { u }
     fn under_mut(&mut self) -> &mut Self { self }
 }
@@ -1145,7 +1145,7 @@ macro_rules! func_go_types {
                         let mut it = args.into_iter();
                         (f.get())($(<$p as GoType>::from_arg(it.next().expect("reflect: too few arguments"))),*).to_ifaces()
                     },
-                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::made(frame, move |$($p: $p),*| -> R { R::from_ifaces(imp(vec![$($p.to_arg()),*])) })),
+                    make: |imp, frame| crate::mem::boxed(crate::func::Func::<F<$($p,)* R>>::made(frame, move |$($p: $p),*| -> R { R::from_ifaces(imp(vec![$(GoType::to_arg($p)),*])) })),
                 };
                 let variadic = [false $(, <$p as GoType>::VARIADIC)*].last().copied().unwrap_or(false);
                 func_type::<F<$($p,)* R>>(vec![$($p::go_type()),*], variadic, R::types(), ops)
@@ -2028,8 +2028,8 @@ macro_rules! go_newtype {
         }
         impl<$($tp),*> $crate::go::GoUnder for $name<$($tp),*> {
             type Under = $u;
-            fn under(self) -> $u {
-                self.0
+            fn under(v_: Self) -> $u {
+                v_.0
             }
             fn wrap(u_: $u) -> Self {
                 $name(u_ $(, $marker)?)
@@ -2249,19 +2249,19 @@ pub trait GoBytes: Sized {
 
 impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
     fn len(&self) -> isize {
-        ByteSeq::len(&self.under())
+        ByteSeq::len(&GoUnder::under(*self))
     }
     fn byte_at(&self, i: impl Index) -> u8 {
-        ByteSeq::byte_at(&self.under(), i)
+        ByteSeq::byte_at(&GoUnder::under(*self), i)
     }
     fn slice(&self, lo: impl Bound, hi: impl Bound, max: impl Bound) -> Self {
-        Self::wrap(ByteSeq::slice(&self.under(), lo, hi, max))
+        Self::wrap(ByteSeq::slice(&GoUnder::under(*self), lo, hi, max))
     }
     fn to_go_string(&self) -> GoString {
-        ByteSeq::to_go_string(&self.under())
+        ByteSeq::to_go_string(&GoUnder::under(*self))
     }
     fn to_bytes(&self) -> Slice<u8> {
-        ByteSeq::to_bytes(&self.under())
+        ByteSeq::to_bytes(&GoUnder::under(*self))
     }
     fn from_go_string(s: GoString) -> Self {
         Self::wrap(ByteSeq::from_go_string(s))
@@ -2270,7 +2270,7 @@ impl<T: GoUnder<Under: ByteSeq> + Copy> GoBytes for T {
         Self::wrap(ByteSeq::from_bytes(b))
     }
     fn convert<U: GoBytes>(&self) -> U {
-        ByteSeq::convert(&self.under())
+        ByteSeq::convert(&GoUnder::under(*self))
     }
 }
 
@@ -2350,13 +2350,13 @@ pub trait GoRunes: Sized {
 
 impl<T: GoUnder<Under: RuneSeq> + Copy> GoRunes for T {
     fn len(&self) -> isize {
-        RuneSeq::len(&self.under())
+        RuneSeq::len(&GoUnder::under(*self))
     }
     fn to_go_string(&self) -> GoString {
-        RuneSeq::to_go_string(&self.under())
+        RuneSeq::to_go_string(&GoUnder::under(*self))
     }
     fn to_runes(&self) -> Slice<i32> {
-        RuneSeq::to_runes(&self.under())
+        RuneSeq::to_runes(&GoUnder::under(*self))
     }
     fn from_go_string(s: GoString) -> Self {
         Self::wrap(RuneSeq::from_go_string(s))
@@ -2365,7 +2365,7 @@ impl<T: GoUnder<Under: RuneSeq> + Copy> GoRunes for T {
         Self::wrap(RuneSeq::from_runes(rs))
     }
     fn convert<U: GoRunes>(&self) -> U {
-        RuneSeq::convert(&self.under())
+        RuneSeq::convert(&GoUnder::under(*self))
     }
 }
 

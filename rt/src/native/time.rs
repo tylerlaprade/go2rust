@@ -32,7 +32,7 @@ use crate::mem::{Gc, Ptr, UPtr, Zero};
 
 /// time.Sleep: the goroutine sleeps, and Go's deadlock check knows it.
 pub fn Sleep<D: crate::go::GoUnder<Under = i64>>(d: D) {
-    let ns = d.under();
+    let ns = crate::go::GoUnder::under(d);
     if ns <= 0 {
         return;
     }

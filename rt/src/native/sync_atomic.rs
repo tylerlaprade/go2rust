@@ -21,25 +21,25 @@ macro_rules! at {
 macro_rules! int_funcs {
     ($t:ty, $a:ty, pub fn $add:ident, pub fn $cas:ident, pub fn $load:ident, pub fn $store:ident, pub fn $swap:ident, pub fn $and:ident, pub fn $or:ident) => {
         pub fn $add(p: Ptr<$t>, d: $t) -> $t {
-            <$t>::wrap(at!($a, p).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
+            <$t>::wrap(at!($a, p).fetch_add(GoUnder::under(d), SeqCst).wrapping_add(GoUnder::under(d)))
         }
         pub fn $cas(p: Ptr<$t>, old: $t, new: $t) -> bool {
-            at!($a, p).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
+            at!($a, p).compare_exchange(GoUnder::under(old), GoUnder::under(new), SeqCst, SeqCst).is_ok()
         }
         pub fn $load(p: Ptr<$t>) -> $t {
             <$t>::wrap(at!($a, p).load(SeqCst))
         }
         pub fn $store(p: Ptr<$t>, v: $t) {
-            at!($a, p).store(v.under(), SeqCst)
+            at!($a, p).store(GoUnder::under(v), SeqCst)
         }
         pub fn $swap(p: Ptr<$t>, v: $t) -> $t {
-            <$t>::wrap(at!($a, p).swap(v.under(), SeqCst))
+            <$t>::wrap(at!($a, p).swap(GoUnder::under(v), SeqCst))
         }
         pub fn $and(p: Ptr<$t>, m: $t) -> $t {
-            <$t>::wrap(at!($a, p).fetch_and(m.under(), SeqCst))
+            <$t>::wrap(at!($a, p).fetch_and(GoUnder::under(m), SeqCst))
         }
         pub fn $or(p: Ptr<$t>, m: $t) -> $t {
-            <$t>::wrap(at!($a, p).fetch_or(m.under(), SeqCst))
+            <$t>::wrap(at!($a, p).fetch_or(GoUnder::under(m), SeqCst))
         }
     };
 }
@@ -137,22 +137,22 @@ macro_rules! int_type {
                 <$t>::wrap(at!($a, self).load(SeqCst))
             }
             pub fn Store(self, v: $t) {
-                at!($a, self).store(v.under(), SeqCst)
+                at!($a, self).store(GoUnder::under(v), SeqCst)
             }
             pub fn Swap(self, v: $t) -> $t {
-                <$t>::wrap(at!($a, self).swap(v.under(), SeqCst))
+                <$t>::wrap(at!($a, self).swap(GoUnder::under(v), SeqCst))
             }
             pub fn CompareAndSwap(self, old: $t, new: $t) -> bool {
-                at!($a, self).compare_exchange(old.under(), new.under(), SeqCst, SeqCst).is_ok()
+                at!($a, self).compare_exchange(GoUnder::under(old), GoUnder::under(new), SeqCst, SeqCst).is_ok()
             }
             pub fn Add(self, d: $t) -> $t {
-                <$t>::wrap(at!($a, self).fetch_add(d.under(), SeqCst).wrapping_add(d.under()))
+                <$t>::wrap(at!($a, self).fetch_add(GoUnder::under(d), SeqCst).wrapping_add(GoUnder::under(d)))
             }
             pub fn And(self, m: $t) -> $t {
-                <$t>::wrap(at!($a, self).fetch_and(m.under(), SeqCst))
+                <$t>::wrap(at!($a, self).fetch_and(GoUnder::under(m), SeqCst))
             }
             pub fn Or(self, m: $t) -> $t {
-                <$t>::wrap(at!($a, self).fetch_or(m.under(), SeqCst))
+                <$t>::wrap(at!($a, self).fetch_or(GoUnder::under(m), SeqCst))
             }
         }
     };

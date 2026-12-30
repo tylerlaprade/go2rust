@@ -46,6 +46,9 @@ func (b *box) field(s string) int { return len(s) }
 
 func (b *box) itself() int { return 7 }
 
+func (b *box) under(n int) int { return b.value - n }
+func (b *box) to_arg() string  { return "to_arg" }
+
 type clashing interface {
 	is(int) bool
 	to(string) string
@@ -59,6 +62,8 @@ type clashing interface {
 	dynamic() string
 	load() int
 	is_nil() bool
+	under() string
+	to_arg() string
 }
 
 type clasher struct{ n int }
@@ -75,12 +80,16 @@ func (c *clasher) val() int           { return c.n }
 func (c *clasher) dynamic() string    { return "dynamic" }
 func (c *clasher) load() int          { return c.n * 3 }
 func (c *clasher) is_nil() bool       { return c == nil }
+func (c *clasher) under() string      { return "under" }
+func (c *clasher) to_arg() string     { return "to_arg" }
 
 type clashingValue int
 
 func (c clashingValue) load() int            { return int(c) }
 func (c clashingValue) clone() clashingValue { return c + 1 }
 func (c clashingValue) into() string         { return "value into" }
+func (c clashingValue) under() string        { return "value under" }
+func (c clashingValue) to_arg() int          { return int(c) + 2 }
 func (c *clashingValue) store(n int)         { *c = clashingValue(n) }
 
 type pairMethods struct{}
@@ -235,18 +244,18 @@ func main() {
 	*b = box{value: b.value + 1}
 	fmt.Println(b.load(), b.read(), copied.load(), copied.value, between())
 	fmt.Println(b.clone().value, b.into(), b.try_into(), b.raw(), b.cast(1), b.base(), b.is_nil(), b.whole().value)
-	fmt.Println(b.with(11).load(), b.load_(), b.match(), b.self() == b, b.new(), b.nil(), b.go_type(), b.eq(&box{value: 11}), b.field("four"), b.itself())
+	fmt.Println(b.with(11).load(), b.load_(), b.match(), b.self() == b, b.new(), b.nil(), b.go_type(), b.eq(&box{value: 11}), b.field("four"), b.itself(), b.under(1), b.to_arg())
 	fmt.Println(b.aliased(), b.unnamed(), b.blank(1, ""), (*box)(nil).is_nil(), (*box).load(b), box.read(*b))
 
 	var c clashing = &clasher{5}
-	fmt.Println(c.is(5), c.to("to"), c.get(), c.method(), c.receiver(), c.assert(), c.clone().get(), c.into(), c.val(), c.dynamic(), c.load(), c.is_nil(), c == nil)
+	fmt.Println(c.is(5), c.to("to"), c.get(), c.method(), c.receiver(), c.assert(), c.clone().get(), c.into(), c.val(), c.dynamic(), c.load(), c.is_nil(), c == nil, c.under(), c.to_arg())
 	if same, ok := c.(*clasher); ok && same == c {
 		fmt.Println("asserted", same.is(5), clashing.load(c), (*clasher).load(same))
 	}
 
 	v := clashingValue(8)
 	v.store(9)
-	fmt.Println(v.load(), v.clone(), v.into(), v)
+	fmt.Println(v.load(), v.clone(), v.into(), v, v.under(), v.to_arg())
 
 	p := &pair[string, int]{}
 	p.set("one", 1)

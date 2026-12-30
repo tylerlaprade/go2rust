@@ -82,6 +82,8 @@ pub trait clashing: std::fmt::Display + Any {
     fn dynamic(&self) -> Arc<GoCell<Option<String>>>;
     fn load(&self) -> i64;
     fn is_nil(&self) -> bool;
+    fn under(&self) -> Arc<GoCell<Option<String>>>;
+    fn to_arg(&self) -> Arc<GoCell<Option<String>>>;
 }
 
 impl Clone for Box<dyn clashing + Send + Sync> {
@@ -1024,6 +1026,14 @@ impl r#box {
         7
     }
 
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        return { let __tmp_x = (*self.value.lock().unwrap().as_ref().unwrap()); let __tmp_y = { let __v = (*n.lock().unwrap().as_ref().unwrap()).clone(); __v }; __tmp_x - __tmp_y };
+    }
+
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("to_arg".to_string())))
+    }
+
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
         Arc::new(GoCell::new(Some("unnamed".to_string())))
     }
@@ -1351,6 +1361,14 @@ impl clasher {
     pub fn is_nil(&self) -> bool {
         return false;
     }
+
+    pub fn under(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("under".to_string())))
+    }
+
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("to_arg".to_string())))
+    }
 }
 
 impl clashing for clasher {
@@ -1386,6 +1404,12 @@ impl clashing for clasher {
     }
     fn to(&self, __arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         clasher::to(self, __arg0)
+    }
+    fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        clasher::to_arg(self)
+    }
+    fn under(&self) -> Arc<GoCell<Option<String>>> {
+        clasher::under(self)
     }
     fn val(&self) -> i64 {
         clasher::val(self)
@@ -1456,6 +1480,12 @@ impl clashing for clasherPtr {
     }
     fn to(&self, __arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         __go_nil_recv_clasher_to(self.0.clone(), __arg0)
+    }
+    fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        __go_nil_recv_clasher_to_arg(self.0.clone())
+    }
+    fn under(&self) -> Arc<GoCell<Option<String>>> {
+        __go_nil_recv_clasher_under(self.0.clone())
     }
     fn val(&self) -> i64 {
         let __recv_ptr: *const clasher = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const clasher };
@@ -1536,6 +1566,14 @@ impl clashingValue {
 
     pub fn into(&self) -> Arc<GoCell<Option<String>>> {
         Arc::new(GoCell::new(Some("value into".to_string())))
+    }
+
+    pub fn under(&self) -> Arc<GoCell<Option<String>>> {
+        Arc::new(GoCell::new(Some("value under".to_string())))
+    }
+
+    pub fn to_arg(&self) -> i64 {
+        return { let __tmp_x = (*Arc::new(GoCell::new(Some({ let __named_value = (*self.0.lock().unwrap().as_ref().unwrap()); __named_value } as i64))).lock().unwrap().as_ref().unwrap()); let __tmp_y = 2; __tmp_x + __tmp_y };
     }
 
     pub fn store(&mut self, n: Arc<GoCell<Option<i64>>>) {
@@ -2067,11 +2105,25 @@ impl deep {
         embedded_ref.through()
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.embeds_value.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.to_arg()
+    }
+
     pub fn try_into(&self) -> Arc<GoCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.embeds_value.clone();
         let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.try_into()
+    }
+
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        // Forward to embedded type's method
+        let embedded = self.embeds_value.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.under(n)
     }
 
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
@@ -2232,6 +2284,18 @@ impl embedsInterface {
         embedded_ref.to(_arg0)
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        let embedded = self.clashing.clone();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
+        embedded_ref.to_arg()
+    }
+
+    pub fn under(&self) -> Arc<GoCell<Option<String>>> {
+        let embedded = self.clashing.clone();
+        let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
+        embedded_ref.under()
+    }
+
     pub fn val(&self) -> i64 {
         let embedded = self.clashing.clone();
         let mut embedded_ref = { let __iface = (*embedded.lock().unwrap()).clone(); __iface.expect("runtime error: invalid memory address or nil pointer dereference") };
@@ -2272,6 +2336,12 @@ impl clashing for embedsInterface {
     }
     fn to(&self, __arg0: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
         embedsInterface::to(self, __arg0)
+    }
+    fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        embedsInterface::to_arg(self)
+    }
+    fn under(&self) -> Arc<GoCell<Option<String>>> {
+        embedsInterface::under(self)
     }
     fn val(&self) -> i64 {
         embedsInterface::val(self)
@@ -2356,6 +2426,16 @@ impl clashing for embedsInterfacePtr {
         let __recv_ptr: *const embedsInterface = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const embedsInterface };
         let __recv = unsafe { &*__recv_ptr };
         embedsInterface::to(__recv, __arg0)
+    }
+    fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        let __recv_ptr: *const embedsInterface = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const embedsInterface };
+        let __recv = unsafe { &*__recv_ptr };
+        embedsInterface::to_arg(__recv)
+    }
+    fn under(&self) -> Arc<GoCell<Option<String>>> {
+        let __recv_ptr: *const embedsInterface = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const embedsInterface };
+        let __recv = unsafe { &*__recv_ptr };
+        embedsInterface::under(__recv)
     }
     fn val(&self) -> i64 {
         let __recv_ptr: *const embedsInterface = { let __recv_guard = self.0.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const embedsInterface };
@@ -2628,11 +2708,25 @@ impl embedsPointer {
         embedded_ref.through()
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.to_arg()
+    }
+
     pub fn try_into(&self) -> Arc<GoCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.r#box.clone();
         let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.try_into()
+    }
+
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.under(n)
     }
 
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
@@ -2929,11 +3023,25 @@ impl embedsValue {
         embedded_ref.through()
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.to_arg()
+    }
+
     pub fn try_into(&self) -> Arc<GoCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.r#box.clone();
         let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.try_into()
+    }
+
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.under(n)
     }
 
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
@@ -3154,7 +3262,7 @@ fn main() {
     { let new_val = r#box { value: Arc::new(GoCell::new(Some({ let __tmp_x = (*{ let __field = (*b.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap()); let __tmp_y = 1; __tmp_x + __tmp_y }))), ..Default::default() }; *b.lock().unwrap() = Some(new_val); };
     { let __go_print_arg_1 = { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.load(); __result }; let __go_print_arg_2 = { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.read(); __result }; let __go_print_arg_3 = { let __recv = copied.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.load(); __result }; let __go_print_arg_4 = between(); let __go_print_value = println!("{} {} {} {} {}", format!("{}", __go_print_arg_1), format!("{}", __go_print_arg_2), format!("{}", __go_print_arg_3), format!("{}", (*{ let __field = (*copied.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*__go_print_arg_4.lock().unwrap().as_ref().unwrap()).clone(); __v })); __go_print_value };
     println!("{} {} {} {} {} {} {} {}", format!("{}", (*(*{ let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.clone(); __result }.lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_into(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_try_into(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_raw(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.cast(Arc::new(GoCell::new(Some(1)))); __result }), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.base(); __result }), format!("{}", __go_nil_recv_r_box_is_nil(b.clone())), format!("{}", (*(*{ let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.whole(); __result }.lock().unwrap().as_ref().unwrap()).value.lock().unwrap().as_ref().unwrap())));
-    println!("{} {} {} {} {} {} {} {} {} {}", format!("{}", {
+    println!("{} {} {} {} {} {} {} {} {} {} {} {}", format!("{}", {
         let __recv = { let __recv = b.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.with(Arc::new(GoCell::new(Some(11)))); __result };
         let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box };
         let __result = unsafe { &*__recv_ptr }.load();
@@ -3165,15 +3273,15 @@ fn main() {
         let __both_nil = (*__left.lock().unwrap()).is_none() && (*__right.lock().unwrap()).is_none();
         let __eq = __both_nil || Arc::ptr_eq(&__left, &__right) || { let __left_id = __left.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); let __right_id = __right.lock().unwrap().as_ref().map(|__v| Arc::as_ptr(&__v.value) as *const () as usize); __left_id.is_some() && __left_id == __right_id };
         __eq
-    }), format!("{}", (*__go_nil_recv_r_box_new(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_nil(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_go_type(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.eq(Arc::new(GoCell::new(Some(r#box { value: Arc::new(GoCell::new(Some(11))), ..Default::default() })))); __result }), format!("{}", __go_nil_recv_r_box_field(b.clone(), Arc::new(GoCell::new(Some("four".to_string()))))), format!("{}", __go_nil_recv_r_box_itself(b.clone())));
+    }), format!("{}", (*__go_nil_recv_r_box_new(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_nil(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_go_type(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.eq(Arc::new(GoCell::new(Some(r#box { value: Arc::new(GoCell::new(Some(11))), ..Default::default() })))); __result }), format!("{}", __go_nil_recv_r_box_field(b.clone(), Arc::new(GoCell::new(Some("four".to_string()))))), format!("{}", __go_nil_recv_r_box_itself(b.clone())), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.under(Arc::new(GoCell::new(Some(1)))); __result }), format!("{}", (*__go_nil_recv_r_box_to_arg(b.clone()).lock().unwrap().as_ref().unwrap())));
     println!("{} {} {} {} {} {}", format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.aliased(); __result }), format!("{}", (*__go_nil_recv_r_box_unnamed(b.clone()).lock().unwrap().as_ref().unwrap())), format!("{}", (*__go_nil_recv_r_box_blank(b.clone(), Arc::new(GoCell::new(Some(1))), Arc::new(GoCell::new(Some("".to_string())))).lock().unwrap().as_ref().unwrap())), format!("{}", __go_nil_recv_r_box_is_nil(Arc::new(GoCell::new(None::<r#box>)))), format!("{}", { let __recv = b.clone(); let __recv_ptr: *const r#box = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const r#box }; let __result = unsafe { &*__recv_ptr }.load(); __result }), format!("{}", ({ let __v = (*b.lock().unwrap().as_ref().unwrap()).clone(); __v }).read()));
     let mut c: Arc<GoCell<Option<Box<dyn clashing + Send + Sync>>>> = Arc::new(GoCell::new(Some(Box::new(clasherPtr(Arc::new(GoCell::new(Some(clasher { n: Arc::new(GoCell::new(Some(5))), ..Default::default() }))).clone())) as Box<dyn clashing + Send + Sync>)));
-    println!("{} {} {} {} {} {} {} {} {} {} {} {} {}", format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.is(Arc::new(GoCell::new(Some(5)))); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.to(Arc::new(GoCell::new(Some("to".to_string())))); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.get(); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.method(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.receiver(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.assert(); __result }), format!("{}", {
+    println!("{} {} {} {} {} {} {} {} {} {} {} {} {} {} {}", format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.is(Arc::new(GoCell::new(Some(5)))); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.to(Arc::new(GoCell::new(Some("to".to_string())))); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.get(); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.method(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.receiver(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.assert(); __result }), format!("{}", {
         let __recv = { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.clone(); __result };
         let mut __recv = (*__recv.lock().unwrap().as_ref().unwrap()).clone();
         let __result = __recv.get();
         __result
-    }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.into(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.val(); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.dynamic(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.load(); __result }), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.is_nil(); __result }), format!("{}", { let __nil_result = (*c.lock().unwrap()).is_none(); __nil_result }));
+    }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.into(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.val(); __result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.dynamic(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.load(); __result }), format!("{}", { let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.is_nil(); __result }), format!("{}", { let __nil_result = (*c.lock().unwrap()).is_none(); __nil_result }), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.under(); __result }.lock().unwrap().as_ref().unwrap())), format!("{}", (*{ let __recv = (*c.lock().unwrap().as_ref().unwrap()).clone(); let __result = __recv.to_arg(); __result }.lock().unwrap().as_ref().unwrap())));
     {
         let (mut same, mut ok) = ({
         let val = c.clone();
@@ -3194,7 +3302,7 @@ fn main() {
     }
     let mut v = Arc::new(GoCell::new(Some(clashingValue(Arc::new(GoCell::new(Some(8 as i64)))))));
     { let __recv = v.clone(); let __recv_ptr: *mut clashingValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut clashingValue }; let __result = unsafe { &mut *__recv_ptr }.store(Arc::new(GoCell::new(Some(9)))); __result };
-    println!("{} {} {} {}", format!("{}", clashingValue::load(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value })), format!("{}", (*clashingValue::clone(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap())), format!("{}", (*clashingValue::into(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }).lock().unwrap().as_ref().unwrap())), format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }));
+    { let __go_print_arg_5 = clashingValue::load(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }); let __go_print_arg_6 = clashingValue::clone(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }); let __go_print_arg_7 = clashingValue::into(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }); let __go_print_arg_8 = clashingValue::under(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }); let __go_print_arg_9 = clashingValue::to_arg(&{ let __recv_value = (*v.lock().unwrap().as_ref().unwrap()).clone(); __recv_value }); let __go_print_value = println!("{} {} {} {} {} {}", format!("{}", __go_print_arg_5), format!("{}", { let __v = (*__go_print_arg_6.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_7.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*v.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", { let __v = (*__go_print_arg_8.lock().unwrap().as_ref().unwrap()).clone(); __v }), format!("{}", __go_print_arg_9)); __go_print_value };
     let mut p = Arc::new(GoCell::new(Some(pair__string__int { first: Arc::new(GoCell::new(Some(String::new()))), second: Arc::new(GoCell::new(Some(0))) })));
     { let __recv = p.clone(); let __recv_ptr: *mut pair__string__int = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut pair__string__int }; let __result = unsafe { &mut *__recv_ptr }.set(Arc::new(GoCell::new(Some("one".to_string()))), Arc::new(GoCell::new(Some(1)))); __result };
     let mut swapped = { let __recv = p.clone(); let __recv_ptr: *const pair__string__int = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const pair__string__int }; let __result = unsafe { &*__recv_ptr }.swap(); __result };
@@ -3205,13 +3313,13 @@ fn main() {
     { let __recv = s.clone(); let __recv_ptr: *mut stack_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut stack_ }; let __result = unsafe { &mut *__recv_ptr }.push(Arc::new(GoCell::new(Some(vec![])))); __result };
     println!("{} {} {} {}", format!("{}", { let __recv = s.clone(); let __recv_ptr: *mut stack_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut stack_ }; let __result = unsafe { &mut *__recv_ptr }.pop(); __result }), format!("{}", { let __recv = s.clone(); let __recv_ptr: *const stack_ = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const stack_ }; let __result = unsafe { &*__recv_ptr }.len(); __result }), format!("{}", { let __slice_holder = { let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice }; let __slice_guard = __slice_holder.lock().unwrap(); __slice_guard.as_ref().map(|__v| __v.len()).unwrap_or(0) }), format!("{}", format_slice(&{ let __named_slice = s.lock().unwrap().as_ref().map(|__v| __v.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_slice })));
     let mut g = Arc::new(GoCell::new(Some(grid(Arc::new(GoCell::new(Some([1i64, 2i64, 3i64, 4i64])))))));
-    { let __go_print_arg_5 = { let __recv = g.clone(); let __recv_ptr: *const grid = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const grid }; let __result = unsafe { &*__recv_ptr }.at(Arc::new(GoCell::new(Some(2)))); __result }; let __go_print_arg_6 = {
+    { let __go_print_arg_10 = { let __recv = g.clone(); let __recv_ptr: *const grid = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const grid }; let __result = unsafe { &*__recv_ptr }.at(Arc::new(GoCell::new(Some(2)))); __result }; let __go_print_arg_11 = {
     let __recv = (Arc::new(GoCell::new(Some(grid(Arc::new(GoCell::new(Some([9i64, 0, 0, 0]))))))));
     let __result = (*__recv.lock().unwrap().as_ref().unwrap()).at(
         Arc::new(GoCell::new(Some(0))),
     );
     __result
-}; let __go_print_value = println!("{} {} {}", format!("{}", __go_print_arg_5), format!("{}", { let __seq_holder = { let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", __go_print_arg_6)); __go_print_value };
+}; let __go_print_value = println!("{} {} {}", format!("{}", __go_print_arg_10), format!("{}", { let __seq_holder = { let __named_array = (*g.lock().unwrap().as_ref().unwrap()).0.clone(); __named_array }; let __seq_index = (2) as usize; let __seq_guard = __seq_holder.lock().unwrap(); let __seq = __seq_guard.as_ref().unwrap(); __seq[__seq_index].clone() }), format!("{}", __go_print_arg_11)); __go_print_value };
     let mut t = Arc::new(GoCell::new(Some(table_(Arc::new(GoCell::new(Some(BTreeMap::<String, Arc<GoCell<Option<i64>>>>::from([]))))))));
     { let __recv = t.clone(); let __recv_ptr: *mut table_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut table_ }; let __result = unsafe { &mut *__recv_ptr }.update(Arc::new(GoCell::new(Some("a".to_string())))); __result };
     println!("{} {}", format!("{}", { let __recv = t.clone(); let __recv_ptr: *mut table_ = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut table_ }; let __result = unsafe { &mut *__recv_ptr }.update(Arc::new(GoCell::new(Some("a".to_string())))); __result }), format!("{}", format_map(&{ let __named_map = t.lock().unwrap().as_ref().map(|__named| __named.0.clone()).unwrap_or_else(|| Arc::new(GoCell::new(None))); __named_map })));
@@ -3244,17 +3352,17 @@ fn main() {
     }
     let mut add = { let __recv = chain.clone(); let __recv_ptr = go_hint_receiver_mut(&__recv); let __result = unsafe { &mut *__recv_ptr }.through(); __result };
     let mut add = Arc::new(GoCell::new(GoFuncValue::go_func_value(&add)));
-    { let __go_print_arg_7 = {
+    { let __go_print_arg_12 = {
     let __f: Arc<dyn Fn() -> i64 + Send + Sync> = add.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
 
     )
-}; let __go_print_arg_8 = {
+}; let __go_print_arg_13 = {
     let __f: Arc<dyn Fn() -> i64 + Send + Sync> = add.lock().unwrap().as_ref().unwrap().clone();
     (__f)(
 
     )
-}; let __go_print_arg_9 = { let __recv = chain.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.address(); __result }; let __go_print_arg_10 = __go_nil_recv_r_box_shadowed(chain.clone()); let __go_print_value = println!("{} {} {} {} {}", format!("{}", __go_print_arg_7), format!("{}", __go_print_arg_8), format!("{}", (*{ let __field = (*chain.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", __go_print_arg_9), format!("{}", __go_print_arg_10)); __go_print_value };
+}; let __go_print_arg_14 = { let __recv = chain.clone(); let __recv_ptr = go_hint_receiver(&__recv); let __result = unsafe { &*__recv_ptr }.address(); __result }; let __go_print_arg_15 = __go_nil_recv_r_box_shadowed(chain.clone()); let __go_print_value = println!("{} {} {} {} {}", format!("{}", __go_print_arg_12), format!("{}", __go_print_arg_13), format!("{}", (*{ let __field = (*chain.lock().unwrap().as_ref().unwrap()).value.clone(); __field }.lock().unwrap().as_ref().unwrap())), format!("{}", __go_print_arg_14), format!("{}", __go_print_arg_15)); __go_print_value };
     let mut ep = Arc::new(GoCell::new(Some(embedsPointer { r#box: chain.clone(), name: Arc::new(GoCell::new(Some("ep".to_string()))), ..Default::default() })));
     let mut ev = {
         let __owner = Arc::new(GoCell::new(Some(embedsValue { r#box: Arc::new(GoCell::new(Some(r#box { value: Arc::new(GoCell::new(Some(20))), ..Default::default() }))), ..Default::default() })));
@@ -3264,9 +3372,9 @@ fn main() {
         __owner
     };
     { let __recv = ev.clone(); let __recv_ptr: *mut embedsValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut embedsValue }; let __result = unsafe { &mut *__recv_ptr }.store(Arc::new(GoCell::new(Some(1)))); __result };
-    let __mutex_guard_source_1721 = (*ev.lock().unwrap().as_ref().unwrap()).mutex.clone(); let __mutex_guard_1721 = __mutex_guard_source_1721.guard();
+    let __mutex_guard_source_1791 = (*ev.lock().unwrap().as_ref().unwrap()).mutex.clone(); let __mutex_guard_1791 = __mutex_guard_source_1791.guard();
     { let __recv = ev.clone(); let __recv_ptr: *mut embedsValue = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut embedsValue }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some("built".to_string())))); __result };
-    std::mem::drop(__mutex_guard_1721);
+    std::mem::drop(__mutex_guard_1791);
     let mut d = Arc::new(GoCell::new(Some(deep { embeds_value: ev.clone(), ..Default::default() })));
     { let __recv = (*(*d.lock().unwrap().as_mut().unwrap()).embeds_value.lock().unwrap().as_mut().unwrap()).r#box.clone(); let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut r#box }; let __result = unsafe { &mut *__recv_ptr }.store(Arc::new(GoCell::new(Some(2)))); __result };
     { let __recv = d.clone(); let __recv_ptr: *mut deep = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut deep }; let __result = unsafe { &mut *__recv_ptr }.write_byte(Arc::new(GoCell::new(Some(('!' as u8) as u8)))); __result };
@@ -3335,7 +3443,7 @@ fn main() {
     })));
     { let __recv = buf.clone(); let __recv_ptr: *mut buffered = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut buffered }; let __result = unsafe { &mut *__recv_ptr }.write_string(Arc::new(GoCell::new(Some(" more".to_string())))); __result };
     { let __s = format!(" {}", 1); (*buf.lock().unwrap().as_mut().unwrap()).write(Arc::new(GoCell::new(Some::<Vec<u8>>(Vec::from(__s.into_bytes()))))) };
-    { let __go_print_arg_11 = { let __recv = buf.clone(); let __recv_ptr: *const buffered = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const buffered }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __go_print_value = println!("{} {}", format!("{}", { let __v = (*buf.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", __go_print_arg_11)); __go_print_value };
+    { let __go_print_arg_16 = { let __recv = buf.clone(); let __recv_ptr: *const buffered = { let __recv_guard = __recv.lock().unwrap(); __recv_guard.as_ref().unwrap() as *const buffered }; let __result = unsafe { &*__recv_ptr }.len(); __result }; let __go_print_value = println!("{} {}", format!("{}", { let __v = (*buf.lock().unwrap().as_ref().unwrap()).__go_value_clone(); __v }), format!("{}", __go_print_arg_16)); __go_print_value };
     let (mut load, mut store) = ({ let __tuple_value = Arc::new(GoCell::new(Some({ let __recv = b.clone(); Arc::new(move || -> i64 { let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut r#box }; unsafe { &mut *__recv_ptr }.load() }) as Arc<dyn Fn() -> i64 + Send + Sync> }))); __tuple_value }, { let __tuple_value = Arc::new(GoCell::new(Some({ let __recv = b.clone(); Arc::new(move |__arg0: Arc<GoCell<Option<i64>>>| { let __recv_ptr: *mut r#box = { let mut __recv_guard = __recv.lock().unwrap(); __recv_guard.as_mut().unwrap() as *mut r#box }; unsafe { &mut *__recv_ptr }.store(__arg0) }) as Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> }))); __tuple_value });
     {
         let __f: Arc<dyn Fn(Arc<GoCell<Option<i64>>>) -> () + Send + Sync> = store.lock().unwrap().as_ref().unwrap().clone();
@@ -3580,6 +3688,10 @@ pub fn __go_nil_recv_r_box_shadowed(mut b: Arc<GoCell<Option<r#box>>>) -> i64 {
     0
 }
 
+pub fn __go_nil_recv_r_box_to_arg(b: Arc<GoCell<Option<r#box>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("to_arg".to_string())))
+}
+
 pub fn __go_nil_recv_r_box_try_into(b: Arc<GoCell<Option<r#box>>>) -> Arc<GoCell<Option<String>>> {
     Arc::new(GoCell::new(Some("try_into".to_string())))
 }
@@ -3623,6 +3735,14 @@ pub fn __go_nil_recv_clasher_receiver(c: Arc<GoCell<Option<clasher>>>) -> Arc<Go
 
 pub fn __go_nil_recv_clasher_to(c: Arc<GoCell<Option<clasher>>>, s: Arc<GoCell<Option<String>>>) -> Arc<GoCell<Option<String>>> {
     return Arc::new(GoCell::new(Some(format!("{}{}", { let __v = (*s.lock().unwrap().as_ref().unwrap()).clone(); __v }, "!".to_string()))));
+}
+
+pub fn __go_nil_recv_clasher_to_arg(c: Arc<GoCell<Option<clasher>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("to_arg".to_string())))
+}
+
+pub fn __go_nil_recv_clasher_under(c: Arc<GoCell<Option<clasher>>>) -> Arc<GoCell<Option<String>>> {
+    Arc::new(GoCell::new(Some("under".to_string())))
 }
 
 pub fn __go_nil_recv_pair__int__string_r_where(p: Arc<GoCell<Option<pair__int__string>>>) -> Arc<GoCell<Option<String>>> {
@@ -3862,11 +3982,25 @@ impl AnonymousStruct1 {
         embedded_ref.through()
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.to_arg()
+    }
+
     pub fn try_into(&self) -> Arc<GoCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.r#box.clone();
         let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.try_into()
+    }
+
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.under(n)
     }
 
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
@@ -4186,11 +4320,25 @@ impl AnonymousStruct2 {
         embedded_ref.through()
     }
 
+    pub fn to_arg(&self) -> Arc<GoCell<Option<String>>> {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.to_arg()
+    }
+
     pub fn try_into(&self) -> Arc<GoCell<Option<String>>> {
         // Forward to embedded type's method
         let embedded = self.r#box.clone();
         let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
         embedded_ref.try_into()
+    }
+
+    pub fn under(&self, n: Arc<GoCell<Option<i64>>>) -> i64 {
+        // Forward to embedded type's method
+        let embedded = self.r#box.clone();
+        let embedded_ref = unsafe { &*go_receiver_ptr(&embedded) };
+        embedded_ref.under(n)
     }
 
     pub fn unnamed(&self) -> Arc<GoCell<Option<String>>> {
