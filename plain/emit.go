@@ -84,6 +84,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
 		}
 		e.finishConstants(files[start:])
+		e.finishSlices()
 		if e.maps {
 			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
@@ -127,6 +128,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	counting
+	methods sliceMethods
 	results results
 	*judge
 	*facts.Facts

@@ -65,8 +65,8 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		items := e.values(s.Rhs[0].(*ast.CallExpr).Args[1:])
 		base := e.expr(s.Lhs[0])
 		if e.view(s.Lhs[0]) {
-			e.helpers["int_append"] = sliceAppend
-			e.helpers["int_capacity"] = sliceCapacity
+			e.methods.append = true
+			e.methods.growth = e.methods.growth || e.needsRoom(s)
 			return base + ".append([" + strings.Join(items, ", ") + "]);\n"
 		}
 		if len(items) == 1 && e.TypesInfo.Types[s.Rhs[0].(*ast.CallExpr).Args[1]].Value == nil {

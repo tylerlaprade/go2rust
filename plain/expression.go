@@ -123,7 +123,7 @@ func (e *writer) expr(x ast.Expr) string {
 		if v.Op == token.AND {
 			switch x := ast.Unparen(v.X).(type) {
 			case *ast.IndexExpr:
-				e.helpers["int_pointer"] = slicePointer
+				e.methods.pointer = true
 				return e.expr(x.X) + ".pointer(" + e.index(x.Index) + ")"
 			case *ast.Ident:
 				return e.name(e.TypesInfo.ObjectOf(x)) + ".clone()"
@@ -220,7 +220,7 @@ func (e *writer) index(x ast.Expr) string {
 		return e.lengthOf(x.(*ast.CallExpr).Args[0])
 	}
 	if e.builtin(x) == "cap" {
-		e.helpers["int_capacity"] = sliceCapacity
+		e.methods.capacity = true
 		return e.expr(x.(*ast.CallExpr).Args[0]) + ".capacity()"
 	}
 	a := e.expr(x)
@@ -321,7 +321,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	if name := e.builtin(c); name != "" {
 		switch name {
 		case "cap":
-			e.helpers["int_capacity"] = sliceCapacity
+			e.methods.capacity = true
 			return "(" + e.expr(c.Args[0]) + ".capacity() as isize)"
 		case "len":
 			return "(" + e.lengthOf(c.Args[0]) + " as isize)"

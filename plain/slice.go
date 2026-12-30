@@ -155,9 +155,34 @@ func (j *judge) makesView(c *ast.CallExpr) bool {
 	return false
 }
 
+func (e *writer) needsRoom(appendTo *ast.AssignStmt) bool {
+	list := e.object(appendTo.Lhs[0])
+	for node := e.parents[appendTo]; node != nil; node = e.parents[node] {
+		switch node.(type) {
+		case *ast.ForStmt, *ast.RangeStmt:
+			return true
+		}
+	}
+	for node := range ast.Preorder(e.fn.Node) {
+		id, ok := node.(*ast.Ident)
+		if !ok || id.Pos() < appendTo.End() || e.TypesInfo.Uses[id] != list {
+			continue
+		}
+		switch use := e.parents[id].(type) {
+		case *ast.IndexExpr, *ast.RangeStmt:
+		case *ast.CallExpr:
+			if e.builtin(use) == "cap" || e.builtin(use) == "append" {
+				return true
+			}
+		default:
+			return true
+		}
+	}
+	return false
+}
+
 func (e *writer) viewType() string {
 	e.helpers["cells"] = "use std::{cell::Cell, rc::Rc};"
-	e.helpers["int_slice"] = sliceType
 	return "IntSlice"
 }
 
@@ -165,10 +190,10 @@ func (e *writer) newView(x ast.Expr) string {
 	name := e.viewType()
 	switch v := x.(type) {
 	case *ast.CompositeLit:
-		e.helpers["int_list"] = sliceList
+		e.methods.list = true
 		return name + "::from(" + e.composite(v) + ")"
 	case *ast.CallExpr:
-		e.helpers["int_make"] = sliceMake
+		e.methods.make = true
 		length := e.index(v.Args[1])
 		if len(v.Args) == 2 {
 			return name + "::new(" + length + ", None)"
@@ -186,8 +211,7 @@ func (e *writer) sliced(v *ast.SliceExpr) string {
 		}
 		return e.expr(v.X) + "[" + low + "..]"
 	}
-	e.helpers["int_view"] = sliceView
-	e.helpers["int_capacity"] = sliceCapacity
+	e.methods.view = true
 	low, high := "0", e.expr(v.X)+".len()"
 	if v.Low != nil {
 		low = e.index(v.Low)

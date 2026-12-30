@@ -57,7 +57,7 @@ func TestGrowthSizesMatchGo(t *testing.T) {
 		return values
 	}
 	sizes := numbers(string(src), "var SizeClassToSize = [NumSizeClasses]uint16{", "}")
-	got := numbers(sliceAppend, "const SIZES: &[usize] = &[", "]")
+	got := numbers(sliceGrowth, "const SIZES: &[usize] = &[", "]")
 	want := sizes[1:]
 	for i := range want {
 		want[i] /= 8

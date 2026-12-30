@@ -1,5 +1,55 @@
 package plain
 
+import (
+	"fmt"
+	"strings"
+)
+
+type sliceMethods struct {
+	make, list, pointer, view, append, capacity, growth bool
+}
+
+func (e *writer) finishSlices() {
+	if len(e.views) == 0 {
+		return
+	}
+	var b strings.Builder
+	b.WriteString(sliceType)
+	if e.methods.list {
+		b.WriteString(sliceList)
+	}
+	if e.methods.pointer {
+		b.WriteString(slicePointer)
+	}
+	var body strings.Builder
+	if e.methods.make {
+		body.WriteString(sliceMake)
+	}
+	if e.methods.capacity || e.methods.append || e.methods.view {
+		body.WriteString(sliceCapacity)
+	}
+	if e.methods.view {
+		body.WriteString(sliceView)
+	}
+	if e.methods.pointer {
+		body.WriteString(sliceAddress)
+	}
+	if e.methods.append {
+		room := "end"
+		if e.methods.growth {
+			room = "grown_capacity(self.capacity(), end)"
+		}
+		fmt.Fprintf(&body, sliceAppend, room)
+	}
+	if body.Len() > 0 {
+		b.WriteString("impl IntSlice {\n" + body.String() + "}\n")
+	}
+	if e.methods.growth {
+		b.WriteString(sliceGrowth)
+	}
+	e.helpers["slice"] = b.String()
+}
+
 const sliceType = `
 #[derive(Clone)]
 struct IntSlice {
@@ -18,21 +68,17 @@ impl std::ops::Deref for IntSlice {
 `
 
 const sliceCapacity = `
-impl IntSlice {
     fn capacity(&self) -> usize {
         self.data.len() - self.start
     }
-}
 `
 
 const sliceMake = `
-impl IntSlice {
     fn new(length: usize, room: Option<usize>) -> Self {
         let room = room.unwrap_or(length);
         assert!(length <= room);
         Self { data: vec![Cell::new(0); room].into(), start: 0, length }
     }
-}
 `
 
 const sliceList = `
@@ -44,12 +90,10 @@ impl From<Vec<isize>> for IntSlice {
 `
 
 const sliceView = `
-impl IntSlice {
     fn view(&self, low: usize, high: usize) -> Self {
         assert!(low <= high && high <= self.capacity());
         Self { data: self.data.clone(), start: self.start + low, length: high - low }
     }
-}
 `
 
 const slicePointer = `
@@ -72,20 +116,20 @@ impl std::ops::Deref for Element {
     }
 }
 
-impl IntSlice {
+`
+
+const sliceAddress = `
     fn pointer(&self, index: usize) -> Element {
         assert!(index < self.length);
         Element { data: self.data.clone(), index: self.start + index }
     }
-}
 `
 
 const sliceAppend = `
-impl IntSlice {
     fn append<const N: usize>(&mut self, values: [isize; N]) {
         let end = self.length.checked_add(N).unwrap();
         if end > self.capacity() {
-            let room = grown_capacity(self.capacity(), end);
+            let room = %s;
             let mut data = Vec::with_capacity(room);
             data.extend_from_slice(self);
             data.resize_with(room, Cell::default);
@@ -97,8 +141,9 @@ impl IntSlice {
         }
         self.length = end;
     }
-}
+`
 
+const sliceGrowth = `
 fn grown_capacity(old: usize, end: usize) -> usize {
     let mut room = old * 2;
     if end > room {
