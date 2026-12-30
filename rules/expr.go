@@ -20,22 +20,25 @@ func (e *Emitter) typeOf(x ast.Expr) types.Type {
 // a built-in operation; other values are unchanged.
 func (e *Emitter) under(v string, t types.Type) string {
 	if isNewtype(t) {
-		if i := strings.IndexByte(v, '('); i > 0 && strings.HasSuffix(v, ")") {
-			switch inner := v[i+1 : len(v)-1]; {
+		made, marks := cutPlainMarks(v)
+		if i := strings.IndexByte(made, '('); i > 0 && strings.HasSuffix(made, ")") {
+			inner, inside := cutPlainMarks(made[i+1 : len(made)-1])
+			marks = inside + marks
+			switch {
 			case isNumber(inner):
 				number := inner + basicType(core(t).(*types.Basic))
 				if isSimple(number) {
-					return number
+					return number + marks
 				}
-				return "(" + number + ")"
+				return "(" + number + ")" + marks
 			case isCharLit(inner):
-				return "(" + inner + ")"
+				return "(" + inner + ")" + marks
 			case textLength(inner) > 0 && inner[textLength(inner):] == ".into()":
-				return "GoString::lit(" + strings.TrimSuffix(inner, ".into()") + ")"
+				return "GoString::lit(" + strings.TrimSuffix(inner, ".into()") + ")" + marks
 			case plainText(inner) != inner:
-				return inner
+				return inner + marks
 			case isIntegerType(core(t)) && isArithmetic(inner):
-				return "(" + suffixed(inner, core(t).(*types.Basic)) + ")"
+				return "(" + suffixed(inner, core(t).(*types.Basic)) + ")" + marks
 			}
 		}
 		return stepsFrom(v) + ".0"

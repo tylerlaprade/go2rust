@@ -34,7 +34,11 @@ func copyLinesNaming(t *testing.T, names []string, from, to string) int {
 			}
 			at := once(theirs[i-1]) + 1
 			if at == 0 {
-				if at = once(theirs[i+1]); at < 0 {
+				at = once(theirs[i+1])
+				if at < 0 && strings.HasPrefix(line, "use ") {
+					at = slices.IndexFunc(ours, func(line string) bool { return strings.HasPrefix(line, "use ") })
+				}
+				if at < 0 {
 					t.Fatalf("%s has neither the line %q nor %q once, to put %q between", to, theirs[i-1], theirs[i+1], line)
 				}
 			}
@@ -59,7 +63,7 @@ func TestAnEditedProgramGetsBackWhatWasLeftOut(t *testing.T) {
 		{"a function of a package it uses", program, "package main\n\nimport \"strings\"\n\nvar _ = strings.Fields\n",
 			`strings::Fields(GoString::lit(" one two ")).len()`, "`Fields`", "goodbye abab 2\n", nil, nil},
 		{"a package it didn't import", printsOnly, "package main\n\nimport \"bufio\"\n\nvar _ = bufio.ErrTooLong\n",
-			`error::Error(&bufio::ErrTooLong().load())`, "`bufio`", "goodbye abab bufio.Scanner: token too long\n", []string{"go_bufio"}, map[string]int{"Cargo.toml": 1, "main.rs": 2}},
+			`error::Error(&bufio::ErrTooLong.load())`, "`bufio`", "goodbye abab bufio.Scanner: token too long\n", []string{"go_bufio"}, map[string]int{"Cargo.toml": 1, "main.rs": 2}},
 		{"Go's own fmt", program, "package main\n\nimport \"fmt\"\n\nvar _ = fmt.Errorf\n",
 			`fmt::Errorf(GoString::lit("no %q"), args![GoString::lit("ab")])`, "`Errorf`", "goodbye abab no \"ab\"\n", []string{"go_fmt", "go_internal_runtime_maps"}, map[string]int{"Cargo.toml": 2, "main.rs": 3}},
 		{"a scan in a program that only printed", printsOnly, "package main\n\nimport \"fmt\"\n\nvar _ = fmt.Sscan\n",
@@ -86,11 +90,11 @@ func TestAnEditedProgramGetsBackWhatWasLeftOut(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			const greets, prints = `GoString::lit("hello ")`, `args![greeting(name.load())]`
+			const greets, prints = `"hello "`, `args![greeting(name.load())]`
 			if !strings.Contains(string(text), greets) || !strings.Contains(string(text), prints) {
 				t.Fatalf("the edits don't fit:\n%s", text)
 			}
-			changed := strings.NewReplacer(greets, `GoString::lit("goodbye ")`, prints, strings.TrimSuffix(prints, "]")+", "+test.added+"]").Replace(string(text))
+			changed := strings.NewReplacer(greets, `"goodbye "`, prints, strings.TrimSuffix(prints, "]")+", "+test.added+"]").Replace(string(text))
 			if err := os.WriteFile(own, []byte(changed), 0o644); err != nil {
 				t.Fatal(err)
 			}

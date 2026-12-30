@@ -1,7 +1,7 @@
-use crate::{File, Stdout};
+use crate::*;
 
 pub fn install() {
     gort::fmt::write_through_os(|text| {
-        File::Write(Stdout().load(), text);
+        Stdout.load().Write(text);
     });
 }

@@ -12,11 +12,13 @@ const (
 	plainMark = "/*\x01="
 	markEnd   = "*/"
 	valueMark = plainMark + "value:"
+	kindMark  = plainMark + "type:"
 
 	CopyMark   = plainMark + "copy*/"
 	TextMark   = plainMark + "text*/"
 	MapMark    = plainMark + "map*/"
 	DivideMark = plainMark + "divide*/"
+	FieldMark  = plainMark + "field*/"
 )
 
 func ValueMark(v constant.Value) string {
@@ -30,6 +32,13 @@ func MarkedValue(mark string) (string, bool) {
 	}
 	text, err := hex.DecodeString(value)
 	return string(text), err == nil
+}
+
+func RawText(rust string) string {
+	if !strings.HasPrefix(rust, `r"`) && !strings.HasPrefix(rust, "r#") {
+		return ""
+	}
+	return rust[:textLength(rust)]
 }
 
 func TextLiteral(s string) string { return rustStrLit(s) }
@@ -71,8 +80,16 @@ func (e *Emitter) textMark(t types.Type) string {
 func (e *Emitter) divisionMark(t types.Type) string {
 	if b, ok := core(t).(*types.Basic); ok && b.Info()&(types.IsFloat|types.IsUnsigned) != 0 {
 		return DivideMark
+	} else if ok {
+		return TypeMark(basicType(b))
 	}
 	return ""
+}
+
+func TypeMark(rust string) string { return kindMark + rust + markEnd }
+
+func MarkedType(mark string) (string, bool) {
+	return strings.CutPrefix(strings.TrimSuffix(mark, markEnd), kindMark)
 }
 
 func holdsText(t types.Type) bool {
@@ -89,6 +106,18 @@ func holdsText(t types.Type) bool {
 		}
 	}
 	return false
+}
+
+func cutPlainMarks(rust string) (text, marks string) {
+	text = rust
+	for strings.HasSuffix(text, markEnd) {
+		at := strings.LastIndex(text, "/*\x01")
+		if !strings.HasPrefix(text[at:], plainMark) {
+			break
+		}
+		text = text[:at]
+	}
+	return text, rust[len(text):]
 }
 
 func WithoutPlainMarks(rust string) string {

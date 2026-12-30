@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"maps"
 	"slices"
 	"strings"
 )
@@ -11,7 +12,7 @@ func madeList(list []*node) ([]*node, int) {
 	case matches(list[end:], ">", "::", "make", "("):
 		return code("Vec::new()"), end + 4
 	case matches(list[end:], ">", "::", "make_len", "("):
-		return code("vec![$; $]", zeroOf(list[5:end]), position(list[end+3].kids)), end + 4
+		return code("vec![$; $]", zeroOf(list[3:end]), position(list[end+3].kids)), end + 4
 	}
 	return nil, 0
 }
@@ -26,6 +27,7 @@ func grown(owner *node, added []*node) []*node {
 func put(place *node) []*node {
 	sets := slices.IndexFunc(place.kids, func(n *node) bool { return strings.HasSuffix(n.text, "=") })
 	at, value := place.kids[:sets], place.kids[sets+1:]
+	at[0].changes = true
 	if place.fromMap {
 		last := len(at) - 1
 		return code("$.insert($, $)", at[:last], at[last].kids, value)
@@ -46,6 +48,7 @@ func updated(owner []*node, call *node) []*node {
 		take = "cloned"
 	}
 	was := code("$.get($)."+take+"().unwrap_or_default()", copies(owner), key(copies(at)))
+	owner[0].changes = true
 	return code("$.insert($, $)", owner, at, replaced(change[3:], change[1].text, was))
 }
 
@@ -72,4 +75,47 @@ func replaced(list []*node, name string, with []*node) []*node {
 		out = append(out, n)
 	}
 	return out
+}
+
+func markMutable(list []*node, held map[string]*node) {
+	for i := 0; i < len(list); i++ {
+		n := list[i]
+		if n.changes && held[n.text] != nil {
+			held[n.text].mutable = true
+		}
+		if n.text != "let" {
+			inside := held
+			if n.text == "{" {
+				inside = maps.Clone(held)
+			}
+			markMutable(n.kids, inside)
+			continue
+		}
+		end := i + 1
+		for end < len(list) && list[end].text != "=" && list[end].text != ";" {
+			end++
+		}
+		value := end
+		for value < len(list) && list[value].text != ";" {
+			value++
+		}
+		markMutable(list[end:value], held)
+		hold(list[i+1:end], held)
+		i = value
+	}
+}
+
+func hold(pattern []*node, held map[string]*node) {
+	for i, n := range pattern {
+		if n.text == ":" {
+			return
+		}
+		if isWord(n) && n.text != "mut" {
+			held[n.text] = n
+			if i > 0 && pattern[i-1].text == "mut" {
+				delete(held, n.text)
+			}
+		}
+		hold(n.kids, held)
+	}
 }

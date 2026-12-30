@@ -97,7 +97,7 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		t.Fatal(err)
 	}
 	for _, profile := range profiles {
-		build := exec.Command("cargo", "build", "--quiet", "--jobs", "3", "--profile", profile, "--target-dir", filepath.Join(workspace, "target"))
+		build := exec.Command("cargo", "build", "--quiet", "--keep-going", "--jobs", "3", "--profile", profile, "--target-dir", filepath.Join(workspace, "target"))
 		build.Dir = workspace
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)

@@ -120,9 +120,10 @@ func isNumber(v string) bool {
 }
 
 func plainText(v string) string {
-	text, ok := strings.CutPrefix(v, "GoString::lit(")
+	lit, marks := cutPlainMarks(v)
+	text, ok := strings.CutPrefix(lit, "GoString::lit(")
 	if text, end := strings.CutSuffix(text, ")"); ok && end && textLength(text) == len(text) {
-		return text
+		return text + marks
 	}
 	return v
 }
@@ -151,12 +152,14 @@ func textLength(v string) int {
 }
 
 func inferredText(v string, t types.Type) string {
+	made, marks := cutPlainMarks(v)
 	before, inner, after := "", v, ""
-	if i := strings.IndexByte(v, '('); isNewtype(t) && i > 0 && strings.HasSuffix(v, ")") {
-		before, inner, after = v[:i+1], v[i+1:len(v)-1], ")"
+	if i := strings.IndexByte(made, '('); isNewtype(t) && i > 0 && strings.HasSuffix(made, ")") {
+		before, inner, after = made[:i+1], made[i+1:len(made)-1], ")"+marks
 	}
 	if text := plainText(inner); text != inner {
-		return before + text + ".into()" + after
+		text, inside := cutPlainMarks(text)
+		return before + text + ".into()" + inside + after
 	}
 	return v
 }
@@ -174,7 +177,12 @@ func boxedText(v string, t types.Type) string {
 
 // unsuffixed is a number of type t where the Rust around it has the type,
 // so that the number need not name it.
-func unsuffixed(v string, t types.Type) string {
+func unsuffixed(marked string, t types.Type) string {
+	v, marks := cutPlainMarks(marked)
+	return unsuffixedNumber(v, t) + marks
+}
+
+func unsuffixedNumber(v string, t types.Type) string {
 	if t == nil {
 		return v
 	}
@@ -200,6 +208,7 @@ func unsuffixed(v string, t types.Type) string {
 
 // isCharLit reports a character as charLit writes it.
 func isCharLit(v string) bool {
+	v, _ = cutPlainMarks(v)
 	if strings.HasPrefix(v, "b'") {
 		return charLength(v[1:]) == len(v)-2
 	}

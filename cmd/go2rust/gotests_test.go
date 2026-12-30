@@ -134,7 +134,7 @@ func TestWhatATestProgramCallsIsWritten(t *testing.T) {
 		library, called := false, false
 		for file, text := range written {
 			library = library || strings.HasPrefix(file, "vendor/go/std/"+path+"/") && declares(text, name)
-			called = called || strings.HasPrefix(file, "vendor/go/tests/") && strings.Contains(text, rules.CrateName(path)+"::"+name+"(")
+			called = called || strings.HasPrefix(file, "vendor/go/tests/") && (strings.Contains(text, rules.CrateName(path)+"::"+name+"(") || strings.Contains(text, rules.CrateName(path)+"::"+name+".store("))
 		}
 		if !library || !called {
 			t.Errorf("%s.%s: in the library %t, called by the tests %t", path, name, library, called)

@@ -13,6 +13,7 @@ type swaps struct {
 }
 
 func (s *swaps) all(list []*node) []*node {
+	list = unqualified(list)
 	for _, n := range list {
 		n.kids = s.all(n.kids)
 	}
@@ -37,8 +38,25 @@ func (s *swaps) all(list []*node) []*node {
 	return loosened(texts(out))
 }
 
+func unqualified(list []*node) []*node {
+	var out []*node
+	for i := 0; i < len(list); i++ {
+		if matches(list[i:], "gort", "::", "Slice") || matches(list[i:], "gort", "::", "Map") {
+			list[i+2].space = list[i].space
+			i += 2
+		}
+		out = append(out, list[i])
+	}
+	return out
+}
+
 func (s *swaps) start(list []*node) ([]*node, int) {
 	switch {
+	case matches(list, "", ".", "into", "(") && isText(list[0]):
+		list[0].literal, list[0].value = true, list[3].value
+		return list[:1], 4
+	case matches(list, "nil", "("):
+		return code("Vec::new()"), 2
 	case matches(list, "GoString", "::", "lit", "("):
 		text := list[3].kids[0]
 		text.literal, text.value = true, list[3].value
@@ -59,42 +77,33 @@ func (s *swaps) start(list []*node) ([]*node, int) {
 	case matches(list, "go_shr", "("):
 		by := split(list[1].kids)
 		return looseCode("$ >> $", operand(by[0]), operand(by[1])), 2
-	case matches(list, "{") && isArrayOfZeros(list[0].kids):
-		array := list[0].kids
-		return array[4:5], 1
-	case matches(list, "[") && (matches(list[0].kids, `""`, ";") || matches(list[0].kids, "Default", "::", "default", "(", ";")):
+	case matches(list, "[") && (matches(list[0].kids, `""`, ";") || matches(list[0].kids, "", "::", "default", "(", ";")):
 		n := len(list[0].kids)
 		return code("std::array::from_fn::<_, $, _>(|_| $)", list[0].kids[n-1:], list[0].kids[:n-2]), 1
 	case matches(list, "unreachable", "!", "("):
 		return code("unreachable!()"), 3
-	case matches(list, "gort", "::", "Slice", "::", "from", "("):
-		return list[5].kids, 6
-	case matches(list, "gort", "::", "Slice", "::", "nil", "("):
-		return code("Vec::new()"), 6
-	case matches(list, "gort", "::", "Slice", "::", "<"):
+	case matches(list, "Slice", "::", "from", "("):
+		return list[3].kids, 4
+	case matches(list, "Slice", "::", "nil", "("):
+		return code("Vec::new()"), 4
+	case matches(list, "Slice", "::", "<"):
 		return madeList(list)
 	case matches(list, "", "=", "", ".", "append", "(") && list[0].text == list[2].text:
 		return grown(list[0], list[5].kids[1].kids), 6
 	case matches(list, "set", "!", "("):
 		return put(list[2]), 3
-	case matches(list, "gort", "::", "Slice", "::"):
-		return code("Vec"), 3
-	case matches(list, "gort", "::", "Slice", "<"):
-		return code("Vec"), 3
-	case matches(list, "gort", "::", "Map", "::", "from", "(") && matches(list[5].kids, "vec", "!", "["):
+	case matches(list, "Slice"):
+		return code("Vec"), 1
+	case matches(list, "Map", "::", "from", "(") && matches(list[3].kids, "vec", "!", "["):
 		s.maps = true
-		return code("HashMap::from($)", list[5].kids[2:]), 6
-	case matches(list, "gort", "::", "Map", "::", "new", "("):
+		return code("HashMap::from($)", list[3].kids[2:]), 4
+	case matches(list, "Map"):
 		s.maps = true
-		return code("HashMap::new()"), 6
-	case matches(list, "gort", "::", "Map", "::"):
-		s.maps = true
-		return code("HashMap"), 3
-	case matches(list, "gort", "::", "Map", "<"):
-		s.maps = true
-		return code("HashMap"), 3
+		return code("HashMap"), 1
 	case matches(list, "Zero", "::", "zero", "("):
 		return code("Default::default()"), 4
+	case matches(list, "", "::", "zero", "(") && isWord(list[0]):
+		return code("$::default()", list[:1]), 4
 	case matches(list, "<") && len(list) > 1 && list[1].text != "_":
 		return zero(list)
 	case matches(list, "get", "!", "("):
@@ -119,10 +128,10 @@ func divided(quotient bool, args *node) []*node {
 	if !quotient {
 		of, method = "%", "wrapping_rem"
 	}
-	if n := valueOf(by[1]); args.divides || n != "" && n != "0" {
+	if n := valueOf(by[1]); args.divides || n != "" && n != "0" || valueOf(by[0]) != "" || isNumber(by[0]) && !isLowest(by[0], args.of) {
 		return looseCode("$ "+of+" $", operand(by[0]), operand(by[1]))
 	}
-	return code("$."+method+"($)", atom(by[0]), by[1])
+	return code("$."+method+"($)", atom(typed(by[0], args.of)), by[1])
 }
 
 func looseCode(pattern string, holes ...[]*node) []*node {
@@ -133,13 +142,9 @@ func position(at []*node) []*node {
 	if n, written := writtenOut(at); written {
 		return []*node{{text: n, index: true}}
 	}
-	made := code("$ as usize", atom(bare(at)))
+	made := code("$ as usize", atom(typed(bare(at), "isize")))
 	made[len(made)-1].index = true
 	return made
-}
-
-func isArrayOfZeros(block []*node) bool {
-	return len(block) == 7 && matches(block, "let", "mut", "", "=", "[", ";", block[2].text)
 }
 
 func zero(list []*node) ([]*node, int) {
@@ -151,13 +156,13 @@ func zero(list []*node) ([]*node, int) {
 }
 
 func zeroOf(t []*node) []*node {
-	if matches(t, "Vec", "<") || matches(t, "gort", "::", "Slice", "<") {
+	if matches(t, "Vec", "<") || matches(t, "Slice", "<") {
 		return code("Vec::new()")
 	}
 	if len(t) == 1 {
 		switch {
 		case t[0].text == "[":
-			if inner := zeroOf(t[0].kids[:len(t[0].kids)-2]); inner[0].text != "Default" {
+			if inner := zeroOf(t[0].kids[:len(t[0].kids)-2]); len(inner) == 1 {
 				return code("[$; $]", inner, t[0].kids[len(t[0].kids)-1:])
 			}
 		case t[0].text == "bool":
@@ -166,6 +171,10 @@ func zeroOf(t []*node) []*node {
 			return code("0.0")
 		case integer.MatchString(t[0].text):
 			return code("0")
+		case t[0].text == "String" || t[0].text == "GoString":
+			return code("String::new()")
+		case isWord(t[0]):
+			return code("$::default()", t)
 		}
 	}
 	return code("Default::default()")
@@ -206,6 +215,13 @@ func (s *swaps) after(out, list []*node) ([]*node, int) {
 		out[len(out)-1].copied, list[0].copied = false, true
 		return nil, 0
 	}
+	if matches(list, "=", "Zero", "::", "zero", "(") {
+		for colon := len(out) - 1; colon > 0 && out[colon].text != ";"; colon-- {
+			if out[colon].text == ":" {
+				return append(slices.Clone(out), code(" = $", zeroOf(copies(out[colon+1:])))...), 5
+			}
+		}
+	}
 	if list[0].text != "." || len(list) < 2 || len(out) == 0 {
 		return nil, 0
 	}
@@ -217,6 +233,9 @@ func (s *swaps) after(out, list []*node) ([]*node, int) {
 		return nil, 0
 	}
 	if list[1].text == "into_iter" {
+		return nil, 0
+	}
+	if !slices.Contains(borrowing, list[1].text) {
 		return nil, 0
 	}
 	last.copied, last.literal = false, false
@@ -235,6 +254,7 @@ func (s *swaps) after(out, list []*node) ([]*node, int) {
 		}
 	case "delete":
 		if list[2].fromMap {
+			x[0].changes = true
 			return append(slices.Clone(before), code("$.remove($)", x, key(list[2].kids[1:]))...), 3
 		}
 	case "range":
@@ -267,19 +287,20 @@ func texts(list []*node) []*node {
 	for i := 1; i+1 < len(list); i++ {
 		switch op := list[i].text; {
 		case slices.Contains([]string{"==", "!=", "<", "<=", ">", ">="}, op):
-			end := operandEnd(list, i+1)
-			left, right := list[i-1], list[end-1]
-			if op == "==" || op == "!=" || left.literal == right.literal {
-				left.copied, left.literal, right.copied, right.literal = false, false, false, false
+			from, end := sumStart(list, i), sumEnd(list, i+1)
+			left, right := joined(list[from:i]), joined(list[i+1:end])
+			textToText := left.literal == right.literal
+			literal := left.literal
+			left.copied, left.literal, right.copied, right.literal = false, false, false, false
+			if op == "==" || op == "!=" || textToText {
 				continue
 			}
-			at := i
-			if left.literal {
-				at = end
+			if literal {
+				list = slices.Replace(list, i+1, end, asText(list[i+1:end])...)
+			} else {
+				list = slices.Replace(list, from, i, asText(list[from:i])...)
 			}
-			left.copied, left.literal, right.copied, right.literal = false, false, false, false
-			list = slices.Insert(list, at, code(".as_str()")...)
-			i += 4
+			i = from + slices.IndexFunc(list[from:], func(n *node) bool { return n.text == op })
 		case op == "+" && list[i].joins:
 			list[i].joins = false
 			end := operandEnd(list, i+1)
@@ -297,6 +318,36 @@ func texts(list []*node) []*node {
 		}
 	}
 	return list
+}
+
+func sumStart(list []*node, end int) int {
+	from := chainStart(list[:end])
+	for from > 0 && slices.Contains([]string{"&", "+"}, list[from-1].text) {
+		from--
+		if list[from].text == "+" {
+			from = chainStart(list[:from])
+		}
+	}
+	return from
+}
+
+func sumEnd(list []*node, from int) int {
+	end := operandEnd(list, from)
+	for end < len(list) && list[end].text == "+" {
+		end = operandEnd(list, end+1)
+	}
+	return end
+}
+
+func joined(side []*node) *node {
+	if slices.ContainsFunc(side, func(n *node) bool { return n.text == "+" }) {
+		return &node{}
+	}
+	return side[len(side)-1]
+}
+
+func asText(side []*node) []*node {
+	return code("$.as_str()", atom(texts(slices.Clone(side))))
 }
 
 func staysNeeded(left, right []*node) bool {
@@ -369,13 +420,16 @@ var (
 
 	readNames   = strings.Fields("gort Zero args Variadic lit fmt math strings strconv go_index go_div go_rem go_shl go_shr")
 	readMethods = strings.Fields("runes get_ok range")
+
+	borrowing     = strings.Fields("len get_ok update delete range runes")
+	replacedNames = strings.Fields("GoString Slice Map nil into main_go")
 )
 
 var temporary = regexp.MustCompile(`^(?:a|arg|by|case|k|old|t|tag|v|value)[0-9]*$|^result[0-9]+_$`)
 
 func leftover(list []*node, names map[string]bool) string {
 	for i, n := range list {
-		if word.MatchString(n.text) {
+		if isWord(n) {
 			name := strings.TrimRight(strings.TrimPrefix(n.text, "r#"), "_")
 			if n.text != "_" && !names[name] && !names[n.text] && !slices.Contains(whereItStands(list, i), n.text) && !slices.Contains(keywords, n.text) && !temporary.MatchString(n.text) {
 				return n.text
@@ -416,6 +470,7 @@ func Swap(files []File, names map[string]bool) string {
 		list, end := parse(f.Rust)
 		s := &swaps{}
 		list = s.all(withoutUses(list, f.Main))
+		markMutable(list, map[string]*node{})
 		if left := leftover(list, names); left != "" {
 			return "it still needs " + left + " from the library"
 		}

@@ -27,12 +27,12 @@ var calls = map[string]func(args []*node) []*node{
 			return macro("format!", format, values)
 		})
 	},
-	"math::Sqrt":         method("sqrt"),
-	"math::Abs":          method("abs"),
-	"math::Floor":        method("floor"),
-	"math::Ceil":         method("ceil"),
-	"math::Trunc":        method("trunc"),
-	"strconv::Itoa":      method("to_string"),
+	"math::Sqrt":         method("sqrt", "f64"),
+	"math::Abs":          method("abs", "f64"),
+	"math::Floor":        method("floor", "f64"),
+	"math::Ceil":         method("ceil", "f64"),
+	"math::Trunc":        method("trunc", "f64"),
+	"strconv::Itoa":      method("to_string", "isize"),
 	"strings::Contains":  asks("contains"),
 	"strings::HasPrefix": asks("starts_with"),
 	"strings::HasSuffix": asks("ends_with"),
@@ -41,8 +41,10 @@ var calls = map[string]func(args []*node) []*node{
 	},
 }
 
-func method(name string) func([]*node) []*node {
-	return func(args []*node) []*node { return code("$."+name+"()", atom(args)) }
+func method(name, of string) func([]*node) []*node {
+	return func(args []*node) []*node {
+		return code("$."+name+"()", atom(typed(args, of)))
+	}
 }
 
 func asks(name string) func([]*node) []*node {

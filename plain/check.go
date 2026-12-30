@@ -128,7 +128,7 @@ func (j *judge) file(f *ast.File) {
 	})
 }
 func (j *judge) nameStands(id *ast.Ident) bool {
-	if id.Name == "GoString" || id.Name == "main_go" || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
+	if slices.Contains(replacedNames, id.Name) || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
 	switch o := j.TypesInfo.Defs[id].(type) {

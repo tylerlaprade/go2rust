@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -11,17 +12,19 @@ import (
 
 type node struct {
 	space, text, end string
-	value            string
+	value, of        string
 	kids             []*node
 
-	copied, literal, joins, fromMap, divides, loose, index bool
+	copied, literal, joins, fromMap, divides, loose, index, field, changes, mutable bool
 }
 
 var (
-	lexeme  = regexp.MustCompile(`^(?:r#)?[\pL_][\pL\pN_]*|^[0-9](?:[\pL\pN_]|\.[0-9]|[eE]-)*|^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
+	lexeme  = regexp.MustCompile(`^(?:r#)?[\pL_][\pL\pN_]*|^0x[\pL\pN_]+|^[0-9](?:[eE][-+]|[\pL\pN_]|\.[0-9])*|^"(?:[^"\\]|\\.)*"|^b?'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
 	between = regexp.MustCompile(`^(?:\s+|//[^\n]*|/\*(?s:.*?)\*/\n?)`)
 	comment = regexp.MustCompile("^/\\*\x01[CDHTU]")
 	word    = regexp.MustCompile(`^(?:r#)?[\pL_]`)
+
+	typedNumber = regexp.MustCompile(`[iu](?:8|16|32|64|size)$|^[0-9][^x]*f(?:32|64)$`)
 )
 
 func parse(rust string) ([]*node, string) {
@@ -41,12 +44,18 @@ func parse(rust string) ([]*node, string) {
 				last().joins = true
 			case rules.MapMark:
 				last().fromMap = true
+			case rules.FieldMark:
+				last().field = true
 			case rules.DivideMark:
 				in.divides = true
 			default:
+				if of, found := rules.MarkedType(mark); found {
+					in.of = of
+					continue
+				}
 				if value, found := rules.MarkedValue(mark); found {
 					last().value = value
-					last().literal = word.MatchString(last().text) && value[0] == '"'
+					last().literal = !isGroup(last()) && value[0] == '"'
 					continue
 				}
 				if !strings.HasPrefix(gap, "/*\x01") || comment.MatchString(gap) {
@@ -55,7 +64,10 @@ func parse(rust string) ([]*node, string) {
 			}
 			continue
 		}
-		t := lexeme.FindString(rust)
+		t := rules.RawText(rust)
+		if t == "" {
+			t = lexeme.FindString(rust)
+		}
 		rust = rust[len(t):]
 		switch t {
 		case "(", "[", "{":
@@ -73,14 +85,24 @@ func parse(rust string) ([]*node, string) {
 	return top.kids, space
 }
 
+func isText(n *node) bool { return strings.HasPrefix(n.text, `"`) || rules.RawText(n.text) != "" }
+
+func isWord(n *node) bool { return word.MatchString(n.text) && !isText(n) }
+
 func isGroup(n *node) bool { return n.text == "(" || n.text == "[" || n.text == "{" }
 
 func write(b *strings.Builder, list []*node) {
 	for _, n := range list {
 		b.WriteString(n.space)
+		if n.field && (n.literal || n.copied) {
+			b.WriteString(n.text + ": ")
+		}
 		if n.literal && n.text == `""` {
 			b.WriteString("String::new()")
 			continue
+		}
+		if n.mutable {
+			b.WriteString("mut ")
 		}
 		b.WriteString(n.text)
 		if isGroup(n) {
@@ -134,9 +156,14 @@ func matches(list []*node, texts ...string) bool {
 
 func split(list []*node) [][]*node {
 	var parts [][]*node
-	start := 0
+	start, types := 0, 0
 	for i, n := range list {
-		if n.text == "," {
+		switch {
+		case n.text == "<" && (types > 0 || i > 0 && list[i-1].text == "::"):
+			types++
+		case n.text == ">" && types > 0:
+			types--
+		case n.text == "," && types == 0:
 			parts = append(parts, list[start:i])
 			start = i + 1
 		}
@@ -150,16 +177,21 @@ func split(list []*node) [][]*node {
 var keywords = strings.Fields("as break const continue else fn for if impl in let loop match mod mut pub return struct type use while")
 
 func isOperand(n *node) bool {
-	return (word.MatchString(n.text) || strings.ContainsAny(n.text[:1], `"'0123456789`)) && !slices.Contains(keywords, n.text)
+	return (isWord(n) || isText(n) || strings.ContainsAny(n.text[:1], `"'0123456789`)) && !slices.Contains(keywords, n.text)
+}
+
+func isMacro(list []*node) bool {
+	n := len(list)
+	return n > 1 && list[n-1].text == "!" && isOperand(list[n-2])
 }
 
 func chainStart(list []*node) int {
 	i := len(list)
 	for i > 0 {
-		for i > 1 && isGroup(list[i-1]) && (isGroup(list[i-2]) || isOperand(list[i-2]) || list[i-2].text == "!") {
+		for i > 1 && isGroup(list[i-1]) && (isGroup(list[i-2]) || isOperand(list[i-2]) || isMacro(list[:i-1])) {
 			i--
 		}
-		if list[i-1].text == "!" {
+		if isMacro(list[:i]) {
 			i--
 		}
 		i--
@@ -222,6 +254,55 @@ func borrow(list []*node) []*node {
 	return list
 }
 
+func isNumber(list []*node) bool {
+	if matches(list, "-") {
+		list = list[1:]
+	}
+	return len(list) == 1 && strings.ContainsAny(list[0].text[:1], "0123456789")
+}
+
+func isUntyped(list []*node) bool {
+	counts := false
+	for _, n := range list {
+		switch {
+		case n.text == "<" || n.text == ">":
+			counts = true
+		case n.text == "|" || n.text == "^" || n.text == "&":
+			counts = false
+		case counts || strings.Contains("+-*/%!", n.text):
+		case n.text == "(" && isUntyped(n.kids):
+		case !isNumber([]*node{n}) || typedNumber.MatchString(n.text):
+			return false
+		}
+	}
+	return len(list) > 0
+}
+
+func typed(list []*node, of string) []*node {
+	if !isUntyped(list) {
+		return list
+	}
+	first := list
+	for !isNumber(first[:1]) {
+		if isGroup(first[0]) {
+			first = first[0].kids
+		} else {
+			first = first[1:]
+		}
+	}
+	first[0].text += of
+	return list
+}
+
+func isLowest(list []*node, of string) bool {
+	if !matches(list, "-") {
+		return false
+	}
+	n, err := strconv.ParseInt("-"+strings.TrimSuffix(list[1].text, of), 0, 64)
+	bits := map[string]int{"i8": 8, "i16": 16, "i32": 32}[of]
+	return err != nil || n == math.MinInt64 || bits > 0 && n == -1<<(bits-1)
+}
+
 func isLiteral(list []*node) bool { return len(list) == 1 && list[0].literal }
 
 func valueOf(list []*node) string {
@@ -233,7 +314,7 @@ func valueOf(list []*node) string {
 
 func writtenOut(list []*node) (string, bool) {
 	value := valueOf(list)
-	return value, value != "" && !word.MatchString(list[0].text)
+	return value, value != "" && !isWord(list[0])
 }
 
 func textOf(value string) (string, bool) {

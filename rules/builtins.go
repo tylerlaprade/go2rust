@@ -430,10 +430,15 @@ func listed(x *ast.CompositeLit, items []string) string {
 // fieldValue sets a field in a struct literal, by the field's name alone
 // when the value is a variable with that name.
 func fieldValue(st *types.Struct, i int, v string) string {
-	if name := fieldIdent(st, i); v != name {
+	name := fieldIdent(st, i)
+	value, marks := cutPlainMarks(v)
+	if value != name {
 		return name + ": " + v
 	}
-	return v
+	if marks != "" {
+		marks += FieldMark
+	}
+	return value + marks
 }
 
 // fieldElement is the value of a field of a struct literal of type t. The
