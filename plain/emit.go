@@ -56,11 +56,38 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
+	visible := map[types.Object]bool{}
+	for _, pkg := range pkgs {
+		for _, obj := range pkg.TypesInfo.Uses {
+			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
+				visible[obj] = true
+			}
+		}
+		for expr, tv := range pkg.TypesInfo.Types {
+			if tv.Type == nil || tv.IsType() {
+				continue
+			}
+			t := types.Unalias(tv.Type)
+			if p, ok := t.(*types.Pointer); ok {
+				t = types.Unalias(p.Elem())
+			}
+			if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg() != pkg.Types && local[named.Obj().Pkg().Path()] != "" {
+				visible[named.Obj()] = true
+				if _, ok := expr.(*ast.CompositeLit); ok {
+					if record, ok := named.Underlying().(*types.Struct); ok {
+						for field := range record.Fields() {
+							visible[field] = true
+						}
+					}
+				}
+			}
+		}
+	}
 	var files []File
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
+		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
 		e.proveResults()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
@@ -89,7 +116,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
 		for _, key := range slices.Sorted(maps.Keys(e.helpers)) {
-			files[start].helpers += "\n" + e.helpers[key] + "\n"
+			files[len(files)-1].helpers += "\n" + e.helpers[key] + "\n"
 		}
 		reasons = append(reasons, j.whys...)
 	}
@@ -128,8 +155,9 @@ func finish(files []File) bool {
 
 type writer struct {
 	counting
-	methods sliceMethods
-	results results
+	visible   map[types.Object]bool
+	methods   sliceMethods
+	results   results
 	*judge
 	*facts.Facts
 	fn            *facts.Func
@@ -267,31 +295,8 @@ func literal(v constant.Value, t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked literal %s", v))
 }
 
-func publicType(t types.Type) bool {
-	switch t := types.Unalias(t).(type) {
-	case *types.Named:
-		return t.Obj().Exported() || t.Obj().Pkg() == nil
-	case *types.Slice:
-		return publicType(t.Elem())
-	case *types.Array:
-		return publicType(t.Elem())
-	case *types.Map:
-		return publicType(t.Key()) && publicType(t.Elem())
-	case *types.Pointer:
-		return publicType(t.Elem())
-	case *types.Signature:
-		for _, list := range []*types.Tuple{t.Params(), t.Results()} {
-			for v := range list.Variables() {
-				if !publicType(v.Type()) {
-					return false
-				}
-			}
-		}
-	}
-	return true
-}
-func visibility(obj types.Object) string {
-	if obj.Exported() && (obj.Pkg().Name() != "main" || publicType(obj.Type())) {
+func (e *writer) visibility(obj types.Object) string {
+	if e.visible[obj] {
 		return "pub "
 	}
 	return ""
@@ -315,7 +320,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 			switch v := s.(type) {
 			case *ast.TypeSpec:
 				obj := e.TypesInfo.Defs[v.Name].(*types.TypeName)
-				prefix := visibility(obj)
+				prefix := e.visibility(obj)
 				if e.fn != nil {
 					prefix = ""
 				}
@@ -334,7 +339,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 					}
 					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)
 					for f := range rec.Fields() {
-						access := visibility(f)
+						access := e.visibility(f)
 						if e.fn != nil {
 							access = ""
 						}
@@ -351,7 +356,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 			case *ast.ValueSpec:
 				if e.fn == nil && e.sentinel(v) {
 					arg := v.Values[0].(*ast.CallExpr).Args[0]
-					out.WriteString(visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+					out.WriteString(e.visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
@@ -375,7 +380,7 @@ func representable(c *types.Const) bool {
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
-	prefix := visibility(e.TypesInfo.Defs[d.Name])
+	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		args = append(args, "mut self")

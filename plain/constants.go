@@ -60,7 +60,7 @@ func (e *writer) finishConstants(files []File) {
 			if id.Name == "_" || !representable(c) {
 				continue
 			}
-			prefix := visibility(c)
+			prefix := e.visibility(c)
 			if d.local {
 				prefix = ""
 			}

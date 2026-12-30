@@ -136,11 +136,11 @@ func (e *writer) recordDefinition(name, prefix string, t *types.Struct) string {
 		if e.projections[f] {
 			storage = "Rc<Cell<isize>>"
 		}
-		fmt.Fprintf(&fields, "%s%s: %s,\n", visibility(f), key, storage)
+		fmt.Fprintf(&fields, "%s%s: %s,\n", e.visibility(f), key, storage)
 		fmt.Fprintf(&copy, "%s: %s,\n", key, e.cell(f, "self."+key+".get()"))
 		fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 	}
-	return "#[derive(Default, PartialEq)]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\nimpl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\nimpl " + name + " {\npub fn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
+	return "#[derive(Default, PartialEq)]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\nimpl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\nimpl " + name + " {\nfn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
 }
 
 func (e *writer) recordPlace(v *ast.SelectorExpr) string {
