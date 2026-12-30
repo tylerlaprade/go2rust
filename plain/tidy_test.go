@@ -47,6 +47,7 @@ func TestASmallProgramIsTidy(t *testing.T) {
 
 func TestAFunctionEndsInItsResult(t *testing.T) {
 	for from, to := range map[string]string{
+		`let x = a * 2; return x;`:     `a * 2`,
 		`return a;`:                    `a`,
 		`f(a); return (a, b);`:         `f(a); (a, b)`,
 		`f(a); return;`:                `f(a);`,
@@ -94,6 +95,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 		"clippy::needless_ifs":                `if a { }`,
 		"clippy::neg_multiply":                `f(a * -1);`,
 		"clippy::never_loop":                  `loop { f(a); break; }`,
+		"clippy::same_item_push":              `for _ in 0..3 { a.push(7); }`,
 		"clippy::unnecessary_to_owned":        `for x in l.iter().cloned() { f(x); }`,
 		"clippy::useless_format":              `f(format!("{}", a));`,
 		"clippy::useless_vec":                 `f(vec![a]);`,
@@ -108,6 +110,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 		"clippy::needless_return":        `pub fn g() -> T { return { f(a); b }; }`,
 		"clippy::should_implement_trait": `impl P { pub fn add(self) -> T { b } }`,
 		"clippy::too_many_arguments":     `pub fn g(a: T, b: T, c: T, d: T, l: T, n: T, p: T, s: T) { }`,
+		"clippy::upper_case_acronyms":    `struct HTTP { port: usize }`,
 		"clippy::wrong_self_convention":  `impl P { pub fn to_x(self) -> T { b } }`,
 		"dead_code":                      `pub fn g() { }`,
 		"non_camel_case_types":           `pub struct p { }`,

@@ -127,7 +127,14 @@ func tidied(list []*node) []*node {
 		switch {
 		case n.text == "fn":
 			if body := blockIn(list, i); body < len(list) {
-				returnsAtItsEnd(list[body])
+				block := list[body]
+				returnsAtItsEnd(block)
+				if value := madeAndGiven(block); value != nil {
+					last := len(block.kids) - 1
+					value[0].space = block.kids[0].space + value[0].space
+					block.end = block.kids[last-1].space + block.kids[last].space + block.end
+					block.kids = value
+				}
 			}
 		case madeAndGiven(n) != nil && (standsAlone(list, i) || i > 0 && slices.Contains(operators, list[i-1].text)):
 			made := madeAndGiven(n)

@@ -59,10 +59,23 @@ var lints = []struct {
 	{"clippy::never_loop", somewhere(func(list []*node, i int) bool {
 		return isLoop(list, i) && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), diverges)
 	})},
+	{"clippy::same_item_push", somewhere(func(list []*node, i int) bool {
+		if !rangeLoop(list, i) {
+			return false
+		}
+		body := list[blockIn(list, i)].kids
+		if len(body) != 5 || !matches(body, "", ".", "push", "(", ";") || len(body[3].kids) != 1 {
+			return false
+		}
+		return unicode.IsDigit(firstLetter(body[3].kids[0].text))
+	})},
 	{"clippy::should_implement_trait", somewhere(takesAName(traitMethods.MatchString))},
 	{"clippy::too_many_arguments", somewhere(func(list []*node, i int) bool { return list[i].text == "fn" && len(split(list[i+2].kids)) > 7 })},
 	{"clippy::unnecessary_to_owned", somewhere(func(list []*node, i int) bool {
 		return rangeLoop(list, i) && has(list[i:blockIn(list, i)], "cloned")
+	})},
+	{"clippy::upper_case_acronyms", somewhere(func(list []*node, i int) bool {
+		return matches(list[i:], "struct", "") && (i == 0 || list[i-1].text != "pub") && len(list[i+1].text) > 2 && strings.IndexFunc(list[i+1].text, func(r rune) bool { return !unicode.IsUpper(r) }) < 0
 	})},
 	{"clippy::useless_format", somewhere(func(list []*node, i int) bool {
 		return matches(list[i:], "format", "!", "(") && (len(list[i+2].kids) == 1 || list[i+2].kids[0].text == `"{}"`)
