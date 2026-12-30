@@ -13,6 +13,10 @@ type libraryRule func(*writer, *ast.CallExpr) string
 
 func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
+		"errors.New":        (*writer).errorNew,
+		"errors.Is":         (*writer).errorIs,
+		"fmt.Errorf":        (*writer).errorWrap,
+		"strconv.Atoi":      (*writer).parseInt,
 		"math.Sqrt":         methodCall("sqrt"),
 		"math.Abs":          methodCall("abs"),
 		"math.Ceil":         methodCall("ceil"),
@@ -62,6 +66,12 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 			d.WriteString(k.ExactString())
 			return
 		}
+	}
+	id, _ := x.(*ast.Ident)
+	if failure(e.typ(x)) && !e.results.bound[e.TypesInfo.Uses[id]] {
+		d.WriteString(form)
+		d.args = append(d.args, e.describe(x))
+		return
 	}
 	s := e.expr(x)
 	if call, ok := x.(*ast.CallExpr); ok {

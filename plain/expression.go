@@ -63,6 +63,12 @@ func (e *writer) expr(x ast.Expr) string {
 	}
 	switch v := x.(type) {
 	case *ast.Ident:
+		if tv.IsNil() {
+			return "None"
+		}
+		if obj := e.TypesInfo.ObjectOf(v); isSentinel(obj) {
+			return "Some(" + e.name(obj) + "())"
+		}
 		return e.name(e.TypesInfo.ObjectOf(v))
 	case *ast.ParenExpr:
 		return e.expr(v.X)
@@ -80,6 +86,9 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		return e.expr(v.X) + "[" + e.index(v.Index) + "]"
 	case *ast.SelectorExpr:
+		if obj := e.TypesInfo.Uses[v.Sel]; isSentinel(obj) {
+			return e.parseCause(obj.Name())
+		}
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(e.expr(v.X), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
@@ -100,6 +109,9 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if err := e.errorCheck(v); err != "" {
+			return err
+		}
 		if length := e.compareLength(v); length != "" {
 			return length
 		}

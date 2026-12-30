@@ -1,0 +1,68 @@
+package plain
+
+const errorType = `type Failure = std::sync::Arc<dyn std::error::Error + Send + Sync>;`
+
+const contextError = `
+#[derive(Debug)]
+struct Context {
+    message: String,
+    cause: Option<Failure>,
+}
+
+impl std::fmt::Display for Context {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.message)
+    }
+}
+
+impl std::error::Error for Context {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.cause.as_deref().map(|e| e as _)
+    }
+}
+
+fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
+    let message = match &cause {
+        Some(error) => format!("{prefix}{error}"),
+        None => format!("{prefix}%!w(<nil>)"),
+    };
+    std::sync::Arc::new(Context { message, cause })
+}
+`
+
+const isFailure = `
+fn is_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
+    let Some(target) = target else { return error.is_none() };
+    let mut current: Option<&dyn std::error::Error> = error.map(|e| e.as_ref() as _);
+    while let Some(e) = current {
+        if std::ptr::addr_eq(e, target.as_ref()) { return true; }
+        current = e.source();
+    }
+    false
+}
+`
+
+const describeError = `
+fn describe(error: Option<&Failure>) -> String {
+    error.map_or_else(|| "<nil>".to_string(), |e| e.to_string())
+}
+`
+
+const strconvAtoi = `
+fn atoi(text: &str) -> (isize, Option<Failure>) {
+    let negative = text.starts_with('-');
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let limit = isize::MAX as usize + usize::from(negative);
+    let (value, cause) = match digits.parse::<usize>() {
+        _ if digits.starts_with('+') => (0, invalid_syntax()),
+        Ok(n) if n <= limit => {
+            let n = n as isize;
+            return (if negative { n.wrapping_neg() } else { n }, None);
+        }
+        Err(e) if e.kind() != &std::num::IntErrorKind::PosOverflow => (0, invalid_syntax()),
+        Ok(_) | Err(_) => (if negative { isize::MIN } else { isize::MAX }, out_of_range()),
+    };
+    let prefix = format!("strconv.Atoi: parsing {text:?}: ");
+    (value, Some(wrap(&prefix, Some(cause))))
+}
+`

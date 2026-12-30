@@ -17,8 +17,16 @@ func (e *writer) body(b *ast.BlockStmt) string {
 
 func (e *writer) statements(list []ast.Stmt) string {
 	var b strings.Builder
-	for _, s := range list {
+	for i := 0; i < len(list); i++ {
+		s := list[i]
 		b.WriteString(rules.CommentMark(s.Pos()))
+		if assign, ok := s.(*ast.AssignStmt); ok {
+			if branch, ok := e.results.calls[assign]; ok {
+				b.WriteString(e.resultBranch(assign, branch))
+				i++
+				continue
+			}
+		}
 		b.WriteString(e.stmt(s))
 		b.WriteString(rules.TrailingMark(s.Pos(), s.End()))
 	}
@@ -74,6 +82,13 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return value + ";\n"
 	case *ast.ReturnStmt:
+		if e.results.functions[e.fn.Sig] {
+			if e.TypesInfo.Types[v.Results[1]].IsNil() {
+				return "return Ok(" + e.value(v.Results[0]) + ");\n"
+			}
+			c := v.Results[1].(*ast.CallExpr)
+			return "return Err(" + e.newCause(c) + ");\n"
+		}
 		values := e.values(v.Results)
 		if len(values) == 0 {
 			for r := range e.fn.Sig.Results().Variables() {

@@ -32,6 +32,9 @@ func (j *judge) supports(obj types.Object) bool {
 	if obj.Parent() != obj.Pkg().Scope() {
 		return false
 	}
+	if isSentinel(obj) && obj.Pkg().Path() == "strconv" && (obj.Name() == "ErrSyntax" || obj.Name() == "ErrRange") {
+		return true
+	}
 	if _, ok := obj.(*types.Const); ok {
 		return j.imports(obj.Pkg().Path())
 	}
@@ -281,7 +284,7 @@ func (j *judge) statement(n ast.Node) {
 		}
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
-			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() {
+			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() && !j.sentinel(n) {
 				j.no(name, "it has a package variable")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
@@ -355,6 +358,9 @@ func (j *judge) changed(e ast.Expr) {
 	for {
 		switch x := e.(type) {
 		case *ast.Ident:
+			if isSentinel(j.TypesInfo.ObjectOf(x)) {
+				j.no(x, "a shared error is reassigned")
+			}
 			return
 		case *ast.ParenExpr:
 			e = x.X
@@ -424,6 +430,7 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "it uses "+e.Op.String())
 		}
 	case *ast.BinaryExpr:
+		j.compareErrors(e)
 		if e.Op == token.SHL || e.Op == token.SHR {
 			j.shift(e, e.X, e.Y)
 		}
@@ -445,7 +452,7 @@ func (j *judge) expression(e ast.Expr) {
 		j.no(e, "a long array holds more than plain numbers")
 	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
 		j.no(e, "a value is too big for a program's first stack")
-	case t == nil || j.simple(t) || j.isFunction(e):
+	case t == nil || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())
 	case !tv.IsType() && !j.oneOwner(e):
@@ -528,7 +535,7 @@ func (j *judge) name(id *ast.Ident) {
 		}
 		return
 	case *types.Nil:
-		j.no(id, "it uses nil")
+		return
 	}
 	if o.Pkg() != nil && o.Pkg() != j.Types && !j.supports(o) {
 		j.no(id, "it uses "+o.Pkg().Path()+"."+o.Name())
@@ -536,6 +543,9 @@ func (j *judge) name(id *ast.Ident) {
 }
 
 func (j *judge) call(c *ast.CallExpr) {
+	if j.errorCall(c) {
+		return
+	}
 	if f := j.callee(c); f != nil && f.Pkg() != nil && f.Pkg().Path() == "strings" && f.Name() == "ToUpper" {
 		if len(c.Args) != 1 || !j.stringsOf(c.Args[0]).known(ascii) {
 			j.no(c, "strings.ToUpper can receive text outside ASCII")
@@ -562,11 +572,11 @@ func (j *judge) call(c *ast.CallExpr) {
 	if t := j.TypesInfo.TypeOf(c); t != nil {
 		if all, ok := t.(*types.Tuple); ok {
 			for v := range all.Variables() {
-				if !j.simple(v.Type()) && !j.many(v.Type()) {
+				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) {
 					j.no(c, "no rule covers the type "+v.Type().String())
 				}
 			}
-		} else if !j.simple(t) && !j.many(t) {
+		} else if !failure(t) && !j.simple(t) && !j.many(t) {
 			j.no(c, "no rule covers the type "+t.String())
 		}
 	}
@@ -585,7 +595,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 	}
 	if name == "Println" {
 		for _, a := range args {
-			if !j.printable(a, "v") {
+			if !failure(j.TypesInfo.TypeOf(a)) && !j.printable(a, "v") {
 				j.no(a, "it prints a "+j.TypesInfo.TypeOf(a).String())
 			}
 		}

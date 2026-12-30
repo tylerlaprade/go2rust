@@ -1,0 +1,155 @@
+package plain
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"strings"
+
+	"go2rust/rules"
+)
+
+func failure(t types.Type) bool {
+	return t != nil && types.Identical(t, types.Universe.Lookup("error").Type())
+}
+
+func isSentinel(o types.Object) bool {
+	return o != nil && o.Pkg() != nil && o.Parent() == o.Pkg().Scope() && failure(o.Type())
+}
+
+func (j *judge) sentinel(v *ast.ValueSpec) bool {
+	if len(v.Names) != 1 || len(v.Values) != 1 || v.Names[0].Name == "_" {
+		return false
+	}
+	c, ok := v.Values[0].(*ast.CallExpr)
+	if !ok || len(c.Args) != 1 {
+		return false
+	}
+	fn := j.callee(c)
+	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "errors" && fn.Name() == "New" && j.TypesInfo.Types[c.Args[0]].Value != nil
+}
+
+func (j *judge) errorCall(c *ast.CallExpr) bool {
+	f := j.callee(c)
+	if f == nil || f.Pkg() == nil {
+		return false
+	}
+	switch f.Pkg().Path() + "." + f.Name() {
+	case "strconv.Atoi":
+		if len(c.Args) != 1 || !j.stringsOf(c.Args[0]).known(plainQuoted) {
+			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")
+		}
+	case "fmt.Errorf":
+		if _, ok := j.wrapPrefix(c); !ok {
+			j.no(c, "fmt.Errorf needs a fixed prefix followed by one wrapped error")
+		}
+		return true
+	case "errors.New":
+		if len(c.Args) != 1 {
+			j.no(c, "errors.New needs a single string")
+		}
+	case "errors.Is":
+		if len(c.Args) != 2 {
+			j.no(c, "errors.Is needs two separate errors")
+		}
+	}
+	return false
+}
+
+func plainQuoted(s string) bool {
+	for _, r := range s {
+		if r < ' ' || r > '~' || r == '"' || r == '\\' {
+			return false
+		}
+	}
+	return true
+}
+
+func (j *judge) wrapPrefix(c *ast.CallExpr) (string, bool) {
+	if len(c.Args) != 2 || !failure(j.TypesInfo.TypeOf(c.Args[1])) {
+		return "", false
+	}
+	k := j.TypesInfo.Types[c.Args[0]].Value
+	if k == nil {
+		return "", false
+	}
+	prefix, ok := strings.CutSuffix(constant.StringVal(k), "%w")
+	return prefix, ok && !strings.Contains(prefix, "%")
+}
+
+func (j *judge) compareErrors(v *ast.BinaryExpr) {
+	t := j.TypesInfo.Types
+	if (failure(t[v.X].Type) || failure(t[v.Y].Type)) && !t[v.X].IsNil() && !t[v.Y].IsNil() {
+		j.no(v, "comparing two non-nil errors requires their identity")
+	}
+}
+
+func (e *writer) errorCheck(v *ast.BinaryExpr) string {
+	x := v.X
+	if e.TypesInfo.Types[x].IsNil() {
+		x = v.Y
+	}
+	if !failure(e.typ(x)) {
+		return ""
+	}
+	if v.Op == token.NEQ {
+		return e.expr(x) + ".is_some()"
+	}
+	return e.expr(x) + ".is_none()"
+}
+
+func (e *writer) failureType() string {
+	e.helpers["failure"] = errorType
+	return "Option<Failure>"
+}
+
+func (e *writer) errorNew(c *ast.CallExpr) string {
+	e.failureType()
+	return "Some(" + e.newCause(c) + ")"
+}
+func (e *writer) newCause(c *ast.CallExpr) string {
+	return "std::sync::Arc::new(std::io::Error::other(" + e.value(c.Args[0]) + ")) as Failure"
+}
+
+func (e *writer) errorWrap(c *ast.CallExpr) string {
+	e.failureType()
+	e.helpers["wrap"] = contextError
+	prefix, _ := e.wrapPrefix(c)
+	return "Some(wrap(" + rules.TextLiteral(prefix) + ", " + e.value(c.Args[1]) + "))"
+}
+
+func (e *writer) errorIs(c *ast.CallExpr) string {
+	e.failureType()
+	e.helpers["is_failure"] = isFailure
+	return "is_failure(" + e.expr(c.Args[0]) + ".as_ref(), " + e.expr(c.Args[1]) + ".as_ref())"
+}
+
+func (e *writer) describe(x ast.Expr) string {
+	e.failureType()
+	e.helpers["describe"] = describeError
+	return "describe(" + e.expr(x) + ".as_ref())"
+}
+
+func (e *writer) sentinelFunc(name, message string) string {
+	e.failureType()
+	return "fn " + name + "() -> Failure {\nstatic VALUE: std::sync::LazyLock<Failure> = std::sync::LazyLock::new(|| std::sync::Arc::new(std::io::Error::other(" + rules.TextLiteral(message) + ")));\nVALUE.clone()\n}\n"
+}
+
+func (e *writer) parseInt(c *ast.CallExpr) string {
+	e.failureType()
+	e.helpers["wrap"] = contextError
+	e.helpers["atoi"] = strconvAtoi
+	e.parseCause("ErrRange")
+	e.parseCause("ErrSyntax")
+	return "atoi(" + e.ref(c.Args[0]) + ")"
+}
+
+func (e *writer) parseCause(which string) string {
+	name, message := "invalid_syntax", "invalid syntax"
+	if which == "ErrRange" {
+		name, message = "out_of_range", "value out of range"
+	}
+	e.helpers[name] = e.sentinelFunc(name, message)
+	return "Some(" + name + "())"
+}

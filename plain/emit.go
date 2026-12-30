@@ -30,6 +30,7 @@ func Emit(p *packages.Package, modules []string) Translation {
 	}
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	e := writer{judge: j, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}}
+	e.proveResults()
 	files := make([]File, len(p.Syntax))
 	main := p.Types.Scope().Lookup("main").Pos()
 	var imports strings.Builder
@@ -96,6 +97,7 @@ func finish(files []File) bool {
 }
 
 type writer struct {
+	results results
 	*judge
 	*facts.Facts
 	fn      *facts.Func
@@ -136,6 +138,9 @@ func (e *writer) name(obj types.Object) string {
 }
 
 func (e *writer) rust(t types.Type) string {
+	if failure(t) {
+		return e.failureType()
+	}
 	switch v := types.Unalias(t).(type) {
 	case *types.Named:
 		return e.name(v.Obj())
@@ -173,6 +178,9 @@ func needsClone(t types.Type) bool {
 }
 
 func (e *writer) zero(t types.Type) string {
+	if failure(t) {
+		return "None"
+	}
 	switch v := t.Underlying().(type) {
 	case *types.Basic:
 		switch {
@@ -251,7 +259,10 @@ func (e *writer) declaration(decl ast.Decl) string {
 					fmt.Fprintf(&out, "%stype %s = %s;\n", prefix, name, e.rust(underlying))
 				}
 			case *ast.ValueSpec:
-				if d.Tok == token.VAR {
+				if e.fn == nil && e.sentinel(v) {
+					arg := v.Values[0].(*ast.CallExpr).Args[0]
+					out.WriteString("pub " + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
 					for _, id := range v.Names {
@@ -308,7 +319,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 	}
 	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + "(" + strings.Join(args, ", ") + ")"
-	if len(results) > 0 {
+	if e.results.functions[sig] {
+		head += " -> Result<" + results[0] + ", Failure>"
+	} else if len(results) > 0 {
 		head += " -> " + tuple(results)
 	}
 	body := strings.Join(locals, "") + e.body(d.Body)

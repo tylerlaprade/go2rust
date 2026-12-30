@@ -8,8 +8,9 @@ import (
 var operators = strings.Fields("= == != < > <= >= && || + - * / % & | ^ ! += -= *= /= %= &= |= ^= in")
 
 func blockIn(list []*node, from int) int {
+	function := matches(list[from:], "fn") || matches(list[from:], "pub", "fn")
 	for i := from; i < len(list); i++ {
-		if list[i].text == "{" && (i == 0 || !slices.Contains(operators, list[i-1].text)) {
+		if list[i].text == "{" && (function || i == 0 || !slices.Contains(operators, list[i-1].text)) {
 			return i
 		}
 	}
