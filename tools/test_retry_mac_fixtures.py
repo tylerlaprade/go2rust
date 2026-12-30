@@ -26,7 +26,7 @@ class RetryMacFixtures(unittest.TestCase):
                 ]
             )
             retry(api, 9, attempt)
-            api.assert_called_with("actions/runs/9/rerun-failed-jobs", post=True)
+            api.assert_called_with("actions/runs/9/rerun-failed-jobs", post={})
 
     def test_stop_at_three_and_ignore_old_events(self) -> None:
         for attempt in (1, 3):
@@ -44,4 +44,4 @@ class RetryMacFixtures(unittest.TestCase):
         ):
             api = Mock(side_effect=[RUN, {"jobs": jobs}, notes])
             retry(api, 9, 1)
-            self.assertFalse(any(c.kwargs.get("post") for c in api.call_args_list))
+            self.assertFalse(any("post" in c.kwargs for c in api.call_args_list))

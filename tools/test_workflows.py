@@ -2,6 +2,8 @@ import pathlib
 import re
 import unittest
 
+import mac_checks
+
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
 SETUP = "uses: ./.github/actions/rules-setup"
 SUCCEEDED = "steps.setup.outcome == 'success'"
@@ -69,17 +71,15 @@ def fixtures_named(text: str) -> set[str]:
 
 
 class TranslatorTests(unittest.TestCase):
-    def test_only_manual_branches_use_linux_for_mac_self_translation(self) -> None:
+    def test_macs_translate_the_translator_only_in_the_daily_fixtures(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
         job = text.split("\n  selfhost:\n", 1)[1]
-        self.assertIn(
-            "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' "
-            "&& github.ref != 'refs/heads/master' && 'ubuntu-latest' || 'macos-latest'",
-            job,
-        )
-        self.assertIn("runs-on: ${{ matrix.os }}", job)
+        self.assertIn("runs-on: ubuntu-latest\n", job)
         self.assertIn("run: tools/rules_selfhost.sh", job)
         self.assertNotIn("RULES_TARGETS", job)
+        fixtures = (WORKFLOWS / "fixtures.yml").read_text(encoding="utf-8")
+        shards = fixtures.split("\n  fixtures:\n", 1)[1]
+        self.assertIn("run: tools/rules_selfhost.sh", shards)
 
     def test_the_mac_run_is_daily_and_a_newer_one_replaces_it(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
@@ -131,6 +131,39 @@ class TranslatorTests(unittest.TestCase):
                 )
 
 
+class Macs(unittest.TestCase):
+    def workflows(self) -> dict[str, str]:
+        texts = {f.name: f.read_text(encoding="utf-8") for f in WORKFLOWS.glob("*.yml")}
+        found = {name: text for name, text in texts.items() if "macos-" in text}
+        self.assertGreater(len(found), 2)
+        return found
+
+    def test_no_push_asks_for_a_mac(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                events = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertNotRegex(events, r"(?m)^  push")
+
+    def test_a_newer_run_on_a_branch_replaces_the_older(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                rule = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertRegex(rule, r"github\.workflow }}-\$\{\{.*github\.ref }}")
+                self.assertIn("cancel-in-progress: true", rule)
+
+    def test_heavy_checks_stay_off_the_mac_here(self) -> None:
+        self.assertIn(
+            "XFAIL/thousands_of_goroutines_wait_at_once",
+            mac_checks.only_hosted("release"),
+        )
+        source = (WORKFLOWS.parent.parent / "rt/tests/runtime.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("many_stacks", mac_checks.only_hosted("runtime"))
+        for name in mac_checks.only_hosted("runtime"):
+            self.assertIn(f'("{name}", ', source)
+
+
 class Fixtures(unittest.TestCase):
     def test_one_apple_silicon_shard_every_day(self) -> None:
         text = (WORKFLOWS / "mac-fixtures.yml").read_text(encoding="utf-8")
@@ -151,7 +184,11 @@ class Fixtures(unittest.TestCase):
                 self.assertTrue(named.startswith(f"name: {name}\n"))
 
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
-        named = {}
+        named = {
+            name: ["mac_checks.txt"]
+            for kind in ("dev", "release")
+            for name in mac_checks.checks(kind)
+        }
         for workflow in WORKFLOWS.glob("*.yml"):
             for fixture in fixtures_named(workflow.read_text(encoding="utf-8")):
                 named.setdefault(fixture, []).append(workflow.name)

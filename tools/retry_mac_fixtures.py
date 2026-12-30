@@ -15,12 +15,14 @@ NO_RUNNER = (
 )
 
 
-def github(path: str, *, post: bool = False) -> dict | list | None:
+def github(path: str, *, post: dict | None = None) -> dict | list | None:
     command = ["gh", "api", f"repos/{os.environ['GITHUB_REPOSITORY']}/{path}"]
-    if post:
+    if post is not None:
         command.extend(["--method", "POST"])
+        for name, value in post.items():
+            command.extend(["-f", f"{name}={value}"])
     result = subprocess.run(command, check=True, stdout=subprocess.PIPE)
-    return None if post else json.loads(result.stdout)
+    return None if post is not None else json.loads(result.stdout)
 
 
 def retry(api: Callable, run: int, attempt: int) -> None:
@@ -48,7 +50,7 @@ def retry(api: Callable, run: int, attempt: int) -> None:
         missing.append(job["id"])
     if missing:
         print(f"GitHub assigned no Mac to {missing} in run {run}, attempt {attempt}")
-        api(f"{path}/rerun-failed-jobs", post=True)
+        api(f"{path}/rerun-failed-jobs", post={})
 
 
 if __name__ == "__main__":

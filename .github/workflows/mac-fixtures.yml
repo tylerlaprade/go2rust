@@ -13,11 +13,14 @@ on:
         default: dev
 
 concurrency:
-  group: Mac fixtures
-  queue: max
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.profile || (github.event.schedule == '17 7 * * 1,5' && 'release' || 'dev') }}
+  cancel-in-progress: true
 
 jobs:
   apple-silicon:
+    concurrency:
+      group: Mac fixtures
+      queue: max
     uses: ./.github/workflows/fixtures.yml
     with:
       os: macos-latest

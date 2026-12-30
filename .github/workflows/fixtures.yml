@@ -43,7 +43,7 @@ defaults:
 
 jobs:
   selfhost:
-    if: ${{ inputs.selfhost }}
+    if: ${{ inputs.selfhost && !startsWith(inputs.os, 'macos') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
     steps:
@@ -137,6 +137,9 @@ jobs:
         run: |
           suffix=$(go env GOEXE)
           go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust$suffix" -cache "$RULES_WORK/stdlib"
+      - name: On a Mac, the translator translates itself to the same Rust
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.selfhost && startsWith(inputs.os, 'macos') && matrix.shard == 0 }}
+        run: tools/rules_selfhost.sh
 
   skipped-drops:
     needs: [fixtures, selfhost]
