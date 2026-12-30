@@ -63,9 +63,12 @@ func (g initGraph) startOrder(withTask, belowRuntime map[string]bool) []string {
 	return append(order, afterRuntime...)
 }
 
-func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
+func (t *translator) packagesToStart(main *packages.Package, startsMaps bool) ([]string, error) {
 	g, byPath := newInitGraph(main, t.printing.fmtOf)
-	startedByRuntime := below(t.runtimeSources...)
+	startedByRuntime := map[string]bool{}
+	if startsMaps {
+		startedByRuntime = below(t.runtimeSources...)
+	}
 	starts := map[string]bool{}
 	packages.Visit([]*packages.Package{main}, translatesImports, func(p *packages.Package) {
 		starts[p.PkgPath] = p != main && translatesImports(p) && !startedByRuntime[p.PkgPath] && len(initOrder(p))+len(initFunctions(p)) > 0

@@ -627,13 +627,17 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	tables += e.TypeLists()
 	isMain := isCommand(p)
+	startsMaps := t.startsMaps(p)
 	inits, startPackages := deps, ""
+	if startsMaps {
+		inits = t.withRuntimeSources(deps)
+	}
 	if isMain {
 		inits = nil
-		for _, q := range t.runtimeSources {
-			inits = append(inits, q.PkgPath)
+		if startsMaps {
+			inits = t.withRuntimeSources(nil)
 		}
-		started, err := t.packagesToStart(p)
+		started, err := t.packagesToStart(p, startsMaps)
 		if err != nil {
 			return "", err
 		}
@@ -709,7 +713,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 	}
 	below(p)
-	if isMain {
+	if startsMaps {
 		for _, q := range t.runtimeSources {
 			all[q.PkgPath] = t.done[q.PkgPath]
 			below(q)
@@ -745,6 +749,14 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 
 func (t *translator) withoutAdapters(paths []string) []string {
 	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { _, adapted := t.adapters[path]; return adapted })
+}
+
+func (t *translator) withRuntimeSources(paths []string) []string {
+	var first []string
+	for _, q := range t.runtimeSources {
+		first = append(first, q.PkgPath)
+	}
+	return append(first, slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return slices.Contains(first, path) })...)
 }
 
 // sourcesIndex records, in a crate's directory, a hash of each Rust

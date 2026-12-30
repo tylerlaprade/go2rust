@@ -411,11 +411,7 @@ func (r *reachedSet) walk(p *packages.Package, node ast.Node) {
 			}
 		}
 		if x, ok := n.(ast.Expr); ok {
-			if t := p.TypesInfo.TypeOf(x); t != nil {
-				if _, ok := t.Underlying().(*types.Map); ok {
-					r.usesMaps = true
-				}
-			}
+			r.usesMaps = r.usesMaps || isMap(p.TypesInfo.TypeOf(x))
 			switch t := types.Unalias(p.TypesInfo.TypeOf(x)).(type) {
 			case *types.Interface:
 				r.interfaceMethods(t)

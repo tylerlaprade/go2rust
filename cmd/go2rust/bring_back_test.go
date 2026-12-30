@@ -61,9 +61,9 @@ func TestAnEditedProgramGetsBackWhatWasLeftOut(t *testing.T) {
 		{"a package it didn't import", printsOnly, "package main\n\nimport \"bufio\"\n\nvar _ = bufio.ErrTooLong\n",
 			`error::Error(&bufio::ErrTooLong().load())`, "`bufio`", "goodbye abab bufio.Scanner: token too long\n", []string{"go_bufio"}, map[string]int{"Cargo.toml": 1, "main.rs": 2}},
 		{"Go's own fmt", program, "package main\n\nimport \"fmt\"\n\nvar _ = fmt.Errorf\n",
-			`fmt::Errorf(GoString::lit("no %q"), args![GoString::lit("ab")])`, "`Errorf`", "goodbye abab no \"ab\"\n", []string{"go_fmt", "go_internal_runtime_maps"}, map[string]int{"Cargo.toml": 2, "main.rs": 3}},
+			`fmt::Errorf(GoString::lit("no %q"), args![GoString::lit("ab")])`, "`Errorf`", "goodbye abab no \"ab\"\n", []string{"go_fmt"}, map[string]int{"Cargo.toml": 1, "main.rs": 2}},
 		{"a scan in a program that only printed", printsOnly, "package main\n\nimport \"fmt\"\n\nvar _ = fmt.Sscan\n",
-			`{ let n = Ptr::new(0isize); fmt::Sscan(GoString::lit("42"), args![n]); n.load() }`, "`Sscan`", "goodbye abab 42\n", []string{"go_fmt", "go_internal_runtime_maps"}, map[string]int{"Cargo.toml": 2, "main.rs": 3}},
+			`{ let n = Ptr::new(0isize); fmt::Sscan(GoString::lit("42"), args![n]); n.load() }`, "`Sscan`", "goodbye abab 42\n", []string{"go_fmt"}, map[string]int{"Cargo.toml": 1, "main.rs": 2}},
 		{"a map in a program without one", printsOnly, "package main\n\nvar _ = map[string]int{}\n",
 			`gort::Map::from(vec![(GoString::lit("one"), 1isize)])`, "go_internal_runtime_maps", "goodbye abab map[one:1]\n", []string{"go_internal_runtime_maps"}, map[string]int{"Cargo.toml": 1, "main.rs": 1}},
 	} {
