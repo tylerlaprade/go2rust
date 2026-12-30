@@ -57,12 +57,12 @@ var lints = []struct {
 		return list[i].text == "*" && joinsTwo(list, i) && strings.HasPrefix(joined(list[i+1:i+2]), "(-1")
 	})},
 	{"clippy::never_loop", somewhere(func(list []*node, i int) bool {
-		return isLoop(list[i]) && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), diverges)
+		return isLoop(list, i) && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), diverges)
 	})},
 	{"clippy::should_implement_trait", somewhere(takesAName(traitMethods.MatchString))},
 	{"clippy::too_many_arguments", somewhere(func(list []*node, i int) bool { return list[i].text == "fn" && len(split(list[i+2].kids)) > 7 })},
 	{"clippy::unnecessary_to_owned", somewhere(func(list []*node, i int) bool {
-		return list[i].text == "for" && has(list[i:blockIn(list, i)], "cloned")
+		return rangeLoop(list, i) && has(list[i:blockIn(list, i)], "cloned")
 	})},
 	{"clippy::useless_format", somewhere(func(list []*node, i int) bool {
 		return matches(list[i:], "format", "!", "(") && (len(list[i+2].kids) == 1 || list[i+2].kids[0].text == `"{}"`)
@@ -138,7 +138,12 @@ func has(list []*node, text string) bool {
 	return slices.ContainsFunc(list, func(n *node) bool { return n.text == text })
 }
 
-func isLoop(n *node) bool { return n.text == "for" || n.text == "while" || n.text == "loop" }
+func rangeLoop(list []*node, i int) bool {
+	return list[i].text == "for" && slices.ContainsFunc(list[i:blockIn(list, i)], func(n *node) bool { return n.text == "in" })
+}
+func isLoop(list []*node, i int) bool {
+	return rangeLoop(list, i) || list[i].text == "while" || list[i].text == "loop"
+}
 
 func isEquality(text string) bool { return text == "==" || text == "!=" }
 

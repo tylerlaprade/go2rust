@@ -68,6 +68,9 @@ func (s *scope) walk(list []*node) {
 			i++
 		case n.text == "struct" || n.text == "const" || n.text == "use" || n.text == "mod":
 			i += len(statements(list[i:])[0])
+		case n.text == "impl":
+			s.inside(list[block].kids)
+			i = block + 1
 		case n.text == "fn":
 			open := len(s.open)
 			for _, parameter := range split(list[i+2].kids) {
@@ -82,7 +85,7 @@ func (s *scope) walk(list []*node) {
 			s.walk(statement[equals+1:])
 			s.declare(statement[1:max(1, equals)])
 			i += len(statement)
-		case n.text == "for":
+		case rangeLoop(list, i):
 			in := i + slices.IndexFunc(list[i:], func(n *node) bool { return n.text == "in" })
 			s.walk(list[in+1 : block])
 			open := len(s.open)
@@ -191,7 +194,7 @@ func withoutCounters(list []*node, unread map[*node]bool) []*node {
 		n := list[i]
 		n.kids = withoutCounters(n.kids, unread)
 		out = append(out, n)
-		if n.text != "for" {
+		if !rangeLoop(list, i) {
 			continue
 		}
 		pattern, over := list[i+1], list[i+3:blockIn(list, i)]

@@ -142,6 +142,11 @@ func (e *writer) rust(t types.Type) string {
 		return e.failureType()
 	}
 	switch v := types.Unalias(t).(type) {
+	case *types.Pointer:
+		if e.record(v.Elem()) {
+			return "Rc<" + e.rust(v.Elem()) + ">"
+		}
+		return "Rc<Cell<isize>>"
 	case *types.Named:
 		return e.name(v.Obj())
 	case *types.Basic:
@@ -160,6 +165,7 @@ func (e *writer) rust(t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked type %s", t))
 }
 
+func (e *writer) clone(t types.Type) bool { return e.record(t) || needsClone(t) }
 func needsClone(t types.Type) bool {
 	switch v := t.Underlying().(type) {
 	case *types.Basic:
@@ -242,6 +248,10 @@ func (e *writer) declaration(decl ast.Decl) string {
 				t := obj.Type()
 				name := e.name(obj)
 				if rec, ok := t.Underlying().(*types.Struct); ok && !obj.IsAlias() {
+					if e.record(t) {
+						out.WriteString(e.recordDefinition(name, prefix, rec))
+						break
+					}
 					derives := "Clone, Default, PartialEq"
 					if !needsClone(t) {
 						derives = "Clone, Copy, Default, PartialEq"

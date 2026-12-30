@@ -19,12 +19,21 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
-		typs = append(typs, e.rust(v.Type()))
+		typ := e.rust(v.Type())
+		if e.shared(v) {
+			typ = "Rc<" + typ + ">"
+		}
+		typs = append(typs, typ)
 	}
 	values := e.values(right)
 	if len(right) == 0 {
 		for _, x := range left {
 			values = append(values, e.zero(e.typ(x)))
+		}
+	}
+	for i, x := range left {
+		if e.shared(e.TypesInfo.ObjectOf(x.(*ast.Ident))) {
+			values[i] = "Rc::new(" + values[i] + ")"
 		}
 	}
 	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
@@ -97,6 +106,9 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
 	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 		return "let _ = " + right + ";\n"
+	}
+	if write := e.recordWrite(x, op, right, operand); write != "" {
+		return write
 	}
 	var pre strings.Builder
 	place, key := e.destination(x, &pre)

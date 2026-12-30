@@ -34,7 +34,7 @@ func (e *writer) value(x ast.Expr) string {
 	if e.borrowed(x) == textLiteral {
 		return s + ".to_string()"
 	}
-	if tv.Addressable() && needsClone(tv.Type) {
+	if tv.Addressable() && e.clone(tv.Type) {
 		return s + ".clone()"
 	}
 	return s
@@ -69,7 +69,11 @@ func (e *writer) expr(x ast.Expr) string {
 		if obj := e.TypesInfo.ObjectOf(v); isSentinel(obj) {
 			return "Some(" + e.name(obj) + "())"
 		}
-		return e.name(e.TypesInfo.ObjectOf(v))
+		obj := e.TypesInfo.ObjectOf(v)
+		if e.shared(obj) {
+			return "(*" + e.name(obj) + ")"
+		}
+		return e.name(obj)
 	case *ast.ParenExpr:
 		return e.expr(v.X)
 	case *ast.IndexExpr:
@@ -89,13 +93,29 @@ func (e *writer) expr(x ast.Expr) string {
 		if obj := e.TypesInfo.Uses[v.Sel]; isSentinel(obj) {
 			return e.parseCause(obj.Name())
 		}
+		if e.projectedField(v) != nil {
+			return e.recordPlace(v) + ".get()"
+		}
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(e.expr(v.X), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
 		return e.composite(v)
 	case *ast.CallExpr:
 		return e.apply(v)
+	case *ast.StarExpr:
+		if e.record(e.typ(v)) {
+			return "(*" + e.expr(v.X) + ")"
+		}
+		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
+		if v.Op == token.AND {
+			switch x := ast.Unparen(v.X).(type) {
+			case *ast.Ident:
+				return e.name(e.TypesInfo.ObjectOf(x)) + ".clone()"
+			case *ast.SelectorExpr:
+				return e.recordPlace(x) + ".clone()"
+			}
+		}
 		a := e.expr(v.X)
 		switch v.Op {
 		case token.ADD:
@@ -109,6 +129,13 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if e.pointer(e.typ(v.X)) {
+			prefix := ""
+			if v.Op == token.NEQ {
+				prefix = "!"
+			}
+			return prefix + "Rc::ptr_eq(&" + e.expr(v.X) + ", &" + e.expr(v.Y) + ")"
+		}
 		if err := e.errorCheck(v); err != "" {
 			return err
 		}
@@ -181,7 +208,11 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 				field = e.TypesInfo.Uses[kv.Key.(*ast.Ident)].(*types.Var)
 				expr = kv.Value
 			}
-			items = append(items, e.name(field)+": "+e.value(expr))
+			val := e.value(expr)
+			if e.record(t) {
+				val = e.cell(field, val)
+			}
+			items = append(items, e.name(field)+": "+val)
 		}
 		if len(items) < v.NumFields() {
 			items = append(items, "..Default::default()")

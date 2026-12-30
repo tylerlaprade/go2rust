@@ -68,6 +68,7 @@ func inspect(p *packages.Package) *judge {
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
+	j.planRecords()
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
 		j.no(p.Syntax[0], "the program has no main function")
 	}
@@ -97,6 +98,7 @@ func inspect(p *packages.Package) *judge {
 }
 
 type judge struct {
+	recordPlan
 	*packages.Package
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
@@ -284,6 +286,9 @@ func (j *judge) statement(n ast.Node) {
 		}
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
+			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && len(n.Values) == 0 {
+				j.no(name, "a pointer starts out nil")
+			}
 			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() && !j.sentinel(n) {
 				j.no(name, "it has a package variable")
 			}
@@ -295,6 +300,9 @@ func (j *judge) statement(n ast.Node) {
 		}
 	case *ast.AssignStmt:
 		for _, to := range n.Lhs {
+			if len(n.Lhs) > 1 && n.Tok == token.ASSIGN && j.addressedPlace(to) {
+				j.no(to, "a parallel assignment can write through a saved address")
+			}
 			j.changed(to)
 		}
 		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
@@ -362,6 +370,12 @@ func (j *judge) changed(e ast.Expr) {
 				j.no(x, "a shared error is reassigned")
 			}
 			return
+		case *ast.StarExpr:
+			if j.pointer(j.TypesInfo.TypeOf(x.X)) {
+				return
+			}
+			j.no(x, "no rule covers *ast.StarExpr")
+			return
 		case *ast.ParenExpr:
 			e = x.X
 		case *ast.SelectorExpr:
@@ -381,6 +395,20 @@ func (j *judge) changed(e ast.Expr) {
 
 func (j *judge) expression(e ast.Expr) {
 	if id, ok := e.(*ast.Ident); ok {
+		if v := j.TypesInfo.Defs[id]; j.owners[v] {
+			switch parent := j.parents[id].(type) {
+			case *ast.AssignStmt:
+				if len(parent.Lhs) != len(parent.Rhs) {
+					j.no(id, "the address of a record returned in a tuple is kept")
+				}
+			case *ast.ValueSpec:
+				if len(parent.Values) != 0 && len(parent.Values) != len(parent.Names) {
+					j.no(id, "the address of a record returned in a tuple is kept")
+				}
+			default:
+				j.no(id, "the address of a parameter, result or loop variable is kept")
+			}
+		}
 		if s, ok := j.parents[id].(*ast.SelectorExpr); ok && j.isArgList(s) && s.Sel == id {
 			if c, ok := j.parents[s].(*ast.CallExpr); ok && j.builtin(c) == "len" {
 				return
@@ -426,8 +454,15 @@ func (j *judge) expression(e ast.Expr) {
 			}
 		}
 	case *ast.UnaryExpr:
+		if e.Op == token.AND && j.address(e.X) {
+			break
+		}
 		if !slices.Contains([]token.Token{token.ADD, token.SUB, token.NOT, token.XOR}, e.Op) {
 			j.no(e, "it uses "+e.Op.String())
+		}
+	case *ast.StarExpr:
+		if !j.pointer(tv.Type) && !j.pointer(j.TypesInfo.TypeOf(e.X)) {
+			j.no(e, "no rule covers *ast.StarExpr")
 		}
 	case *ast.BinaryExpr:
 		j.compareErrors(e)
@@ -452,7 +487,7 @@ func (j *judge) expression(e ast.Expr) {
 		j.no(e, "a long array holds more than plain numbers")
 	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
 		j.no(e, "a value is too big for a program's first stack")
-	case t == nil || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
+	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())
 	case !tv.IsType() && !j.oneOwner(e):
@@ -535,6 +570,9 @@ func (j *judge) name(id *ast.Ident) {
 		}
 		return
 	case *types.Nil:
+		if len(j.records) != 0 {
+			j.no(id, "a shared pointer may be nil")
+		}
 		return
 	}
 	if o.Pkg() != nil && o.Pkg() != j.Types && !j.supports(o) {
