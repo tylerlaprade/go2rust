@@ -40,14 +40,15 @@ func TestEveryFolderOfTheTranslatorIsChecked(t *testing.T) {
 		t.Fatalf("the translator is built from %q, without its rules", folders)
 	}
 	tested := slices.DeleteFunc(slices.Clone(folders), func(folder string) bool {
-		return folder != "cmd" && !hasTests(t, "../../"+folder)
+		return folder == "cmd" || !hasTests(t, "../../"+folder)
 	})
 	for _, list := range []struct {
 		file, start, names string
 		folders            []string
 	}{
 		{"tools/rules_selfhost.sh", `archive .*`, ` %s\b`, folders},
-		{"tools/rules_translator_tests.sh", `rest\) go test .*`, ` \./(cmd/)?%s\b`, tested},
+		{"tools/rules_translator_tests.sh", `go test -c .*`, ` \./%s/go2rust\b`, []string{"cmd"}},
+		{"tools/rules_translator_tests.sh", `start packages \. go test .*`, ` \./%s\b`, tested},
 		{".github/workflows/ci.yml", `gofmt -l .*`, ` %s\b`, folders},
 		{".github/workflows/ci.yml", `go vet .*`, ` \./%s/`, folders},
 		{".github/workflows/rules.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},

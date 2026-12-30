@@ -3,15 +3,22 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 builds=(
-    TestAMovedOutputBuildsAlone
-    TestAnEditedProgramGetsBackWhatWasLeftOut
     TestCargoTestDoesWhatGoTestDoes
+    TestAReplacedFmtLeavesSharedCratesWhole
+    TestAnEditedProgramGetsBackWhatWasLeftOut
+    TestTheTestedPackageIsWrittenOnce
     TestTheSmallestRuntimeHasNothingUnused
+)
+folders=(
+    TestAMovedOutputBuildsAlone
     TestFoldersNamedAlike
-    TestPlainIntegersDoWhatGoDoes
-    TestPlainProgramsDoWhatGoDoes
     TestProjectsCanShareATargetFolder
 )
+small=(
+    TestPlainIntegersDoWhatGoDoes
+    TestPlainProgramsDoWhatGoDoes
+)
+named=("${builds[@]}" "${folders[@]}" "${small[@]}")
 parts=${RULES_JOBS:-2}
 if [[ ! "$parts" =~ ^[1-9][0-9]*$ ]]; then
     echo "RULES_JOBS is the number of parts to run at once, not $parts" >&2
@@ -32,10 +39,10 @@ trap 'rm -rf "$work"' EXIT
 command_tests="$work/command.test$(go env GOEXE)"
 go test -c -o "$command_tests" ./cmd/go2rust
 (cd cmd/go2rust && "$command_tests" -test.list .) | tr -d '\r' > "$work/every"
-printf '%s\n' "${builds[@]}" > "$work/builds"
-found=$(grep -cxFf "$work/builds" "$work/every" || true)
-if [[ "$found" != "${#builds[@]}" ]]; then
-    echo "tools/rules_translator_tests.sh lists ${#builds[@]} tests that build whole projects, and ./cmd/go2rust has $found of them" >&2
+printf '%s\n' "${named[@]}" > "$work/named"
+found=$(grep -cxFf "$work/named" "$work/every" || true)
+if [[ "$found" != "${#named[@]}" ]]; then
+    echo "tools/rules_translator_tests.sh lists ${#named[@]} tests that build whole projects, and ./cmd/go2rust has $found of them" >&2
     exit 1
 fi
 
@@ -63,13 +70,15 @@ start() {
 }
 
 case "${1:-}" in
-    builds) grep -xFf "$work/builds" "$work/every" > "$work/chosen" ;;
+    builds) printf '%s\n' "${builds[@]}" > "$work/chosen" ;;
+    folders) printf '%s\n' "${folders[@]}" > "$work/chosen" ;;
+    small) printf '%s\n' "${small[@]}" > "$work/chosen" ;;
     rest)
-        grep -vxFf "$work/builds" "$work/every" > "$work/chosen"
-        start packages . go test -timeout 20m ./rules ./facts ./order ./plain
+        grep -vxFf "$work/named" "$work/every" > "$work/chosen"
+        start packages . go test -timeout 20m ./rules ./facts ./order ./plain ./prints
         ;;
     *)
-        echo "usage: tools/rules_translator_tests.sh builds|rest" >&2
+        echo "usage: tools/rules_translator_tests.sh builds|folders|small|rest" >&2
         exit 2
         ;;
 esac

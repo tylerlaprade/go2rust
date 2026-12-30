@@ -114,7 +114,7 @@ jobs:
           XFAIL/panics_print_the_panics_they_interrupt
           XFAIL/system_calls_return_whole_results
       - name: Programs run with only the parts of the library they can reach
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' }}
         env:
           RULES_OWN_LIBRARY: "1"
           RULES_WORK: ${{ runner.temp }}/own-library
@@ -213,6 +213,29 @@ jobs:
       - name: Translator tests that build whole projects
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh builds
+      - name: Translator tests that build projects in chosen folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh folders
+      - name: Translator tests that run small programs
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh small
+
+  trimmed:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Programs run with only the parts of the library they can reach
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          RULES_OWN_LIBRARY: "1"
+          RULES_WORK: ${{ runner.temp }}/own-library
+        run: tools/rules_fixtures.sh $(< tools/own_library_fixtures.txt)
+      - name: Translator tests that run small programs
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh small
 
   selfhost:
     strategy:

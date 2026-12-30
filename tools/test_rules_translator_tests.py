@@ -6,14 +6,25 @@ import tempfile
 import unittest
 
 SCRIPT = pathlib.Path(__file__).resolve().parent / "rules_translator_tests.sh"
-BUILDS = [
-    "TestAMovedOutputBuildsAlone",
-    "TestCargoTestDoesWhatGoTestDoes",
-    "TestFoldersNamedAlike",
-    "TestPlainIntegersDoWhatGoDoes",
-    "TestPlainProgramsDoWhatGoDoes",
-    "TestProjectsCanShareATargetFolder",
-]
+GROUPS = {
+    "builds": [
+        "TestAReplacedFmtLeavesSharedCratesWhole",
+        "TestAnEditedProgramGetsBackWhatWasLeftOut",
+        "TestCargoTestDoesWhatGoTestDoes",
+        "TestTheSmallestRuntimeHasNothingUnused",
+        "TestTheTestedPackageIsWrittenOnce",
+    ],
+    "folders": [
+        "TestAMovedOutputBuildsAlone",
+        "TestFoldersNamedAlike",
+        "TestProjectsCanShareATargetFolder",
+    ],
+    "small": [
+        "TestPlainIntegersDoWhatGoDoes",
+        "TestPlainProgramsDoWhatGoDoes",
+    ],
+}
+BUILDS = [name for group in GROUPS.values() for name in group]
 REST = [f"TestNumber{i}" for i in range(11)]
 GO = r"""#!/usr/bin/env bash
 case "$1 $2" in
@@ -34,7 +45,7 @@ echo "${@: -1}" >> "$RAN"
 
 
 def translator_tests(
-    half: str, listed: list[str], fails: str = "", jobs: str | None = None
+    group: str, listed: list[str], fails: str = "", jobs: str | None = None
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     with tempfile.TemporaryDirectory() as folder:
         work = pathlib.Path(folder)
@@ -45,7 +56,7 @@ def translator_tests(
         ran.touch()
         inherited = {k: v for k, v in os.environ.items() if k != "RULES_JOBS"}
         done = subprocess.run(
-            ["bash", str(SCRIPT), half],
+            ["bash", str(SCRIPT), group],
             env=inherited
             | ({} if jobs is None else {"RULES_JOBS": jobs})
             | {
@@ -71,21 +82,23 @@ def tests_in(parts: list[str]) -> list[str]:
 
 @unittest.skipIf(os.name == "nt", "the stand-in for go is a shell script")
 class TranslatorTests(unittest.TestCase):
-    def test_the_halves_run_every_test_once(self) -> None:
+    def test_the_groups_run_every_test_once(self) -> None:
         done, packages, parts = translator_tests("rest", BUILDS + REST)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(
-            packages, ["go test -timeout 20m ./rules ./facts ./order ./plain"]
+            packages, ["go test -timeout 20m ./rules ./facts ./order ./plain ./prints"]
         )
         self.assertEqual(len(parts), 2)
         self.assertIn("part0 took", done.stdout)
         if os.uname().sysname in ("Darwin", "Linux"):
             self.assertEqual(done.stdout.lower().count("maximum resident"), 3)
         self.assertEqual(tests_in(parts), sorted(REST))
-        done, packages, parts = translator_tests("builds", BUILDS + REST)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual(packages, [])
-        self.assertEqual(tests_in(parts), sorted(BUILDS))
+        for group, names in GROUPS.items():
+            with self.subTest(group):
+                done, packages, parts = translator_tests(group, BUILDS + REST)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(packages, [])
+                self.assertEqual(tests_in(parts), sorted(names))
 
     def test_the_number_of_parts_is_rules_jobs(self) -> None:
         for jobs in range(1, 6):
@@ -100,7 +113,7 @@ class TranslatorTests(unittest.TestCase):
                 self.assertEqual(done.returncode, 2)
                 self.assertEqual(parts, [])
 
-    def test_a_failure_in_any_part_fails_the_half(self) -> None:
+    def test_a_failure_in_any_part_fails_the_group(self) -> None:
         for name in REST:
             with self.subTest(name):
                 done, _, parts = translator_tests("rest", BUILDS + REST, fails=name)

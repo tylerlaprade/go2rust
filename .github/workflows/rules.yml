@@ -89,6 +89,12 @@ jobs:
       - name: Translator tests that build whole projects
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh builds
+      - name: Translator tests that build projects in chosen folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh folders
+      - name: Translator tests that run small programs
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh small
       - name: Floating-point results are Go's
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_floats.sh
@@ -191,6 +197,12 @@ jobs:
       - name: Translator tests that build whole projects
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh builds
+      - name: Translator tests that build projects in chosen folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh folders
+      - name: Translator tests that run small programs
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh small
       - name: Runtime tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: cd rt && cargo test

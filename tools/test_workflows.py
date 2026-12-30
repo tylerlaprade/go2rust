@@ -93,18 +93,42 @@ class TranslatorTests(unittest.TestCase):
         self.assertIn("|| github.ref }}\n", rule)
         self.assertIn("  cancel-in-progress: true", rule)
 
-    def test_no_workflow_runs_half_of_them(self) -> None:
+    def test_every_workflow_runs_all_of_them(self) -> None:
         for name, times in (
             ("newest-go.yml", 1),
             ("rules.yml", 2),
-            ("rules-mac.yml", 1),
         ):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
-                halves = re.findall(
+                groups = re.findall(
                     r"run: tools/rules_translator_tests\.sh (\w+)\n", text
                 )
-                self.assertEqual(sorted(halves), ["builds"] * times + ["rest"] * times)
+                self.assertEqual(
+                    sorted(groups),
+                    sorted(["builds", "folders", "small", "rest"] * times),
+                )
+
+    def test_each_mac_runs_all_of_them_and_the_trimmed_library(self) -> None:
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        jobs = re.split(r"(?m)^  (?=[\w-]+:\n)", text.split("\njobs:\n", 1)[1])
+        ran: dict[str, list[str]] = {"macos-latest": [], "macos-15-intel": []}
+        for job in jobs:
+            for system, steps in ran.items():
+                if system not in job:
+                    continue
+                for step in job.split("      - ")[1:]:
+                    condition = re.search(r"matrix\.os == '([\w-]+)'", step)
+                    if condition and condition[1] != system:
+                        continue
+                    steps.extend(
+                        re.findall(r"rules_translator_tests\.sh (\w+)\n", step)
+                    )
+                    steps.extend(re.findall(r"tools/(own_library)_fixtures\.txt", step))
+        for system, steps in ran.items():
+            with self.subTest(system):
+                self.assertEqual(
+                    sorted(steps), ["builds", "folders", "own_library", "rest", "small"]
+                )
 
 
 class Fixtures(unittest.TestCase):
