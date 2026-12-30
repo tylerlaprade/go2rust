@@ -12,7 +12,20 @@ builds=(
     TestPlainProgramsDoWhatGoDoes
     TestProjectsCanShareATargetFolder
 )
-parts=4
+parts=${RULES_JOBS:-2}
+if [[ ! "$parts" =~ ^[1-9][0-9]*$ ]]; then
+    echo "RULES_JOBS is the number of parts to run at once, not $parts" >&2
+    exit 2
+fi
+case $(uname -s) in
+    Darwin) measured=(/usr/bin/time -l) ;;
+    Linux) measured=(/usr/bin/time -v) ;;
+    *) measured=() ;;
+esac
+if (( ${#measured[@]} )) && [[ ! -x "${measured[0]}" ]]; then
+    echo "tools/rules_translator_tests.sh needs ${measured[0]} to measure memory" >&2
+    exit 1
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -26,25 +39,34 @@ if [[ "$found" != "${#builds[@]}" ]]; then
     exit 1
 fi
 
+measure() {
+    local name=$1 folder=$2
+    shift 2
+    local status=0
+    cd "$folder"
+    if (( ${#measured[@]} )); then
+        "${measured[@]}" -o "$work/$name.used" "$@" || status=$?
+        grep -i 'maximum resident set size' "$work/$name.used"
+    else
+        "$@" || status=$?
+    fi
+    echo "$name took $SECONDS seconds"
+    return "$status"
+}
 names=()
 running=()
 start() {
     local name=$1
-    shift
     names+=("$name")
-    "$@" > "$work/$name.log" 2>&1 &
+    measure "$@" > "$work/$name.log" 2>&1 &
     running+=($!)
-}
-run_part() {
-    cd cmd/go2rust
-    "$command_tests" -test.timeout 20m -test.run "^($1)\$"
 }
 
 case "${1:-}" in
     builds) grep -xFf "$work/builds" "$work/every" > "$work/chosen" ;;
     rest)
         grep -vxFf "$work/builds" "$work/every" > "$work/chosen"
-        start packages go test -timeout 20m ./rules ./facts ./order ./plain
+        start packages . go test -timeout 20m ./rules ./facts ./order ./plain
         ;;
     *)
         echo "usage: tools/rules_translator_tests.sh builds|rest" >&2
@@ -54,19 +76,18 @@ esac
 for (( part = 0; part < parts; part++ )); do
     tests=$(awk -v part="$part" -v parts="$parts" 'NR % parts == part' "$work/chosen" | paste -sd '|' -)
     if [[ -n "$tests" ]]; then
-        start "part$part" run_part "$tests"
+        start "part$part" cmd/go2rust "$command_tests" -test.timeout 20m -test.run "^($tests)\$"
     fi
 done
 
 status=0
 for i in "${!running[@]}"; do
     if wait "${running[i]}"; then
-        result=passed
+        echo "${names[i]} passed"
     else
-        result=failed
+        echo "${names[i]} failed"
         status=1
     fi
-    echo "${names[i]} $result, $SECONDS seconds after the start"
     cat "$work/${names[i]}.log"
 done
 exit "$status"

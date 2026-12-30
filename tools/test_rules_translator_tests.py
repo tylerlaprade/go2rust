@@ -27,13 +27,14 @@ if [[ "$1" == -test.list ]]; then
     printf '%s\n' $LISTED
     exit
 fi
+[[ "$PWD" == */cmd/go2rust ]] || exit 1
 echo "${@: -1}" >> "$RAN"
 [[ -z "$FAILS" || ! "$FAILS" =~ ${@: -1} ]]
 """
 
 
 def translator_tests(
-    half: str, listed: list[str], fails: str = ""
+    half: str, listed: list[str], fails: str = "", jobs: str | None = None
 ) -> tuple[subprocess.CompletedProcess[str], list[str], list[str]]:
     with tempfile.TemporaryDirectory() as folder:
         work = pathlib.Path(folder)
@@ -42,9 +43,11 @@ def translator_tests(
             (work / name).chmod(0o755)
         ran = work / "ran"
         ran.touch()
+        inherited = {k: v for k, v in os.environ.items() if k != "RULES_JOBS"}
         done = subprocess.run(
             ["bash", str(SCRIPT), half],
-            env=os.environ
+            env=inherited
+            | ({} if jobs is None else {"RULES_JOBS": jobs})
             | {
                 "PATH": f"{work}{os.pathsep}{os.environ['PATH']}",
                 "TRANSLATOR_TESTS": str(work / "tests"),
@@ -74,12 +77,28 @@ class TranslatorTests(unittest.TestCase):
         self.assertEqual(
             packages, ["go test -timeout 20m ./rules ./facts ./order ./plain"]
         )
-        self.assertEqual(len(parts), 4)
+        self.assertEqual(len(parts), 2)
+        self.assertIn("part0 took", done.stdout)
+        if os.uname().sysname in ("Darwin", "Linux"):
+            self.assertEqual(done.stdout.lower().count("maximum resident"), 3)
         self.assertEqual(tests_in(parts), sorted(REST))
         done, packages, parts = translator_tests("builds", BUILDS + REST)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(packages, [])
         self.assertEqual(tests_in(parts), sorted(BUILDS))
+
+    def test_the_number_of_parts_is_rules_jobs(self) -> None:
+        for jobs in range(1, 6):
+            with self.subTest(jobs):
+                done, _, parts = translator_tests("rest", BUILDS + REST, jobs=str(jobs))
+                self.assertEqual(done.returncode, 0, done.stderr)
+                self.assertEqual(len(parts), jobs)
+                self.assertEqual(tests_in(parts), sorted(REST))
+        for jobs in ("0", "many"):
+            with self.subTest(jobs):
+                done, _, parts = translator_tests("rest", BUILDS + REST, jobs=jobs)
+                self.assertEqual(done.returncode, 2)
+                self.assertEqual(parts, [])
 
     def test_a_failure_in_any_part_fails_the_half(self) -> None:
         for name in REST:
