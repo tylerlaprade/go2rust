@@ -12,6 +12,7 @@ import (
 
 type errorBranch struct {
 	test       *ast.IfStmt
+	used       bool
 	value, err *types.Var
 }
 
@@ -57,7 +58,7 @@ func (e *writer) proveResults() {
 			}
 			branches := map[*ast.AssignStmt]errorBranch{}
 			for _, site := range sites {
-				if s, b := e.checkedFirst(site); s != nil {
+				if s, b := e.checkedFirst(site); s != nil && b.used {
 					branches[s] = b
 				}
 			}
@@ -102,7 +103,7 @@ func (e *writer) exclusiveReturns(f *ast.FuncDecl, sig *types.Signature) bool {
 	return true
 }
 
-func (e *writer) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
+func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 	var none errorBranch
 	s, ok := e.parents[c].(*ast.AssignStmt)
 	if !ok || s.Tok != token.DEFINE || len(s.Lhs) != 2 || len(s.Rhs) != 1 {
@@ -135,6 +136,10 @@ func (e *writer) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 	}
 	switch last := test.Body.List[len(test.Body.List)-1].(type) {
 	case *ast.ReturnStmt:
+	case *ast.ExprStmt:
+		if e.functionName(last.X) != "os.Exit" {
+			return nil, none
+		}
 	case *ast.BranchStmt:
 		if last.Tok != token.CONTINUE && last.Tok != token.BREAK {
 			return nil, none
@@ -169,10 +174,7 @@ func (e *writer) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 			used = true
 		}
 	}
-	if !used {
-		return nil, none
-	}
-	return s, errorBranch{test, v, err}
+	return s, errorBranch{test: test, used: used, value: v, err: err}
 }
 
 func (e *writer) resultBranch(s *ast.AssignStmt, b errorBranch) string {

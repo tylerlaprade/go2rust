@@ -101,6 +101,7 @@ func inspect(p *packages.Package) *judge {
 type judge struct {
 	recordPlan
 	slicePlan
+	readerPlan
 	*packages.Package
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
@@ -163,6 +164,7 @@ func (j *judge) file(f *ast.File) {
 		way = append(way, n)
 		return true
 	})
+	j.planReader(f)
 	ast.Inspect(f, func(n ast.Node) bool {
 		if imp, ok := n.(*ast.ImportSpec); ok {
 			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) {
@@ -397,6 +399,9 @@ func (j *judge) changed(e ast.Expr) {
 
 func (j *judge) expression(e ast.Expr) {
 	if id, ok := e.(*ast.Ident); ok {
+		if j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
+			return
+		}
 		if v := j.TypesInfo.Defs[id]; j.owners[v] {
 			switch parent := j.parents[id].(type) {
 			case *ast.AssignStmt:
@@ -412,7 +417,7 @@ func (j *judge) expression(e ast.Expr) {
 			}
 		}
 		if s, ok := j.parents[id].(*ast.SelectorExpr); ok && j.isArgList(s) && s.Sel == id {
-			if c, ok := j.parents[s].(*ast.CallExpr); ok && j.builtin(c) == "len" {
+			if c, ok := j.parents[s].(*ast.CallExpr); j.paths[s] || ok && j.builtin(c) == "len" {
 				return
 			}
 		}
@@ -608,6 +613,12 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 	fun := j.TypesInfo.Types[c.Fun]
 	if fun.IsType() {
+		if j.rawConversion(c) {
+			if parent, ok := j.parents[c].(*ast.CallExpr); !ok || j.functionName(parent) != "strings.SplitAfter" || parent.Args[0] != c {
+				j.no(c, "file bytes may not be valid UTF-8 here")
+			}
+			return
+		}
 		from := j.TypesInfo.TypeOf(c.Args[0])
 		if is(fun.Type, types.IsString) != is(from, types.IsString) || is(fun.Type, types.IsInteger) && is(from, types.IsFloat) || !is(fun.Type, types.IsString|types.IsInteger|types.IsFloat|types.IsBoolean) {
 			j.no(c, "no rule covers this conversion")
@@ -623,6 +634,9 @@ func (j *judge) call(c *ast.CallExpr) {
 			j.prints(c, f.Name())
 			return
 		}
+	}
+	if j.functionName(c) == "os.ReadFile" {
+		return
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {
 		if all, ok := t.(*types.Tuple); ok {
@@ -646,6 +660,14 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 	}
 	if c.Ellipsis.IsValid() {
 		j.no(c, "it prints a list of things")
+		return
+	}
+	if name == "Print" {
+		for _, a := range args {
+			if !j.printable(a, "s") {
+				j.no(a, "fmt.Print needs text arguments")
+			}
+		}
 		return
 	}
 	if name == "Println" {

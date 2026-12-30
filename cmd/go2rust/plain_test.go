@@ -74,7 +74,7 @@ var programName = regexp.MustCompile(`(?m)^name = "(.*)"$`)
 
 func TestPlainValuePrograms(t *testing.T) {
 	programs := plainPrograms(t, "values")
-	comparePlain(t, programs, [][]string{nil, {"missing"}, {"input"}, {"a", "b", "c", "d", "e"}}, "dev")
+	comparePlain(t, programs, [][]string{nil, {"missing"}, {"input"}, {"empty"}, {"terminated"}, {"long"}, {"a", "b", "c", "d", "e"}}, "dev")
 }
 
 func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
@@ -143,8 +143,10 @@ func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, p
 		for _, args := range inputs {
 			run := func(path string) (string, string, int, map[string]string, error) {
 				cwd := t.TempDir()
-				if err := os.WriteFile(filepath.Join(cwd, "input"), []byte("one\n\n\xff\ntwo"), 0600); err != nil {
-					return "", "", 0, nil, err
+				for file, data := range map[string]string{"input": "one\n\n\xff\ntwo", "empty": "", "terminated": "\r\nλ\n\n", "long": strings.Repeat("x", 65537) + "\x00\xe2\x82"} {
+					if err := os.WriteFile(filepath.Join(cwd, file), []byte(data), 0600); err != nil {
+						return "", "", 0, nil, err
+					}
 				}
 				cmd := exec.Command(path, args...)
 				cmd.Dir = cwd

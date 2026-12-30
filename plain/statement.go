@@ -21,6 +21,12 @@ func (e *writer) statements(list []ast.Stmt) string {
 		s := list[i]
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
+			if read, ok := e.reads[assign]; ok {
+				bind := "let Ok(" + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
+				i++
+				continue
+			}
 			if branch, ok := e.results.calls[assign]; ok {
 				b.WriteString(e.resultBranch(assign, branch))
 				i++
@@ -258,6 +264,10 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 
 func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
+	if e.raw[obj] {
+		e.borrows[obj] = byRef
+		return s
+	}
 	if e.view(loop.X) {
 		return s + ".iter().map(Cell::get)"
 	}
