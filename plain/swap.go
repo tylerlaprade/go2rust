@@ -55,10 +55,10 @@ func (s *swaps) start(list []*node) ([]*node, int) {
 		return divided(list[0].text == "go_div", list[1]), 2
 	case matches(list, "go_shl", "("):
 		by := split(list[1].kids)
-		return looseCode("$ << $", by[0], by[1]), 2
+		return looseCode("$ << $", operand(by[0]), operand(by[1])), 2
 	case matches(list, "go_shr", "("):
 		by := split(list[1].kids)
-		return looseCode("$ >> $", by[0], by[1]), 2
+		return looseCode("$ >> $", operand(by[0]), operand(by[1])), 2
 	case matches(list, "{") && isArrayOfZeros(list[0].kids):
 		array := list[0].kids
 		return array[4:5], 1
@@ -120,7 +120,7 @@ func divided(quotient bool, args *node) []*node {
 		of, method = "%", "wrapping_rem"
 	}
 	if n := valueOf(by[1]); args.divides || n != "" && n != "0" {
-		return looseCode("$ "+of+" $", by[0], by[1])
+		return looseCode("$ "+of+" $", operand(by[0]), operand(by[1]))
 	}
 	return code("$."+method+"($)", atom(by[0]), by[1])
 }
