@@ -21,6 +21,16 @@ func (e *writer) statements(list []ast.Stmt) string {
 		s := list[i]
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
+			if i+1 < len(list) {
+				if test, ok := list[i+1].(*ast.IfStmt); ok {
+					if code := e.testResult(assign, test); code != "" {
+						b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
+						b.WriteString(rules.CommentMark(test.Pos()) + code + rules.TrailingMark(test.Pos(), test.End()))
+						i++
+						continue
+					}
+				}
+			}
 			if read, ok := e.reads[assign]; ok {
 				bind := "let Ok(" + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
@@ -37,6 +47,88 @@ func (e *writer) statements(list []ast.Stmt) string {
 		b.WriteString(rules.TrailingMark(s.Pos(), s.End()))
 	}
 	return b.String()
+}
+
+func (e *writer) testResult(set *ast.AssignStmt, test *ast.IfStmt) string {
+	if set.Tok != token.DEFINE || len(set.Lhs) != 2 || len(set.Rhs) != 1 || set.Lhs[0].(*ast.Ident).Name != "_" || test.Init != nil || test.Else != nil {
+		return ""
+	}
+	result := e.object(set.Lhs[1])
+	if result == nil {
+		return ""
+	}
+	guard := e.messageGuard(test)
+	for n := range ast.Preorder(e.parents[set]) {
+		id, ok := n.(*ast.Ident)
+		if !ok || e.TypesInfo.Uses[id] != result {
+			continue
+		}
+		if id.Pos() < test.Cond.Pos() || id.Pos() >= test.Cond.End() && (guard != result || id.Pos() >= test.End()) {
+			return ""
+		}
+	}
+	var condition string
+	switch rhs := set.Rhs[0].(type) {
+	case *ast.IndexExpr:
+		if !e.isMap(rhs.X) {
+			return ""
+		}
+		check := ast.Unparen(test.Cond)
+		if negate, ok := check.(*ast.UnaryExpr); ok && negate.Op == token.NOT {
+			condition = "!"
+			check = negate.X
+		}
+		if e.object(check) != result {
+			return ""
+		}
+		if condition == "!" {
+			if insert := e.insertAbsent(rhs, test.Body); insert != "" {
+				return insert
+			}
+		}
+		condition += e.membership(rhs)
+	case *ast.CallExpr:
+		name := e.scanName(rhs)
+		if name == "" || e.scanModes[name] == scanFull {
+			return ""
+		}
+		check, ok := test.Cond.(*ast.BinaryExpr)
+		if !ok || e.object(check.X) != result || !e.TypesInfo.Types[check.Y].IsNil() {
+			return ""
+		}
+		call := e.scanInput(rhs)
+		switch {
+		case guard == result:
+			condition = "let Err(" + e.name(result) + ") = " + call
+			e.borrows[result] = byRef
+			defer delete(e.borrows, result)
+		case check.Op == token.NEQ:
+			condition = call + ".is_err()"
+		case check.Op == token.EQL:
+			condition = call + ".is_ok()"
+		default:
+			return ""
+		}
+	default:
+		return ""
+	}
+	return "if " + condition + " " + e.stmt(test.Body)
+}
+
+func (e *writer) insertAbsent(lookup *ast.IndexExpr, body *ast.BlockStmt) string {
+	if len(body.List) != 1 || e.object(lookup.X) == nil || e.object(lookup.Index) == nil {
+		return ""
+	}
+	insert, ok := body.List[0].(*ast.AssignStmt)
+	if !ok || insert.Tok != token.ASSIGN || len(insert.Lhs) != 1 || e.TypesInfo.Types[insert.Rhs[0]].Value == nil {
+		return ""
+	}
+	slot, ok := insert.Lhs[0].(*ast.IndexExpr)
+	if !ok || e.object(slot.X) != e.object(lookup.X) || e.object(slot.Index) != e.object(lookup.Index) {
+		return ""
+	}
+	entry := e.expr(lookup.X) + ".entry(" + e.value(lookup.Index) + ")"
+	return rules.CommentMark(insert.Pos()) + entry + ".or_insert(" + e.value(insert.Rhs[0]) + ");\n" + rules.TrailingMark(insert.Pos(), insert.End()) + rules.CommentMark(body.Rbrace)
 }
 
 func (e *writer) target(s ast.Stmt) facts.Target {

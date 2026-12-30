@@ -18,7 +18,7 @@ type scope struct {
 	loops     int
 }
 
-var changers = strings.Fields("push extend insert remove append")
+var changers = strings.Fields("push extend entry insert remove append")
 
 func isAssignment(text string) bool {
 	return strings.HasSuffix(text, "=") && !slices.Contains([]string{"==", "!=", "<=", ">=", "..="}, text)
@@ -82,7 +82,7 @@ func (s *scope) walk(list []*node) {
 			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1
-		case matches(list[i:], "if", "let", "Some", "(", "="):
+		case matches(list[i:], "if", "let", "Some", "(", "="), matches(list[i:], "if", "let", "Err", "(", "="):
 			s.walk(list[i+5 : block])
 			open := len(s.open)
 			s.declare(list[i+3].kids)

@@ -112,6 +112,8 @@ func (e *writer) infers(x ast.Expr) bool {
 		return true
 	}
 	switch v := ast.Unparen(x).(type) {
+	case *ast.BinaryExpr:
+		return e.TypesInfo.Types[x].Value == nil
 	case *ast.CompositeLit:
 		_, ok := e.typ(x).Underlying().(*types.Struct)
 		return ok

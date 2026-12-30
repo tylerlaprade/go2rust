@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+func (e *writer) membership(lookup *ast.IndexExpr) string {
+	return e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ")"
+}
+
 func (e *writer) bind(left, right []ast.Expr) string {
 	var names, typs []string
 	for _, x := range left {
@@ -57,7 +61,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	}
 	if len(left) == 2 && names[0] == "_" && len(right) == 1 {
 		if lookup, ok := right[0].(*ast.IndexExpr); ok && e.isMap(lookup.X) {
-			return "let " + names[1] + " = " + e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ");\n"
+			return "let " + names[1] + " = " + e.membership(lookup) + ";\n"
 		}
 	}
 	if len(left) == 1 && len(right) == 0 && e.scanned[e.object(left[0])] {

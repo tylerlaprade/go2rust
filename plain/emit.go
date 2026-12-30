@@ -114,6 +114,10 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.finishConstants(files[start:])
 		e.finishSlices()
 		e.finishScans()
+		if use := e.helpers["write"]; use != "" {
+			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+use+"\n\n", 1)
+			delete(e.helpers, "write")
+		}
 		if e.maps {
 			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
 		}
