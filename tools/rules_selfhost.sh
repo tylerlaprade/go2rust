@@ -19,7 +19,7 @@ jobs=${RULES_JOBS:-$(getconf _NPROCESSORS_ONLN)}
 src="$work/src"
 rm -rf -- "${work:?}/src" "${work:?}/A" "${work:?}/B"
 mkdir -p "$src"
-git -C "$repo" archive --output "$work/src.tar" HEAD go.mod go.sum rt rules facts order plain cmd || exit 1
+git -C "$repo" archive --output "$work/src.tar" HEAD go.mod go.sum rt rules facts order plain prints cmd || exit 1
 tar -x -C "$src" -f "$work/src.tar" || exit 1
 cd "$src" || exit 1
 suffix=$(go env GOEXE) || exit 1

@@ -49,7 +49,7 @@ jobs:
 
       - name: Check formatting
         run: |
-          unformatted=$(gofmt -l cmd facts order plain rt rules tools)
+          unformatted=$(gofmt -l cmd facts order plain prints rt rules tools)
           if [ -n "$unformatted" ]; then
             echo "$unformatted"
             echo "Run gofmt -w on these files."
@@ -57,4 +57,4 @@ jobs:
           fi
 
       - name: Run go vet
-        run: go vet ./cmd/... ./facts/... ./order/... ./plain/... ./rt/... ./rules/... ./tools/...
+        run: go vet ./cmd/... ./facts/... ./order/... ./plain/... ./prints/... ./rt/... ./rules/... ./tools/...
