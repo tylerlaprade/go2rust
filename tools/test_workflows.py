@@ -81,6 +81,18 @@ class TranslatorTests(unittest.TestCase):
         self.assertIn("run: tools/rules_selfhost.sh", job)
         self.assertNotIn("RULES_TARGETS", job)
 
+    def test_the_mac_run_is_daily_and_a_newer_one_replaces_it(self) -> None:
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        events, rest = text.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)
+        self.assertEqual(
+            re.findall(r"(?m)^  (\w+):", events),
+            ["schedule", "pull_request", "workflow_dispatch"],
+        )
+        self.assertRegex(events, r'- cron: "[0-9]+ [0-9]+ [*] [*] [*]"\n')
+        rule = rest.split("\n\n", 1)[0]
+        self.assertIn("|| github.ref }}\n", rule)
+        self.assertIn("  cancel-in-progress: true", rule)
+
     def test_no_workflow_runs_half_of_them(self) -> None:
         for name, times in (
             ("newest-go.yml", 1),
