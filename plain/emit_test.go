@@ -12,6 +12,7 @@ func TestPlainSource(t *testing.T) {
 		{"xs:=[]string{\"one\"}; for _,word:=range xs{fmt.Println(word)}", "for word in &xs"},
 		{"for _,s:=range []string{\"one\",\"two\"}{fmt.Println(s)}", `for s in ["one", "two"]`},
 		{"list:=[]int{0}; if len(list)>0 {fmt.Println(list[0])}", "if !list.is_empty()"},
+		{"xs:=[]int{1};fmt.Println(len(xs)>2)", "xs.len() > 2"},
 		{"xs:=[]int{1};fmt.Println(len(xs)-2)", "xs.len() as isize"},
 		{"n:=int8(-128); d:=int8(-1); fmt.Println(n/d)", "n.wrapping_div(d)"},
 		{"xs:=map[int]int{};fmt.Println(xs[1])", ".get(&1isize).copied().unwrap_or_default()"},

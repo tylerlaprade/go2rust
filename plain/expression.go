@@ -350,8 +350,5 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			return "!" + list + ".is_empty()"
 		}
 	}
-	if e.isArgList(y.(*ast.CallExpr).Args[0]) {
-		return ""
-	}
 	return "(" + list + ".len() " + op.String() + " " + n + ")"
 }
