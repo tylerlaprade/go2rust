@@ -196,6 +196,13 @@ func atom(list []*node) []*node {
 	return []*node{{space: " ", text: "(", kids: list, end: ")"}}
 }
 
+func operand(list []*node) []*node {
+	if operandEnd(list, 0) == len(list) {
+		return list
+	}
+	return atom(list)
+}
+
 func bare(list []*node) []*node {
 	for len(list) == 1 && list[0].text == "(" && len(split(list[0].kids)) == 1 {
 		list = list[0].kids
