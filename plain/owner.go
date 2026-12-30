@@ -96,6 +96,9 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 		j.no(place, "a list or map is changed that no variable holds")
 		return
 	}
+	if j.loans[j.TypesInfo.Uses[owner]] {
+		j.no(place, "a borrowed list is changed")
+	}
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
 	}

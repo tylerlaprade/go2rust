@@ -153,7 +153,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 	k, a := e.counter(v.Key), e.counter(v.Value)
 	pattern := k
 	s := e.expr(v.X)
-	var over string
+	var over, initial string
 	switch t := e.typ(v.X).Underlying().(type) {
 	case *types.Basic:
 		if t.Info()&types.IsInteger != 0 {
@@ -180,8 +180,17 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		over = e.value(v.X)
 		if _, ok := t.(*types.Slice); ok {
 			over = e.sliceLoop(v, s, t.(*types.Slice))
-			if e.borrows[e.TypesInfo.ObjectOf(v.Value.(*ast.Ident))] != owned {
+			obj := e.object(v.Value)
+			if mode := e.borrows[obj]; mode != owned {
 				a = strings.TrimPrefix(a, "mut ")
+				if e.changesWhatItReads(v, obj) {
+					copy := ".clone()"
+					if mode == textLiteral {
+						copy = ".to_string()"
+					}
+					initial = "let mut " + a + " = " + a + copy + ";\n"
+					e.borrows[obj] = owned
+				}
 			}
 		}
 		pattern = a
@@ -193,7 +202,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		pattern = tuple([]string{k, a})
 		over = s + ".clone()"
 	}
-	return label(e.target(v).Label) + "for " + pattern + " in " + over + " " + e.stmt(v.Body)
+	return label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
@@ -274,9 +283,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	if !needsClone(t.Elem()) {
 		return s + ".iter().copied()"
 	}
-	if e.changesWhatItReads(loop, obj) {
-		return s + ".iter().cloned()"
-	}
+
 	if list, ok := loop.X.(*ast.CompositeLit); ok && is(t.Elem(), types.IsString) && len(list.Elts) > 0 {
 		var values []string
 		for _, el := range list.Elts {
@@ -294,5 +301,8 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		}
 	}
 	e.borrows[obj] = byRef
+	if e.loans[e.object(loop.X)] {
+		return s
+	}
 	return "&" + s
 }

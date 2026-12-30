@@ -118,7 +118,7 @@ func (j *judge) viewUse(x ast.Expr) bool {
 	case *ast.SliceExpr:
 		return x == p.X && !p.Slice3
 	case *ast.CallExpr:
-		return x == p.Args[0] && (j.builtin(p) == "len" || j.builtin(p) == "cap" || j.builtin(p) == "append")
+		return j.lends(p, x) || x == p.Args[0] && (j.builtin(p) == "len" || j.builtin(p) == "cap" || j.builtin(p) == "append")
 	case *ast.RangeStmt:
 		return p.X == x
 	}

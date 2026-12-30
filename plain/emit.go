@@ -365,7 +365,11 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		} else {
 			name = "mut " + name
 		}
-		args = append(args, name+": "+e.rust(v.Type()))
+		typ := e.rust(v.Type())
+		if list := borrowedList(v.Type()); list != nil {
+			typ = "&[" + e.rust(list.Elem()) + "]"
+		}
+		args = append(args, name+": "+typ)
 	}
 	for v := range sig.Results().Variables() {
 		results = append(results, e.rust(v.Type()))

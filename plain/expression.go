@@ -347,7 +347,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))
 	}
-	return name + "(" + strings.Join(e.values(c.Args), ", ") + ")"
+	return name + "(" + e.arguments(c) + ")"
 }
 
 func (e *writer) compareLength(v *ast.BinaryExpr) string {

@@ -79,6 +79,7 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 	}
 	j.planRecords()
 	j.planSlices()
+	j.planLoans()
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
 		j.no(p.Syntax[0], "the program has no main function")
 	}
@@ -112,6 +113,7 @@ type judge struct {
 	slicePlan
 	readerPlan
 	*packages.Package
+	loans     map[types.Object]bool
 	local     map[string]string
 	parents   map[ast.Node]ast.Node
 	whys      []Refusal
@@ -380,6 +382,9 @@ func (j *judge) changed(e ast.Expr) {
 	for {
 		switch x := e.(type) {
 		case *ast.Ident:
+			if j.loans[j.TypesInfo.Uses[x]] {
+				j.no(x, "a borrowed list is reassigned")
+			}
 			if isSentinel(j.TypesInfo.ObjectOf(x)) {
 				j.no(x, "a shared error is reassigned")
 			}
@@ -547,12 +552,14 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	}
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
+	case *ast.Field:
+		return j.loans[j.object(e)]
 	case *ast.IndexExpr:
 		return p.X == e && !literal
 	case *ast.RangeStmt:
 		return p.X == e
 	case *ast.CallExpr:
-		return j.builtin(p) != "" && p.Args[0] == e && !literal
+		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
 		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
