@@ -95,6 +95,8 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.proveResults()
 		e.planScans()
 		e.countParameters()
+		e.planSets()
+		e.indexDraws()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
 		for k, f := range p.Syntax {
@@ -228,6 +230,8 @@ func finish(files []File) bool {
 }
 
 type writer struct {
+	draws      map[*ast.BinaryExpr]interval
+	drawn      map[types.Object]bool
 	dimensions map[types.Object]bool
 	counting
 	scanModes map[string]scanMode
@@ -472,7 +476,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			name = "mut " + name
 		}
 		typ := e.rust(v.Type())
-		if e.dimensions[v] {
+		if e.dimensions[v] || e.drawn[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
 			typ = "&[" + e.rust(list.Elem()) + "]"
@@ -482,7 +486,11 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		args = append(args, name+": "+typ)
 	}
 	for v := range sig.Results().Variables() {
-		results = append(results, e.rust(v.Type()))
+		if e.drawn[v] {
+			results = append(results, "usize")
+		} else {
+			results = append(results, e.rust(v.Type()))
+		}
 		if v.Name() != "" && v.Name() != "_" {
 			locals = append(locals, "let mut "+e.name(v)+": "+e.rust(v.Type())+" = "+e.zero(v.Type())+";\n")
 		}

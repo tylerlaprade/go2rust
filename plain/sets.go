@@ -9,43 +9,57 @@ import (
 	"go2rust/rules"
 )
 
-func (e *writer) setBinding(left, right []ast.Expr) string {
+func (e *writer) planSets() {
+	for _, file := range e.Syntax {
+		for node := range ast.Preorder(file) {
+			switch n := node.(type) {
+			case *ast.AssignStmt:
+				if n.Tok == token.DEFINE {
+					e.planSet(n.Lhs, n.Rhs)
+				}
+			case *ast.ValueSpec:
+				e.planSet(identsOf(n.Names), n.Values)
+			}
+		}
+	}
+}
+
+func (e *writer) planSet(left, right []ast.Expr) {
 	if len(left) != 1 || len(right) != 1 {
-		return ""
+		return
 	}
 	v := e.object(left[0])
 	if v == nil {
-		return ""
+		return
 	}
 	table, ok := types.Unalias(v.Type()).(*types.Map)
 	if !ok || !types.Identical(table.Elem(), types.Typ[types.Bool]) {
-		return ""
+		return
 	}
 	switch x := right[0].(type) {
 	case *ast.CompositeLit:
 		if len(x.Elts) > 0 {
-			return ""
+			return
 		}
 	case *ast.CallExpr:
 		if e.builtin(x) != "make" || len(x.Args) != 1 {
-			return ""
+			return
 		}
 	default:
-		return ""
+		return
 	}
 	seen := false
-	for node := range ast.Preorder(e.fn.Node) {
-		id, ok := node.(*ast.Ident)
-		if !ok || e.TypesInfo.Uses[id] != v {
+	for id, obj := range e.TypesInfo.Uses {
+		if obj != v {
 			continue
 		}
 		idx, ok := e.parents[id].(*ast.IndexExpr)
 		if !ok || idx.X != id {
-			return ""
+			return
 		}
 		set, ok := e.parents[idx].(*ast.AssignStmt)
 		if !ok || len(set.Rhs) != 1 {
-			return ""
+			return
 		}
 		switch {
 		case len(set.Lhs) == 2 && set.Tok == token.DEFINE && set.Rhs[0] == idx && set.Lhs[0].(*ast.Ident).Name == "_":
@@ -53,17 +67,24 @@ func (e *writer) setBinding(left, right []ast.Expr) string {
 		case len(set.Lhs) == 1 && set.Tok == token.ASSIGN && set.Lhs[0] == idx:
 			k := e.TypesInfo.Types[set.Rhs[0]].Value
 			if k == nil || !constant.BoolVal(k) {
-				return ""
+				return
 			}
 		default:
-			return ""
+			return
 		}
 	}
 	if !seen {
-		return ""
+		return
 	}
 	e.sets[v] = true
-	return "let mut " + e.name(v) + ": HashSet<" + e.rust(table.Key()) + "> = HashSet::new();\n"
+}
+
+func (e *writer) setBinding(v types.Object) string {
+	key := e.rust(types.Unalias(v.Type()).(*types.Map).Key())
+	if e.drawn[v] {
+		key = "usize"
+	}
+	return "let mut " + e.name(v) + ": HashSet<" + key + "> = HashSet::new();\n"
 }
 
 func (e *writer) insertNew(lookup *ast.IndexExpr, body *ast.BlockStmt, insert *ast.AssignStmt) string {

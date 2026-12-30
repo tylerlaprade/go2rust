@@ -16,8 +16,8 @@ func (e *writer) membership(lookup *ast.IndexExpr) string {
 }
 
 func (e *writer) bind(left, right []ast.Expr) string {
-	if binding := e.setBinding(left, right); binding != "" {
-		return binding
+	if len(left) == 1 && e.sets[e.object(left[0])] {
+		return e.setBinding(e.object(left[0]))
 	}
 	var names, typs []string
 	for _, x := range left {
@@ -30,7 +30,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
 		typ := e.rust(v.Type())
-		if e.unsigned[v] {
+		if e.unsigned[v] || e.drawn[v] {
 			typ = "usize"
 		}
 		if e.view(id) {

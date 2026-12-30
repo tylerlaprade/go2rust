@@ -76,6 +76,12 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case fn != nil && i < fn.Signature().Params().Len() && e.drawn[fn.Signature().Params().At(i)]:
+			if list := e.lastIndex(x); list != nil {
+				args[i] = e.lengthOf(list) + ".checked_sub(1).unwrap()"
+			} else {
+				args[i] = e.index(x)
+			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
 			args[i] = e.index(x)
 		case !e.lends(c, x):

@@ -199,6 +199,10 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if span, ok := e.draws[v]; ok {
+			e.random = true
+			return "fastrand::usize(" + e.name(span.low) + "..=" + e.name(span.high) + ")"
+		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
 			if v.Op == token.NEQ {
@@ -268,7 +272,7 @@ func (e *writer) index(x ast.Expr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		return constant.ToInt(k).ExactString()
 	}
-	if e.unsigned[e.object(x)] {
+	if e.unsigned[e.object(x)] || e.drawn[e.object(x)] {
 		return e.expr(x)
 	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
