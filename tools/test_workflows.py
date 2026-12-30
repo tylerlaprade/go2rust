@@ -130,6 +130,16 @@ class TranslatorTests(unittest.TestCase):
         shards = fixtures.split("\n  fixtures:\n", 1)[1]
         self.assertIn("run: tools/rules_selfhost.sh", shards)
 
+    def test_the_check_on_itself_builds_an_optimized_debug_translator(self) -> None:
+        script = (WORKFLOWS.parent.parent / "tools/rules_selfhost.sh").read_text(
+            encoding="utf-8"
+        )
+        build = re.search(
+            r"CARGO_PROFILE_DEV_OPT_LEVEL=1 .*cargo build -q (.*)", script
+        )
+        self.assertIsNotNone(build)
+        self.assertNotIn("--release", build[1])
+
     def test_the_mac_run_is_daily(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
         events, rest = text.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)

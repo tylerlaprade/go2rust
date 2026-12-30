@@ -29,7 +29,7 @@ echo "stage 0 translates the translator"
 "$work/go2rust$suffix" ${RULES_TARGETS:+-targets "$RULES_TARGETS"} -runtime "$src/rt" -cache "$work/A/cache" ./cmd/go2rust "$work/A/out" || exit 1
 
 echo "stage 1 builds"
-if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$work/build.txt" 2>&1); then
+if ! (cd "$work/A/out" && CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_TARGET_DIR="$work/target" cargo build -q -j "$jobs" > "$work/build.txt" 2>&1); then
     grep -E '^error' -A8 -m 6 "$work/build.txt"
     echo "stage 1 does not build"
     exit 1
