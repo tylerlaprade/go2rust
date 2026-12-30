@@ -22,6 +22,7 @@ type Translation struct {
 	Helpers   map[string]string
 	Overflows bool
 	Random    bool
+	GoNotice  bool
 	Refusals  []Refusal
 }
 
@@ -87,7 +88,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	var files []File
 	helpers := map[string]string{}
-	var random, messages bool
+	var random, messages, notice bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
@@ -123,6 +124,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
 		messages = messages || e.messages
+		notice = notice || e.messages || e.methods.growth || len(e.scanners) > 0
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
@@ -144,7 +146,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	overflows := finish(files)
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoNotice: notice}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {

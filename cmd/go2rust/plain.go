@@ -19,6 +19,7 @@ type plainOutcome struct {
 	files     map[string]string
 	overflows bool
 	random    bool
+	goNotice  bool
 	changed   bool
 	reason    string
 }
@@ -45,7 +46,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 		if out.files == nil {
 			return plainOutcome{changed: true, reason: out.reason}, nil
 		}
-		if first.random != out.random || !maps.Equal(first.files, out.files) {
+		if first.random != out.random || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
 			return plainOutcome{changed: true, reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
@@ -109,7 +110,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows, random: result.Random}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, random: result.Random, goNotice: result.GoNotice}, nil
 }
 
 const plainManifest = `[package]
@@ -133,6 +134,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	written := map[string]string{
 		"Cargo.toml": fmt.Sprintf(plainManifest, name),
 		".gitignore": "/target/\n",
+	}
+	if o.plain.goNotice {
+		written["go-license.txt"] = string(goLicense)
 	}
 	if o.plain.random {
 		written["Cargo.toml"] += `

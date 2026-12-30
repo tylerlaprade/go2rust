@@ -670,3 +670,23 @@ func TestPlainInputModule(t *testing.T) {
 		t.Errorf("unexpected modules: %v", slices.Sorted(maps.Keys(files)))
 	}
 }
+
+func TestPlainGoNotice(t *testing.T) {
+	files := plainPrograms(t, "files")
+	values := plainPrograms(t, "values")
+	for _, sample := range []struct {
+		source string
+		notice bool
+	}{{files["lines"], true}, {values["growth"], true}, {values["ascii_names"], false}} {
+		out := filepath.Join(t.TempDir(), "out")
+		if _, err := printedBy(t, func() error {
+			return writeProgram(sample.source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		written := readTree(t, out)
+		if (written["go-license.txt"] == string(goLicense)) != sample.notice {
+			t.Errorf("unexpected Go notice for %s", sample.source)
+		}
+	}
+}
