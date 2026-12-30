@@ -9226,6 +9226,10 @@ run_xfail_test() {
     run_test "tests/taken_type_names_across_packages"
 }
 
+@test "text_direction_characters" {
+    run_test "tests/text_direction_characters"
+}
+
 @test "text_scanner_ascii85_image_color_from_source" {
     run_test "tests/text_scanner_ascii85_image_color_from_source"
 }
