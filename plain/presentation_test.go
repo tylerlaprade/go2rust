@@ -24,7 +24,7 @@ func TestProgramReads(t *testing.T) {
 		if len(out.Refusals) != 0 {
 			t.Fatal(out.Refusals)
 		}
-		s := out.Files[0].Rust
+		s := rendered(out)
 		for _, w := range tc.want {
 			if !strings.Contains(s, w) {
 				t.Errorf("missing %q", w)
@@ -55,7 +55,7 @@ func main(){
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	s := out.Files[0].Rust
+	s := rendered(out)
 	if !strings.Contains(s, "let found = m.contains_key(") || !strings.Contains(s, "let err = scan_uint(") {
 		t.Fatal(s)
 	}

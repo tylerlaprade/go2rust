@@ -135,19 +135,11 @@ func (e *writer) planScans() {
 
 func (e *writer) scanInput(c *ast.CallExpr) string {
 	name := e.scanName(c)
-	e.helpers["input"] = inputSource
 	var arg string
-	if len(c.Args) == 0 {
-		e.helpers["line_end"] = lineEnd
-	} else {
+	if len(c.Args) > 0 {
 		addr := c.Args[0].(*ast.UnaryExpr)
 		arg = "&mut " + e.name(e.object(addr.X))
-		e.helpers["first_input"] = firstInput
-		if name == "scan_line" {
-			e.helpers["line_end"] = lineEnd
-		}
 	}
-
 	call := name + "(" + arg + ")"
 	if _, ignored := e.parents[c].(*ast.ExprStmt); ignored && e.scanModes[name] != scanFull {
 		return "let _ = " + call
@@ -157,6 +149,13 @@ func (e *writer) scanInput(c *ast.CallExpr) string {
 
 func (e *writer) finishScans() {
 	for name, mode := range e.scanModes {
+		e.helpers["input"] = inputSource
+		if name != "scan_newline" {
+			e.helpers["first_input"] = firstInput
+		}
+		if name != "scan_uint" {
+			e.helpers["line_end"] = lineEnd
+		}
 		count, params, body := "", "", ""
 		if mode == scanFull {
 			e.failureType()
@@ -169,7 +168,7 @@ func (e *writer) finishScans() {
 			body = fmt.Sprintf(scanLine, count)
 		case "scan_newline":
 			if mode != scanFull {
-				e.helpers[name] = "fn scan_newline() -> std::io::Result<()> { with_input(line_end) }"
+				e.helpers[name] = "pub(super) fn scan_newline() -> std::io::Result<()> { with_input(line_end) }"
 				continue
 			}
 			body = "line_end(input)"
@@ -192,9 +191,9 @@ func (e *writer) finishScans() {
 			if name == "scan_newline" {
 				param = "_"
 			}
-			e.helpers[name] = fmt.Sprintf("fn %s(%s) -> (isize, Option<Failure>) { read_input(|input, %s| { %s }) }", name, params, param, body)
+			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> (isize, Option<Failure>) { read_input(|input, %s| { %s }) }", name, params, param, body)
 		} else {
-			e.helpers[name] = fmt.Sprintf("fn %s(%s) -> std::io::Result<()> { with_input(|input| { %s }) }", name, params, body)
+			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> std::io::Result<()> { with_input(|input| { %s }) }", name, params, body)
 		}
 	}
 }

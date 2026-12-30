@@ -1,6 +1,6 @@
 package plain
 
-const errorType = `type Failure = std::sync::Arc<dyn std::error::Error + Send + Sync>;`
+const errorType = `pub(super) type Failure = std::sync::Arc<dyn std::error::Error + Send + Sync>;`
 
 const contextError = `
 #[derive(Debug)]
@@ -24,7 +24,7 @@ impl std::error::Error for Context {
 `
 
 const wrapError = `
-fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
+pub(super) fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
     let message = match &cause {
         Some(error) => format!("{prefix}{error}"),
         None => format!("{prefix}%!w(<nil>)"),
@@ -34,7 +34,7 @@ fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
 `
 
 const isFailure = `
-fn is_failure(error: &Failure, target: &Failure) -> bool {
+pub(super) fn is_failure(error: &Failure, target: &Failure) -> bool {
     let mut current: Option<&dyn std::error::Error> = Some(error.as_ref());
     while let Some(e) = current {
         if std::ptr::addr_eq(e, target.as_ref()) { return true; }
@@ -45,7 +45,7 @@ fn is_failure(error: &Failure, target: &Failure) -> bool {
 `
 
 const sameFailure = `
-fn same_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
+pub(super) fn same_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
     match (error, target) {
         (Some(err), Some(cause)) => is_failure(err, cause),
         (None, None) => true,
@@ -55,13 +55,13 @@ fn same_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
 `
 
 const describeError = `
-fn describe(error: Option<&Failure>) -> String {
+pub(super) fn describe(error: Option<&Failure>) -> String {
     error.map_or_else(|| "<nil>".to_string(), |e| e.to_string())
 }
 `
 
 const strconvAtoi = `
-fn atoi(text: &str) -> (isize, Option<Failure>) {
+pub(super) fn atoi(text: &str) -> (isize, Option<Failure>) {
     let negative = text.starts_with('-');
     let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
     let limit = isize::MAX as usize + usize::from(negative);

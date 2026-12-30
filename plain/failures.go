@@ -177,7 +177,7 @@ func (e *writer) parseCause(which string) string {
 	if which == "ErrRange" {
 		name, message = "out_of_range", "value out of range"
 	}
-	e.helpers[name] = e.sentinelFunc(name, message)
+	e.helpers[name] = "pub(super) " + e.sentinelFunc(name, message)
 	return name + "()"
 }
 

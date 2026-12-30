@@ -10,6 +10,8 @@ import (
 	"go2rust/facts"
 )
 
+const cellImports = "use std::{cell::Cell, rc::Rc};"
+
 type recordPlan struct {
 	records     map[*types.Named]bool
 	projections map[*types.Var]bool
@@ -128,7 +130,7 @@ func (e *writer) cell(field *types.Var, s string) string {
 }
 
 func (e *writer) recordDefinition(name, prefix string, t *types.Struct) string {
-	e.helpers["cells"] = "use std::{cell::Cell, rc::Rc};"
+	e.helpers["cells"] = cellImports
 	var fields, copy, replace strings.Builder
 	for f := range t.Fields() {
 		key := e.name(f)

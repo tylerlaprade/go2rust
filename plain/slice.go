@@ -181,13 +181,10 @@ func (e *writer) needsRoom(appendTo *ast.AssignStmt) bool {
 	return false
 }
 
-func (e *writer) viewType() string {
-	e.helpers["cells"] = "use std::{cell::Cell, rc::Rc};"
-	return "IntSlice"
-}
+const sliceName = "IntSlice"
 
 func (e *writer) newView(x ast.Expr) string {
-	name := e.viewType()
+	name := sliceName
 	switch v := x.(type) {
 	case *ast.CompositeLit:
 		e.methods.list = true

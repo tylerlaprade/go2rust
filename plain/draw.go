@@ -12,7 +12,7 @@ func (e *writer) draw(c *ast.CallExpr) string {
 }
 
 const entries = `
-fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)> {
+pub(super) fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)> {
     let n = table.len();
     let start = if n == 0 { 0 } else { fastrand::usize(0..n) };
     table.iter().cycle().skip(start).take(n)

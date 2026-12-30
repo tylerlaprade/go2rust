@@ -24,7 +24,7 @@ func main(){
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	s := out.Files[0].Rust
+	s := rendered(out)
 	for _, want := range []string{"let mut a = IntSlice::new", "let b = a.view", "let p = b.pointer", "a.append([7])", "p.set(8)", "n - 1)", "let (x, err) = atoi", "is_failure(err, &out_of_range())", "exit(2)"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("missing %q", want)
@@ -44,7 +44,7 @@ func TestSharedGrowthIsObservable(t *testing.T) {
 	for _, use := range []string{"fmt.Println(cap(a))", "b:=a[:3];fmt.Println(b[2])", "p:=&a[0];a=append(a,3);fmt.Println(p==&a[0])"} {
 		p := checked(t, "package main\nimport \"fmt\"\nfunc main(){a:=[]int{1};a=append(a,2);"+use+"}")
 		out := Emit(p)
-		if len(out.Refusals) != 0 || !strings.Contains(out.Files[0].Rust, "const SIZES") {
+		if len(out.Refusals) != 0 || !strings.Contains(rendered(out), "const SIZES") {
 			t.Errorf("missing size classes for %s: %v", use, out.Refusals)
 		}
 	}

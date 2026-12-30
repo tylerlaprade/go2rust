@@ -83,3 +83,11 @@ func main(){var values [33]small; values[32]++}`)
 		t.Fatal(rust)
 	}
 }
+
+func rendered(out Translation) string {
+	s := out.Files[0].Rust
+	for _, text := range out.Helpers {
+		s += "\n" + text
+	}
+	return s
+}

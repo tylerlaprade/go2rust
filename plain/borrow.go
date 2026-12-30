@@ -80,7 +80,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 		case e.loans[e.object(x)]:
 			args[i] = e.expr(x)
 		case e.view(x):
-			args[i] = "&" + e.expr(x) + ".iter().map(Cell::get).collect::<Vec<_>>()"
+			args[i] = "&" + e.expr(x) + ".iter().map(std::cell::Cell::get).collect::<Vec<_>>()"
 		default:
 			args[i] = "&" + strings.TrimPrefix(e.expr(x), "vec!")
 		}

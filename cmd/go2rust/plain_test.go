@@ -603,3 +603,16 @@ func TestPlainPromptIsFlushed(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPlainInputModule(t *testing.T) {
+	src := plainPrograms(t, "input")["questions"]
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	files := readTree(t, out)
+	main, input := files["src/main.rs"], files["src/input.rs"]
+	if !strings.Contains(main, "mod input;") || strings.Contains(main, "fn scan_") || !strings.Contains(input, "pub(super) fn scan_line(") || !strings.Contains(main, "use std::io::{self, Write};") || !strings.Contains(main, "io::stdout()") {
+		t.Errorf("unexpected modules: %v", slices.Sorted(maps.Keys(files)))
+	}
+}

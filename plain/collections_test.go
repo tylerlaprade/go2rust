@@ -14,7 +14,7 @@ func main(){m:=map[string]uint{"x":3};for i:=0;i<3;i++{fmt.Println(add(m),rand.I
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	rust := out.Files[0].Rust
+	rust := rendered(out)
 	for _, want := range []string{"&HashMap<String, usize>", "entries(prices)", "add(&m)", "fastrand::isize(0..1)", ".cycle().skip(", "fastrand::usize(0..n)"} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %s in %s", want, rust)
@@ -51,7 +51,7 @@ func main(){weights:=map[string]int{"a":1,"b":2};for k,v:=range weights{fmt.Prin
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	s := out.Files[0].Rust
+	s := rendered(out)
 	if !strings.Contains(s, "in &weights") || !strings.Contains(s, "in weights.keys()") || strings.Contains(s, "fn entries") {
 		t.Fatal(s)
 	}
@@ -79,7 +79,7 @@ func main(){first:=0;m:=map[int]int{1:1,2:2};for k:=range m{_ = k;`+test.body+`}
 		if len(out.Refusals) != 0 {
 			t.Fatal(out.Refusals)
 		}
-		if strings.Contains(out.Files[0].Rust, "fn entries") != test.pick {
+		if strings.Contains(rendered(out), "fn entries") != test.pick {
 			t.Errorf("unexpected traversal for %s", test.body)
 		}
 	}

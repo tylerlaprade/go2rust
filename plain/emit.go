@@ -19,6 +19,7 @@ import (
 
 type Translation struct {
 	Files     []File
+	Helpers   map[string]string
 	Overflows bool
 	Random    bool
 	Refusals  []Refusal
@@ -85,6 +86,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	var files []File
+	helpers := map[string]string{}
 	var random bool
 	for i, j := range judges {
 		p := j.Package
@@ -116,27 +118,71 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.finishConstants(files[start:])
 		random = random || e.random
 		e.finishSlices()
-		e.finishScans()
-		if use := e.helpers["write"]; use != "" {
-			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+use+"\n\n", 1)
-			delete(e.helpers, "write")
-		}
-		if e.maps {
-			files[start].Rust = strings.Replace(files[start].Rust, fileStart, fileStart+"use std::collections::HashMap;\n\n", 1)
-		}
-		for _, key := range slices.Sorted(maps.Keys(e.helpers)) {
-			files[len(files)-1].helpers += "\n" + e.helpers[key] + "\n"
-		}
+		e.modules(&files[start], names, helpers)
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
 	overflows := finish(files)
-	for i := range files {
-		files[i].Rust += files[i].helpers
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random}
+}
+
+func (e *writer) modules(first *File, names []string, helpers map[string]string) {
+	var imports []string
+	if e.maps {
+		imports = append(imports, "use std::collections::HashMap;")
 	}
-	return Translation{Files: files, Overflows: overflows, Random: random}
+	for _, key := range []string{"write", "cells"} {
+		if use := e.helpers[key]; use != "" {
+			imports = append(imports, use)
+			delete(e.helpers, key)
+		}
+	}
+	onlyScans := len(e.helpers) == 0
+	e.finishScans()
+	if len(e.helpers) > 0 {
+		name := "helpers"
+		if onlyScans {
+			name = "input"
+		}
+		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
+			name += "_"
+		}
+		path := name + ".rs"
+		if !first.Main {
+			path = first.Module + "/" + path
+		}
+		var body strings.Builder
+		if e.helpers["entries"] != "" {
+			body.WriteString("use std::collections::HashMap;\n")
+		}
+		if e.helpers["slice"] != "" {
+			body.WriteString(cellImports + "\n")
+		}
+		for _, key := range slices.Sorted(maps.Keys(e.helpers)) {
+			body.WriteString("\n" + strings.TrimSpace(e.helpers[key]) + "\n")
+		}
+		helpers[path] = body.String()
+		first.helperModule = name
+		for key := range e.helpers {
+			switch key {
+			case "failure":
+				first.helperItems = append(first.helperItems, "Failure")
+			case "slice":
+				first.helperItems = append(first.helperItems, sliceName, "Element")
+			default:
+				if strings.HasPrefix(strings.TrimSpace(e.helpers[key]), "pub(super) fn ") {
+					first.helperItems = append(first.helperItems, key)
+				}
+			}
+		}
+		slices.Sort(first.helperItems)
+
+	}
+	if len(imports) > 0 {
+		first.Rust = strings.Replace(first.Rust, fileStart, fileStart+strings.Join(imports, "\n")+"\n\n", 1)
+	}
 }
 
 func finish(files []File) bool {
@@ -155,6 +201,19 @@ func finish(files []File) bool {
 		var b strings.Builder
 		write(&b, p.files[i])
 		files[i].Rust = b.String() + ends[i]
+		if f.helperModule != "" {
+			var used []string
+			for _, key := range f.helperItems {
+				for k, source := range files {
+					if source.Package == f.Package && names(p.files[k], key) {
+						used = append(used, key)
+						break
+					}
+				}
+			}
+			imports := fmt.Sprintf("mod %s;\n\nuse %s::{%s};\n", f.helperModule, f.helperModule, strings.Join(used, ", "))
+			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+imports, 1)
+		}
 		if f.Main {
 			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+allowed(p.named()), 1)
 		}
@@ -432,11 +491,13 @@ func (e *writer) function(d *ast.FuncDecl) string {
 }
 
 type File struct {
-	Module, Rust, helpers string
-	Package               *packages.Package
-	Source                *ast.File
-	Comments              map[token.Pos][]*ast.CommentGroup
-	Main                  bool
+	Module, Rust string
+	helperModule string
+	helperItems  []string
+	Package      *packages.Package
+	Source       *ast.File
+	Comments     map[token.Pos][]*ast.CommentGroup
+	Main         bool
 }
 
 func allowed(names []string) string {

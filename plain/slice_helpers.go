@@ -52,7 +52,7 @@ func (e *writer) finishSlices() {
 
 const sliceType = `
 #[derive(Clone)]
-struct IntSlice {
+pub(super) struct IntSlice {
     data: Rc<[Cell<isize>]>,
     start: usize,
     length: usize,
@@ -68,13 +68,13 @@ impl std::ops::Deref for IntSlice {
 `
 
 const sliceCapacity = `
-    fn capacity(&self) -> usize {
+    pub(super) fn capacity(&self) -> usize {
         self.data.len() - self.start
     }
 `
 
 const sliceMake = `
-    fn new(length: usize, room: Option<usize>) -> Self {
+    pub(super) fn new(length: usize, room: Option<usize>) -> Self {
         let room = room.unwrap_or(length);
         assert!(length <= room);
         Self { data: vec![Cell::new(0); room].into(), start: 0, length }
@@ -90,7 +90,7 @@ impl From<Vec<isize>> for IntSlice {
 `
 
 const sliceView = `
-    fn view(&self, low: usize, high: usize) -> Self {
+    pub(super) fn view(&self, low: usize, high: usize) -> Self {
         assert!(low <= high && high <= self.capacity());
         Self { data: self.data.clone(), start: self.start + low, length: high - low }
     }
@@ -98,7 +98,7 @@ const sliceView = `
 
 const slicePointer = `
 #[derive(Clone)]
-struct Element {
+pub(super) struct Element {
     data: Rc<[Cell<isize>]>,
     index: usize,
 }
@@ -119,14 +119,14 @@ impl std::ops::Deref for Element {
 `
 
 const sliceAddress = `
-    fn pointer(&self, index: usize) -> Element {
+    pub(super) fn pointer(&self, index: usize) -> Element {
         assert!(index < self.length);
         Element { data: self.data.clone(), index: self.start + index }
     }
 `
 
 const sliceAppend = `
-    fn append<const N: usize>(&mut self, values: [isize; N]) {
+    pub(super) fn append<const N: usize>(&mut self, values: [isize; N]) {
         let end = self.length.checked_add(N).unwrap();
         if end > self.capacity() {
             let room = %s;

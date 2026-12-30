@@ -20,8 +20,8 @@ func main(){a:=make([]int,1,3); b:=a[0:3]; p:=&b[0]; a=append(a,9); *p=7;fmt.Pri
 		t.Fatal(out.Refusals)
 	}
 	for _, want := range []string{"Rc<[Cell<isize>]>", "a.view(", "a.append(", "a.capacity()", "b.pointer("} {
-		if !strings.Contains(out.Files[0].Rust, want) {
-			t.Errorf("missing %s in %s", want, out.Files[0].Rust)
+		if !strings.Contains(rendered(out), want) {
+			t.Errorf("missing %s in %s", want, rendered(out))
 		}
 	}
 }

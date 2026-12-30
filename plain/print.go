@@ -167,8 +167,8 @@ func (e *writer) prompt(d *display) string {
 		d.WriteString(line)
 		return d.write("println")
 	}
-	e.helpers["write"] = "use std::io::Write;"
-	return d.write("print") + ";\nstd::io::stdout().flush().unwrap()"
+	e.helpers["write"] = "use std::io::{self, Write};"
+	return d.write("print") + ";\nio::stdout().flush().unwrap()"
 }
 
 func (e *writer) sprintf(c *ast.CallExpr) string {

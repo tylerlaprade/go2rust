@@ -439,7 +439,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		return s
 	}
 	if e.view(loop.X) {
-		return s + ".iter().map(Cell::get)"
+		return s + ".iter().map(std::cell::Cell::get)"
 	}
 	if !needsClone(t.Elem()) {
 		return s + ".iter().copied()"

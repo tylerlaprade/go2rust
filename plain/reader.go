@@ -155,14 +155,14 @@ func (e *writer) print(c *ast.CallExpr) string {
 }
 
 const splitBytes = `
-fn split_after(bytes: &[u8], sep: u8) -> impl Iterator<Item = &[u8]> {
+pub(super) fn split_after(bytes: &[u8], sep: u8) -> impl Iterator<Item = &[u8]> {
     let last = bytes.is_empty() || bytes.last() == Some(&sep);
     bytes.split_inclusive(move |&b| b == sep).chain(last.then_some(&bytes[bytes.len()..]))
 }
 `
 
 const writeBytes = `
-fn write_bytes(bytes: &[u8]) {
+pub(super) fn write_bytes(bytes: &[u8]) {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
     #[cfg(windows)]

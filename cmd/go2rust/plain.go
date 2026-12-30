@@ -88,7 +88,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		return plainOutcome{reason: strings.Join(reasons, "\n")}, nil
 	}
-	written := map[string]string{}
+	written := result.Helpers
 	for _, file := range result.Files {
 		for _, at := range slices.Sorted(maps.Keys(file.Comments)) {
 			var above strings.Builder

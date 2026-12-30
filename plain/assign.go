@@ -28,7 +28,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			typ = "usize"
 		}
 		if e.view(id) {
-			typ = e.viewType()
+			typ = sliceName
 		}
 		if e.shared(v) {
 			typ = "Rc<" + typ + ">"
