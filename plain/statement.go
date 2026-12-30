@@ -39,6 +39,11 @@ func (e *writer) statements(list []ast.Stmt) string {
 				}
 			}
 			if read, ok := e.reads[assign]; ok {
+				if read.used {
+					b.WriteString(e.resultBranch(assign, read))
+					i++
+					continue
+				}
 				bind := "let Ok(" + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
@@ -167,7 +172,7 @@ func (e *writer) withInit(init ast.Stmt, body string) string {
 
 func (e *writer) stmt(s ast.Stmt) string {
 	switch v := s.(type) {
-	case nil, *ast.EmptyStmt:
+	case nil, *ast.EmptyStmt, *ast.DeferStmt:
 		return ""
 	case *ast.LabeledStmt:
 		return e.stmt(v.Stmt)

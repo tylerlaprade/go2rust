@@ -76,6 +76,11 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case e.byteText[e.textParameter(c, x)]:
+			args[i] = e.expr(x)
+			if !e.byteValue(x) {
+				args[i] += ".as_bytes()"
+			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.drawn[fn.Signature().Params().At(i)]:
 			if list := e.lastIndex(x); list != nil {
 				args[i] = e.lengthOf(list) + ".checked_sub(1).unwrap()"

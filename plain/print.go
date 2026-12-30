@@ -16,6 +16,10 @@ func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
 		"time.Sleep":         (*writer).sleep,
 		"math/rand.Intn":     (*writer).draw,
+		"os.Open":            (*writer).openFile,
+		"bufio.NewScanner":   (*writer).newScanner,
+		"bufio.Scan":         (*writer).scannerCall,
+		"bufio.Text":         (*writer).scannerCall,
 		"os.ReadFile":        (*writer).readFile,
 		"strings.SplitAfter": (*writer).splitAfter,
 		"fmt.Scan":           (*writer).scanInput,
@@ -121,6 +125,9 @@ func (d *display) write(macro string) string {
 }
 
 func (e *writer) println(c *ast.CallExpr) string {
+	if code := e.bytePrint(c, true); code != "" {
+		return code
+	}
 	var d display
 	for i, a := range c.Args {
 		if i > 0 {

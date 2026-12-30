@@ -5,7 +5,6 @@ import (
 	"go/constant"
 	"go/types"
 	"strconv"
-	"strings"
 )
 
 type readerPlan struct {
@@ -96,13 +95,15 @@ func (j *judge) readerUse(id *ast.Ident) bool {
 }
 
 func (e *writer) readFile(c *ast.CallExpr) string {
-	var path string
-	if idx, ok := c.Args[0].(*ast.IndexExpr); ok && e.isArgList(idx.X) {
-		path = "std::env::args_os().nth(" + e.index(idx.Index) + ").unwrap()"
-	} else {
-		path = e.ref(c.Args[0])
+	if e.isArgIndex(c.Args[0]) {
+		return "std::fs::read(" + e.expr(c.Args[0]) + ")"
 	}
-	return "std::fs::read(" + path + ")"
+	return "std::fs::read(" + e.ref(c.Args[0]) + ")"
+}
+
+func (j *judge) isArgIndex(x ast.Expr) bool {
+	idx, ok := ast.Unparen(x).(*ast.IndexExpr)
+	return ok && j.isArgList(idx.X)
 }
 
 func (e *writer) splitAfter(c *ast.CallExpr) string {
@@ -122,36 +123,17 @@ func (e *writer) print(c *ast.CallExpr) string {
 	if len(c.Args) == 0 {
 		return ""
 	}
-	raw := false
+	if code := e.bytePrint(c, false); code != "" {
+		return code
+	}
+	var d display
 	for _, x := range c.Args {
-		if e.raw[e.object(x)] {
-			raw = true
-		}
+		d.show(e, x, "{}")
 	}
-	if !raw {
-		var d display
-		for _, x := range c.Args {
-			d.show(e, x, "{}")
-		}
-		if d.Len() == 0 {
-			return ""
-		}
-		return e.prompt(c, &d)
+	if d.Len() == 0 {
+		return ""
 	}
-	var parts []string
-	for _, x := range c.Args {
-		part := e.expr(x)
-		if !e.raw[e.object(x)] {
-			part += ".as_bytes()"
-		}
-		parts = append(parts, part)
-	}
-	bytes := parts[0]
-	if len(parts) > 1 {
-		bytes = "&[" + strings.Join(parts, ", ") + "].concat()"
-	}
-	e.helpers["write_bytes"] = writeBytes
-	return "write_bytes(" + bytes + ")"
+	return e.prompt(c, &d)
 }
 
 const splitBytes = `

@@ -98,6 +98,10 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 		}
 	}
 	for _, f := range p.Syntax {
+		j.indexParents(f)
+	}
+	j.planFiles()
+	for _, f := range p.Syntax {
 		j.file(f)
 	}
 	j.callsItself()
@@ -112,6 +116,7 @@ type judge struct {
 	recordPlan
 	slicePlan
 	readerPlan
+	filePlan
 	*packages.Package
 	loans     map[types.Object]bool
 	local     map[string]string
@@ -156,14 +161,7 @@ func (j *judge) callsItself() {
 	}
 }
 
-func (j *judge) file(f *ast.File) {
-	for _, group := range f.Comments {
-		for _, c := range group.List {
-			if strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(c.Text, "//go:build") {
-				j.no(c, "it tells Go's compiler something")
-			}
-		}
-	}
+func (j *judge) indexParents(f *ast.File) {
 	var way []ast.Node
 	ast.Inspect(f, func(n ast.Node) bool {
 		if n == nil {
@@ -176,7 +174,16 @@ func (j *judge) file(f *ast.File) {
 		way = append(way, n)
 		return true
 	})
-	j.planReader(f)
+}
+
+func (j *judge) file(f *ast.File) {
+	for _, group := range f.Comments {
+		for _, c := range group.List {
+			if strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(c.Text, "//go:build") {
+				j.no(c, "it tells Go's compiler something")
+			}
+		}
+	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if imp, ok := n.(*ast.ImportSpec); ok {
 			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) {
@@ -289,6 +296,10 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
 		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.DeferStmt:
+		if !j.handles[n] {
+			j.no(n, "the deferred call needs saved arguments and reverse order at exit")
+		}
 	case *ast.GoStmt:
 		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
@@ -426,8 +437,11 @@ func (j *judge) changed(e ast.Expr) {
 }
 
 func (j *judge) expression(e ast.Expr) {
+	if j.handles[e] {
+		return
+	}
 	if id, ok := e.(*ast.Ident); ok {
-		if j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
+		if j.fileUse(id) || j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
 			return
 		}
 		if v := j.TypesInfo.Defs[id]; j.owners[v] {
@@ -485,7 +499,7 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "it takes any number of arguments")
 		}
 	case *ast.SliceExpr:
-		if (!j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
+		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
@@ -706,7 +720,8 @@ func (j *judge) call(c *ast.CallExpr) {
 			return
 		}
 	}
-	if j.functionName(c) == "os.ReadFile" {
+	switch j.functionName(c) {
+	case "os.Open", "bufio.NewScanner", "os.ReadFile":
 		return
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {

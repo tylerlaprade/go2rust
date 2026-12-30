@@ -95,6 +95,21 @@ type plainInput struct {
 	args   []string
 	stdin  string
 	shared bool
+	files  map[string]string
+}
+
+func TestPlainFiles(t *testing.T) {
+	inputs := []plainInput{{}}
+	for _, path := range []string{"", ".", "missing", "input/missing", "input", "empty", "terminated", "long"} {
+		inputs = append(inputs, plainInput{args: []string{path}, stdin: "   y\nrest", shared: true})
+	}
+	for _, data := range []string{strings.Repeat("x", 65535) + "\nend", strings.Repeat("x", 65535), strings.Repeat("x", 65536), "AλB\r\n\xffQ\x00\r"} {
+		inputs = append(inputs, plainInput{args: []string{"sample"}, files: map[string]string{"sample": data}})
+	}
+	if runtime.GOOS != "windows" {
+		inputs = append(inputs, plainInput{args: []string{"missing\xff"}})
+	}
+	comparePlain(t, plainPrograms(t, "files"), inputs, "dev", "release")
 }
 
 func TestPlainInput(t *testing.T) {
@@ -184,7 +199,9 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 			args := input.args
 			run := func(path string) (string, string, int, map[string]string, error) {
 				cwd := t.TempDir()
-				for file, data := range map[string]string{"input": "one\n\n\xff\ntwo", "empty": "", "terminated": "\r\nλ\n\n", "long": strings.Repeat("x", 65537) + "\x00\xe2\x82"} {
+				fixtures := map[string]string{"input": "one\n\n\xff\ntwo", "empty": "", "terminated": "\r\nλ\n\n", "long": strings.Repeat("x", 65537) + "\x00\xe2\x82"}
+				maps.Copy(fixtures, input.files)
+				for file, data := range fixtures {
 					if err := os.WriteFile(filepath.Join(cwd, file), []byte(data), 0600); err != nil {
 						return "", "", 0, nil, err
 					}

@@ -201,6 +201,16 @@ func (e *writer) newView(x ast.Expr) string {
 }
 
 func (e *writer) sliced(v *ast.SliceExpr) string {
+	if e.byteValue(v.X) {
+		low, high := "", ""
+		if v.Low != nil {
+			low = e.index(v.Low)
+		}
+		if v.High != nil {
+			high = e.index(v.High)
+		}
+		return "&" + e.expr(v.X) + "[" + low + ".." + high + "]"
+	}
 	if e.rangeTail(v) {
 		low := ""
 		if v.Low != nil {

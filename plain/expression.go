@@ -34,7 +34,7 @@ func (e *writer) value(x ast.Expr) string {
 	if e.borrowed(x) == textLiteral {
 		return s + ".to_string()"
 	}
-	if tv.Addressable() && e.clone(tv.Type) {
+	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return s + ".clone()"
 	}
 	return s
@@ -135,6 +135,9 @@ func (e *writer) expr(x ast.Expr) string {
 	case *ast.SliceExpr:
 		return e.sliced(v)
 	case *ast.IndexExpr:
+		if e.isArgList(v.X) {
+			return "std::env::args_os().nth(" + e.index(v.Index) + ").unwrap()"
+		}
 		if item := e.items[v]; item != "" {
 			return item
 		}
@@ -199,6 +202,9 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if e.byteValue(v) {
+			return "&[" + strings.Join(e.byteParts(v), ", ") + "].concat()"
+		}
 		if span, ok := e.draws[v]; ok {
 			e.random = true
 			return "fastrand::usize(" + e.name(span.low) + "..=" + e.name(span.high) + ")"
@@ -408,6 +414,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		name = e.name(e.TypesInfo.Uses[f])
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
+		if e.handles[c] {
+			return e.libraryCall(e.functionName(c), c)
+		}
 		if sel := e.TypesInfo.Selections[f]; sel != nil {
 			if sel.Kind() == types.MethodExpr {
 				name = e.rust(sel.Recv()) + "::" + e.name(obj)

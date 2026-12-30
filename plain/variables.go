@@ -18,7 +18,7 @@ type scope struct {
 	loops     int
 }
 
-var changers = strings.Fields("push extend entry insert remove append")
+var changers = strings.Fields("push extend entry insert remove append scan")
 
 func isAssignment(text string) bool {
 	return strings.HasSuffix(text, "=") && !slices.Contains([]string{"==", "!=", "<=", ">=", "..="}, text)

@@ -191,6 +191,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		first.helperModule = name
 		for key := range e.helpers {
 			switch key {
+			case "lines":
+				first.helperItems = append(first.helperItems, "Lines")
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
 			case "slice":
@@ -496,7 +498,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			name = "mut " + name
 		}
 		typ := e.rust(v.Type())
-		if e.dimensions[v] || e.drawn[v] {
+		if e.byteText[v] {
+			typ = "&[u8]"
+		} else if e.dimensions[v] || e.drawn[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
 			typ = "&[" + e.rust(list.Elem()) + "]"
