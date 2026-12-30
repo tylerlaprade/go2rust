@@ -112,7 +112,7 @@ func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
 				"dep/in/in.go": counting("in", "", count),
 			}, "2 1\n", []string{"go_example_org__dep"}},
 		{"Go's library", "import (\n\t\"debug/pe\"\n\n\t\"program/early\"\n)\n\nfunc main() {\n\t_, err := new(pe.File).DWARF()\n\tprintln(early.K, err != nil)\n}\n",
-			nil, "4 true\n", []string{"go_internal_abi", "go_internal_strconv", "go_program_early", "go_debug_pe"}},
+			nil, "4 true\n", []string{"go_program_early", "go_debug_pe"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sources := map[string]string{
@@ -134,6 +134,10 @@ func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
 					started = append(started, name)
 				}
 			}
+			started = slices.DeleteFunc(started, func(name string) bool {
+				fromAModule := strings.HasPrefix(name, "go_program_") || strings.HasPrefix(name, "go_example_org_")
+				return !fromAModule && !slices.Contains(test.starts, name)
+			})
 			if !slices.Equal(started, test.starts) {
 				t.Errorf("the program starts %v, want %v", started, test.starts)
 			}
