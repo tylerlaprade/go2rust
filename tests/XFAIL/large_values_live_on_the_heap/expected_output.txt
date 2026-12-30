@@ -1,3 +1,6 @@
+literal 0
+elements 0
+variable 0
 4 3
 4 5
 evaluated 1

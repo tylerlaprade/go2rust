@@ -6,8 +6,12 @@ import (
 )
 
 const (
-	size = 300 << 20
-	part = 128 << 10
+	size           = 64 << 20
+	large          = 300 << 20
+	pastEveryStack = 1200 << 20
+	part           = 128 << 10
+
+	compared = 64
 )
 
 type S struct {
@@ -20,9 +24,14 @@ type local struct {
 	a [size / 5]byte
 }
 
+type big struct {
+	p *int
+	a [large]byte
+}
+
 type largest struct {
 	p *int
-	a [1200 << 20]byte
+	a [pastEveryStack]byte
 }
 
 type P struct {
@@ -148,7 +157,7 @@ func recovered(at int) (n int) {
 	}()
 	var t table
 	t[at]++
-	return t.sum()
+	return int(t[at])
 }
 
 func generic[T any](x T, depth int) (n int) {
@@ -159,6 +168,9 @@ func generic[T any](x T, depth int) (n int) {
 		n = generic(x, depth-1)
 	}
 	for i, y := range copied {
+		if i == compared {
+			break
+		}
 		if any(y) == any(x) {
 			n += i + 1
 		}
@@ -166,9 +178,34 @@ func generic[T any](x T, depth int) (n int) {
 	return n
 }
 
+func literal(use bool, p *int) int {
+	if use {
+		s := &largest{p: p}
+		s.a[3] = 1
+		return int(s.a[3])
+	}
+	return 0
+}
+
+func elements(n int) int {
+	return len(make([][pastEveryStack]byte, n))
+}
+
+func variable(use bool, at int) int {
+	if use {
+		var a [pastEveryStack]byte
+		a[at] = 1
+		return int(a[at])
+	}
+	return 0
+}
+
 func main() {
 	n := 4
-	s := &largest{p: &n}
+	fmt.Println("literal", literal(n != 4, &n))
+	fmt.Println("elements", elements(n-4))
+	fmt.Println("variable", variable(n != 4, n))
+	s := &big{p: &n}
 	s.a[len(s.a)-1] = 3
 	fmt.Println(*s.p, s.a[len(s.a)-1])
 	t := new(S)
@@ -181,7 +218,7 @@ func main() {
 	fmt.Println(r[2], r[3], r[1] == [2]string{})
 	all := []*S{{p: &n}, nil}
 	fmt.Println(*all[0].p, all[0].a[1])
-	bytes := make([][4 * size]byte, 1)
+	bytes := make([][large]byte, 1)
 	bytes[0][5] = 6
 	made := make([]S, 2)
 	made[1].p = &n
@@ -198,7 +235,7 @@ func main() {
 	fmt.Println(*first.p, last(first), second.p == nil, second.a[len(second.a)-1], second == first)
 	done := make(chan byte)
 	go func() {
-		var rows [part * 4 * 1200]byte
+		var rows [part * 4 * 150]byte
 		rows[len(rows)-1] = 10
 		done <- rows[len(rows)-1]
 	}()
