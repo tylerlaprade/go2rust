@@ -103,7 +103,7 @@ func (e *writer) expr(x ast.Expr) string {
 			if e.local[obj.Pkg().Path()] != "" {
 				return "Some(" + e.name(obj) + "())"
 			}
-			return e.parseCause(obj.Name())
+			return "Some(" + e.parseCause(obj.Name()) + ")"
 		}
 		if e.projectedField(v) != nil {
 			return e.recordPlace(v) + ".get()"

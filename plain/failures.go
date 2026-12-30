@@ -124,7 +124,31 @@ func (e *writer) errorWrap(c *ast.CallExpr) string {
 func (e *writer) errorIs(c *ast.CallExpr) string {
 	e.failureType()
 	e.helpers["is_failure"] = isFailure
-	return "is_failure(" + e.errorRef(c.Args[0]) + ", " + e.errorRef(c.Args[1]) + ")"
+	err, target := c.Args[0], c.Args[1]
+	if e.borrowed(err) == byRef {
+		if e.borrowed(target) == byRef {
+			return "is_failure(" + e.expr(err) + ", " + e.expr(target) + ")"
+		}
+		if sentinel := e.sentinelRef(target); sentinel != "" {
+			return "is_failure(" + e.expr(err) + ", &" + sentinel + ")"
+		}
+	}
+	e.helpers["same_failure"] = sameFailure
+	return "same_failure(" + e.errorRef(err) + ", " + e.errorRef(target) + ")"
+}
+
+func (e *writer) sentinelRef(x ast.Expr) string {
+	obj := e.object(x)
+	if sel, ok := ast.Unparen(x).(*ast.SelectorExpr); ok {
+		obj = e.TypesInfo.Uses[sel.Sel]
+	}
+	if !isSentinel(obj) {
+		return ""
+	}
+	if obj.Pkg().Path() == "strconv" {
+		return e.parseCause(obj.Name())
+	}
+	return e.name(obj) + "()"
 }
 
 func (e *writer) describe(x ast.Expr) string {
@@ -154,7 +178,7 @@ func (e *writer) parseCause(which string) string {
 		name, message = "out_of_range", "value out of range"
 	}
 	e.helpers[name] = e.sentinelFunc(name, message)
-	return "Some(" + name + "())"
+	return name + "()"
 }
 
 func (j *judge) errorDestination(x ast.Expr) bool {
@@ -212,6 +236,7 @@ func (e *writer) messageGuard(branch *ast.IfStmt) types.Object {
 		case "fmt.Println", "fmt.Printf", "fmt.Sprintf":
 			displayed = true
 		case "errors.Is":
+			displayed = true
 		default:
 			return nil
 		}

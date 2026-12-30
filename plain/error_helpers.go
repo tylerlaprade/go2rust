@@ -34,14 +34,23 @@ fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
 `
 
 const isFailure = `
-fn is_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
-    let Some(target) = target else { return error.is_none() };
-    let mut current: Option<&dyn std::error::Error> = error.map(|e| e.as_ref() as _);
+fn is_failure(error: &Failure, target: &Failure) -> bool {
+    let mut current: Option<&dyn std::error::Error> = Some(error.as_ref());
     while let Some(e) = current {
         if std::ptr::addr_eq(e, target.as_ref()) { return true; }
         current = e.source();
     }
     false
+}
+`
+
+const sameFailure = `
+fn same_failure(error: Option<&Failure>, target: Option<&Failure>) -> bool {
+    match (error, target) {
+        (Some(err), Some(cause)) => is_failure(err, cause),
+        (None, None) => true,
+        (Some(_), None) | (None, Some(_)) => false,
+    }
 }
 `
 
