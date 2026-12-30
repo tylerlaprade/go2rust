@@ -36,7 +36,7 @@ func declaresType(pkg *types.Package, name string) bool {
 // a function, where runtimeType's names are the runtime's.
 func localTypeIdent(name string) string {
 	switch name {
-	case "Func", "Map", "Slice":
+	case "Empty", "Func", "Map", "Slice":
 		return name + "_"
 	}
 	return ident(name)
@@ -45,7 +45,7 @@ func localTypeIdent(name string) string {
 // prelude imports what rust names.
 func (e *Emitter) prelude(rust string) string {
 	names := ""
-	for _, name := range []string{"Func", "Map", "Slice"} {
+	for _, name := range []string{"Empty", "Func", "Map", "Slice"} {
 		if !declaresType(e.pkg, name) && namesWord(rust, name) {
 			names += ", " + name
 		}
@@ -147,8 +147,7 @@ func (e *Emitter) rustType(t types.Type) string {
 		return "Iface"
 	case *types.Struct:
 		if t.NumFields() == 0 {
-			// struct{} carries nothing, as () does.
-			return "()"
+			return e.runtimeType("Empty")
 		}
 		// Generic over its fields' types but its fixed fields'
 		// (anonStruct).

@@ -526,7 +526,7 @@ impl GoHash for f32 {
         h.write_u32(v.to_bits())
     }
 }
-impl GoHash for () {
+impl GoHash for crate::Empty {
     fn go_hash(&self, _h: &mut dyn Hasher) {}
 }
 impl GoHash for crate::string::GoString {

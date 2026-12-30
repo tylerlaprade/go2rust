@@ -9974,6 +9974,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/embedded_local_aliases_name_their_types"
 }
 
+@test "XFAIL: empty_structs_and_no_results" {
+    run_xfail_test "tests/XFAIL/empty_structs_and_no_results"
+}
+
 @test "XFAIL: encoding_gob_round_trip" {
     run_xfail_test "tests/XFAIL/encoding_gob_round_trip"
 }

@@ -45,9 +45,31 @@ func unqualified(list []*node) []*node {
 			list[i+2].space = list[i].space
 			i += 2
 		}
+		if made, used := unit(list[i:]); used > 0 {
+			out = append(out, made...)
+			i += used - 1
+			continue
+		}
 		out = append(out, list[i])
 	}
 	return out
+}
+
+func unit(list []*node) ([]*node, int) {
+	used := 1
+	switch {
+	case matches(list, "->", "Empty"):
+		return nil, 2
+	case matches(list, "Empty", "{"):
+		used = 2
+	case matches(list, "Empty", "::", "zero", "("):
+		used = 4
+	case !matches(list, "Empty"):
+		return nil, 0
+	}
+	made := code("()")
+	made[0].space = list[0].space
+	return made, used
 }
 
 func (s *swaps) start(list []*node) ([]*node, int) {
@@ -165,6 +187,8 @@ func zeroOf(t []*node) []*node {
 			if inner := zeroOf(t[0].kids[:len(t[0].kids)-2]); len(inner) == 1 {
 				return code("[$; $]", inner, t[0].kids[len(t[0].kids)-1:])
 			}
+		case t[0].text == "(" && len(t[0].kids) == 0:
+			return code("()")
 		case t[0].text == "bool":
 			return code("false")
 		case t[0].text == "f32" || t[0].text == "f64":
@@ -422,7 +446,7 @@ var (
 	readMethods = strings.Fields("runes get_ok range")
 
 	borrowing     = strings.Fields("len get_ok update delete range runes")
-	replacedNames = strings.Fields("GoString Slice Map nil into main_go")
+	replacedNames = strings.Fields("GoString Slice Map Empty nil into main_go")
 )
 
 var temporary = regexp.MustCompile(`^(?:a|arg|by|case|k|old|t|tag|v|value)[0-9]*$|^result[0-9]+_$`)

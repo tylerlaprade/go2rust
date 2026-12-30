@@ -127,6 +127,7 @@ var runtimeNamesByGo = []struct{ names, source string }{
 	{"variadic", `func f(n ...int) int { return len(n) }; var x = f(1)`},
 	{"Slice::from_raw_ptr Slice::data", `import "unsafe"; func f(p *int, s []int) (*int, []int) { return unsafe.SliceData(s), unsafe.Slice(p, 2) }`},
 	{"Map", `var x map[string]int`},
+	{"Empty", `var x struct{}`},
 	{"Map::from", `var x = map[string]int{"a": 1}`},
 	{"GoValue", `func f[T any](v T) T { return v }`},
 	{"GoEq", `func f[T comparable](a, b T) bool { return a == b }`},

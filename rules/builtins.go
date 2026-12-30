@@ -564,9 +564,6 @@ func (e *Emitter) structLit(x *ast.CompositeLit, t types.Type, st *types.Struct)
 		fields = append(fields, listItem(el, fieldValue(st, i, e.fieldElement(el, t, ft))))
 	}
 	name := e.rustType(t)
-	if name == "()" {
-		return "()"
-	}
 	if i := strings.Index(name, "<"); i >= 0 {
 		// The type arguments, which fields left zero do not give.
 		name = name[:i] + "::" + name[i:]

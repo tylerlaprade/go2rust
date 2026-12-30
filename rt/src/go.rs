@@ -1068,8 +1068,7 @@ fn function_descriptor(id: TypeId, layout: &ValueLayout, ptr: Option<PtrTo>, par
 }
 
 /// What a function returns: nothing (`()`), one value, or a tuple of
-/// several. (So `func() struct{}` is described as `func()`: the one Go
-/// result type that is `()`.)
+/// several.
 pub trait Results: Sized + 'static {
     fn types() -> Vec<&'static Type>;
     fn to_ifaces(self) -> Vec<Iface>;
@@ -1078,27 +1077,28 @@ pub trait Results: Sized + 'static {
 
 const WRONG_COUNT: &str = "reflect: wrong return count from function created by MakeFunc";
 
-impl<R: GoType> Results for R {
+impl Results for () {
     fn types() -> Vec<&'static Type> {
-        if TypeId::of::<R>() == TypeId::of::<()>() {
-            Vec::new()
-        } else {
-            vec![R::go_type()]
-        }
+        Vec::new()
     }
 
     fn to_ifaces(self) -> Vec<Iface> {
-        if TypeId::of::<R>() == TypeId::of::<()>() {
-            Vec::new()
-        } else {
-            vec![Iface::new(self)]
-        }
+        Vec::new()
+    }
+
+    fn from_ifaces(_: Vec<Iface>) {}
+}
+
+impl<R: GoType> Results for R {
+    fn types() -> Vec<&'static Type> {
+        vec![R::go_type()]
+    }
+
+    fn to_ifaces(self) -> Vec<Iface> {
+        vec![Iface::new(self)]
     }
 
     fn from_ifaces(results: Vec<Iface>) -> Self {
-        if TypeId::of::<R>() == TypeId::of::<()>() {
-            return Iface::new(()).assert::<R>();
-        }
         R::from_arg(results.into_iter().next().expect(WRONG_COUNT))
     }
 }
@@ -1189,10 +1189,9 @@ func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15,
 func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31);
 func_go_types!(A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11, A12, A13, A14, A15, A16, A17, A18, A19, A20, A21, A22, A23, A24, A25, A26, A27, A28, A29, A30, A31, A32);
 
-/// struct{}, which carries nothing, as () does.
-impl GoType for () {
+impl GoType for crate::Empty {
     fn go_type() -> &'static Type {
-        describe_comparable::<()>("struct {}", "", Kind::Struct, 0, Vec::new, Parts::Struct(Vec::new))
+        describe_comparable::<crate::Empty>("struct {}", "", Kind::Struct, 0, Vec::new, Parts::Struct(Vec::new))
     }
 }
 

@@ -279,7 +279,7 @@ func TestNamesGeneratedCodeWritesInFullStayAsTheyAre(t *testing.T) {
 		"Unpin", "Drop", "FnMut", "FnOnce", "AsRef", "AsMut", "Into", "From", "Default", "Iterator", "Extend",
 		"IntoIterator", "DoubleEndedIterator", "ExactSizeIterator", "Eq", "PartialEq", "Ord", "PartialOrd",
 		"TryFrom", "TryInto", "FromIterator", "Hash", "Debug", "Arc", "drop", "clone", "copy", "recover",
-		"char", "str", "u128", "i128", "core", "alloc", "Map", "Func", "Slice",
+		"char", "str", "u128", "i128", "core", "alloc", "Map", "Func", "Slice", "Empty",
 	} {
 		if got := ident(name); got != name {
 			t.Errorf("ident(%q) = %q, and a Go name stays as it is", name, got)
@@ -292,7 +292,7 @@ func TestNamesGeneratedCodeWritesInFullStayAsTheyAre(t *testing.T) {
 
 func TestMembersKeepGoNames(t *testing.T) {
 	names := slices.Concat(caseNames(t, "isRuntimeName"), caseNames(t, "isRustName"), caseNames(t, "isEmitterName"),
-		[]string{"String", "Ok", "Err", "GoString", "error", "Map", "Slice", "Func", "go_type", "go_hash", "go_div", "main_go", "_types", "clone", "eq", "zero", "load", "is_nil"})
+		[]string{"String", "Ok", "Err", "GoString", "error", "Map", "Slice", "Func", "Empty", "go_type", "go_hash", "go_div", "main_go", "_types", "clone", "eq", "zero", "load", "is_nil"})
 	slices.Sort(names)
 	for _, name := range slices.Compact(names) {
 		if token.IsKeyword(name) {
@@ -323,7 +323,7 @@ func f(s S[int], n N, p *P, i I) { n.NAME(); p.NAME(); i.NAME(); s.NAME++ }
 }
 
 func TestLocalsKeepTypeAndCrateNames(t *testing.T) {
-	names := slices.Concat(caseNames(t, "isRustName"), caseNames(t, "isRuntimeName"), []string{"str", "String", "Map", "Slice", "Func", "file_go", "_types"})
+	names := slices.Concat(caseNames(t, "isRustName"), caseNames(t, "isRuntimeName"), []string{"str", "String", "Map", "Slice", "Func", "Empty", "file_go", "_types"})
 	for _, name := range names {
 		switch name {
 		case "Some", "None", "Variadic", "error", "copy_string", "nil", "defer_scope", "select":

@@ -1085,7 +1085,7 @@ fn copying_shared_storage() {
     assert_eq!(copy(&all, &all), 5);
     assert_eq!(copy(&all, &Slice::zero()), 0);
     assert_eq!(copy(&Slice::zero(), &all), 0);
-    let empty = Slice::<()>::make(7, 7);
+    let empty = Slice::<gort::Empty>::make(7, 7);
     assert_eq!(copy(&empty, &empty), 7);
     let bytes = Slice::<u8>::make(2, 2);
     assert_eq!(copy_string(&bytes, &GoString::lit_bytes(b"a\xffb")), 2);
