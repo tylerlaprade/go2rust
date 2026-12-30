@@ -93,26 +93,28 @@ func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
 	}
 	const count = "\tm := map[rune]int{}\n\tfor _, r := range s {\n\t\tm[r]++\n\t}\n\treturn len(m)\n"
 	for _, test := range []struct {
-		name, main string
-		more       map[string]string
-		want       string
-		starts     []string
+		name, main            string
+		more                  map[string]string
+		want                  string
+		starts                []string
+		dependsOnTheProcessor []string
 	}{
 		{"a library", "import (\n\t\"example.org/dep\"\n\t\"program/early\"\n)\n\nfunc main() { println(early.K, dep.Count(\"zz\")) }\n",
-			map[string]string{"dep/dep.go": counting("dep", "", count)}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}},
+			map[string]string{"dep/dep.go": counting("dep", "", count)}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}, nil},
 		{"a library behind another", "import (\n\t\"example.org/dep\"\n\t\"program/early\"\n)\n\nfunc main() { println(early.K, dep.Count(\"zz\")) }\n",
 			map[string]string{
 				"dep/dep.go":     counting("dep", "import \"example.org/dep/in\"\n\n", "\tm := map[int]bool{in.Count(s): true}\n\treturn len(m)\n"),
 				"dep/in/in.go":   counting("in", "", count),
 				"dep/not/not.go": counting("not", "", count),
-			}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}},
+			}, "4 1\n", []string{"go_example_org__dep", "go_program_early"}, nil},
 		{"a library behind one with a variable", "import \"example.org/dep\"\n\nfunc main() { println(dep.K, dep.Count(\"zz\")) }\n",
 			map[string]string{
 				"dep/dep.go":   counting("dep", "import \"example.org/dep/in\"\n\nvar K = in.Count(\"ab\")\n\n", "\treturn in.Count(s)\n"),
 				"dep/in/in.go": counting("in", "", count),
-			}, "2 1\n", []string{"go_example_org__dep"}},
+			}, "2 1\n", []string{"go_example_org__dep"}, nil},
 		{"Go's library", "import (\n\t\"debug/pe\"\n\n\t\"program/early\"\n)\n\nfunc main() {\n\t_, err := new(pe.File).DWARF()\n\tprintln(early.K, err != nil)\n}\n",
-			nil, "4 true\n", []string{"go_program_early", "go_debug_pe"}},
+			nil, "4 true\n", []string{"go_program_early", "go_debug_pe"},
+			[]string{"go_internal_abi", "go_internal_runtime_maps", "go_internal_strconv"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			sources := map[string]string{
@@ -134,10 +136,7 @@ func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
 					started = append(started, name)
 				}
 			}
-			started = slices.DeleteFunc(started, func(name string) bool {
-				fromAModule := strings.HasPrefix(name, "go_program_") || strings.HasPrefix(name, "go_example_org_")
-				return !fromAModule && !slices.Contains(test.starts, name)
-			})
+			started = slices.DeleteFunc(started, func(name string) bool { return slices.Contains(test.dependsOnTheProcessor, name) })
 			if !slices.Equal(started, test.starts) {
 				t.Errorf("the program starts %v, want %v", started, test.starts)
 			}
