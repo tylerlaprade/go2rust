@@ -37,6 +37,7 @@ import (
 )
 
 func main() {
+	limitMemory()
 	rt := flag.String("runtime", "", "with -cache, use the runtime crate in this folder instead of writing it there")
 	cache := flag.String("cache", "", "keep the packages a program imports in this folder, for programs to share, instead of writing them to the output")
 	covered := flag.String("targets", "", "the systems and processors the Rust is for, as GOOS/GOARCH,... (default: every supported one the Go program compiles for)")
