@@ -4,8 +4,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"go2rust/rules"
 )
 
 type swaps struct {
@@ -228,7 +226,7 @@ func (s *swaps) after(out, list []*node) ([]*node, int) {
 		n[0].space = x[0].space
 		return append(slices.Clone(before), n...), 3
 	case "get_ok":
-		return append(slices.Clone(before), code("$.get($).map_or_else(Default::default, |v| (v.clone(), true))", x, key(list[2].kids[1:]))...), 3
+		return append(slices.Clone(before), code("$.get($).cloned().map_or_else(Default::default, |v| (v, true))", x, key(list[2].kids[1:]))...), 3
 	case "update":
 		if list[2].fromMap {
 			return append(slices.Clone(before), updated(x, list[2])...), 3
@@ -405,37 +403,51 @@ type File struct {
 	Main         bool
 }
 
-func Swap(files []File, names map[string]bool) string {
+func Swap(files []File, names map[string]bool) (overflows bool, left string) {
 	var modules strings.Builder
 	for _, f := range files {
 		if !f.Main {
 			modules.WriteString("mod " + f.Module + ";\nuse " + f.Module + "::*;\n")
 		}
 	}
+	p := &program{}
+	ends := make([]string, len(files))
+	uses := make([]string, len(files))
 	for i, f := range files {
 		list, end := parse(f.Rust)
 		s := &swaps{}
 		list = s.all(withoutUses(list, f.Main))
 		if left := leftover(list, names); left != "" {
-			return "it still needs " + left + " from the library"
+			return false, "it still needs " + left + " from the library"
 		}
+		if s.maps {
+			uses[i] = "use std::collections::HashMap;\n"
+		}
+		list = tidied(list)
+		visible(list)
+		list, variables := settled(list)
+		p.files = append(p.files, list)
+		p.variables = append(p.variables, variables...)
+		ends[i] = end
+	}
+	for i, f := range files {
+		start := uses[i] + "\n"
 		if f.Main {
-			startsHere(list)
+			start = allowed(p.named()) + start + modules.String() + "\n"
+			startsHere(p.files[i])
 		}
 		var b strings.Builder
-		write(&b, list)
-		b.WriteString(end)
-		uses := ""
-		if s.maps {
-			uses = "use std::collections::HashMap;\n"
-		}
-		rust := b.String()
-		if f.Main {
-			uses = rules.LintHeader + uses + "\n" + modules.String()
-		}
-		files[i].Rust = strings.Replace(rust, fileStart, fileStart+uses+"\n", 1)
+		write(&b, p.files[i])
+		files[i].Rust = strings.Replace(b.String()+ends[i], fileStart, fileStart+strings.TrimLeft(start, "\n"), 1)
 	}
-	return ""
+	return p.calculates(), ""
+}
+
+func allowed(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	return "#![allow(" + strings.Join(names, ", ") + ")]\n\n"
 }
 
 const fileStart = "// Translated from Go by go2rust.\n\n"

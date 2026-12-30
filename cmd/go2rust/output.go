@@ -123,6 +123,7 @@ type outputTree struct {
 	others     map[string]*packages.Package
 	built      map[string][]string
 	plain      map[string]string
+	overflows  bool
 	formatter  formatterProgram
 	tests      *goTests
 }
@@ -395,7 +396,7 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 			return nil, formatter, err
 		}
 		if outcome.files != nil {
-			tree.plain, tree.formatter = outcome.files, formatter
+			tree.plain, tree.overflows, tree.formatter = outcome.files, outcome.overflows, formatter
 			return made, formatter, nil
 		}
 		if outcome.changed {

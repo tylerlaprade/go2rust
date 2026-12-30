@@ -25,7 +25,7 @@ func swapped(t *testing.T, statement string) (string, string) {
 	t.Helper()
 	files := []File{{Module: "main_go", Main: true, Rust: marked("// Translated from Go by go2rust.\n\nuse go_fmt as fmt;\nuse gort::prelude::*;\n\npub fn main_go() { " + statement + " }\n")}}
 	names := map[string]bool{"a": true, "b": true, "s": true, "l": true, "m": true, "n": true, "x": true, "k": true, "main": true, "T": true}
-	if left := Swap(files, names); left != "" {
+	if _, left := Swap(files, names); left != "" {
 		return "", left
 	}
 	_, body, found := strings.Cut(files[0].Rust, "fn main() { ")
@@ -41,7 +41,7 @@ func TestEachSwap(t *testing.T) {
 	for _, swap := range []struct{ name, from, to string }{
 		{"text", `x = GoString::lit("a");`, `x = "a".to_string();`},
 		{"empty text", `x = GoString::new();`, `x = String::new();`},
-		{"text type", `let mut s: GoString = a«copy»;`, `let mut s: String = a.clone();`},
+		{"text type", `let mut s: GoString = a«copy»;`, `let s: String = a.clone();`},
 		{"text joined to a variable", `x = a«copy» +«text» b«copy»;`, `x = a.clone() + &b;`},
 		{"text joined to text", `x = a«copy» +«text» GoString::lit("b");`, `x = a.clone() + "b";`},
 		{"text joined to itself", `x = x +«text» x«copy»;`, `x = x.clone() + &x;`},
@@ -64,29 +64,32 @@ func TestEachSwap(t *testing.T) {
 		{"shift right", `n = go_shr(a, 3usize) + b;`, `n = (a >> 3usize) + b;`},
 		{"array element", `n = a[go_index(b, 3)];`, `n = a[b as usize];`},
 		{"array element at a fixed place", `n = a[go_index(2isize«2», 3)];`, `n = a[2];`},
-		{"list", `let mut l: gort::Slice<isize> = gort::Slice::from(vec![1isize]);`, `let mut l: Vec<isize> = vec![1isize];`},
-		{"empty list", `let mut l: gort::Slice<isize> = gort::Slice::nil();`, `let mut l: Vec<isize> = Vec::new();`},
+		{"list", `let mut l: gort::Slice<isize> = gort::Slice::from(vec![1isize]);`, `let l: Vec<isize> = vec![1isize];`},
+		{"empty list", `let mut l: gort::Slice<isize> = gort::Slice::nil();`, `let l: Vec<isize> = Vec::new();`},
 		{"list element", `n = get!(l[b + 1isize]);`, `n = l[(b + 1isize) as usize];`},
 		{"list element of text", `s = get!(l[b])«copy»;`, `s = l[b as usize].clone();`},
-		{"map", `let mut m: gort::Map<GoString, isize> = gort::Map::from(vec![(GoString::lit("a"), 1isize)]);`, `let mut m: HashMap<String, isize> = HashMap::from([("a".to_string(), 1isize)]);`},
-		{"empty map", `let mut m: gort::Map<bool, isize> = gort::Map::<bool, isize>::new();`, `let mut m: HashMap<bool, isize> = HashMap::<bool, isize>::new();`},
+		{"map", `let mut m: gort::Map<GoString, isize> = gort::Map::from(vec![(GoString::lit("a"), 1isize)]);`, `let m: HashMap<String, isize> = HashMap::from([("a".to_string(), 1isize)]);`},
+		{"empty map", `let mut m: gort::Map<bool, isize> = gort::Map::<bool, isize>::new();`, `let m: HashMap<bool, isize> = HashMap::<bool, isize>::new();`},
 		{"map read", `n = get!(m[k«copy»])«map»;`, `n = m.get(&k).copied().unwrap_or_default();`},
 		{"map read of text", `s = get!(m[GoString::lit("k")])«map»«copy»;`, `s = m.get("k").cloned().unwrap_or_default();`},
-		{"map read with whether it was there", `let (x, b) = m.get_ok(&k«copy»);`, `let (x, b) = m.get(&k).map_or_else(Default::default, |v| (v.clone(), true));`},
+		{"map read with whether it was there", `let (x, b) = m.get_ok(&k«copy»);`, `let (x, b) = m.get(&k).cloned().map_or_else(Default::default, |v| (v, true));`},
 		{"zero", `x = <T as Zero>::zero();`, `x = Default::default();`},
 		{"zero number", `x = <isize as Zero>::zero();`, `x = 0;`},
 		{"zero of any type", `x = Zero::zero();`, `x = Default::default();`},
 		{"array of zeros", `x = { let mut a1 = [0isize; 3]; a1 };`, `x = [0isize; 3];`},
 		{"array of empty text", `x = [GoString::new(); 3];`, `x = std::array::from_fn::<_, 3, _>(|_| String::new());`},
 		{"missing return", `unreachable!("go2rust: missing return")`, `unreachable!()`},
-		{"range over a list", `for (mut n, mut x) in l.range() {}`, `for (mut n, mut x) in (0isize..).zip(l.iter().cloned()) {}`},
-		{"range over a list's elements", `for (_, mut x) in l.range() {}`, `for mut x in l.iter().cloned() {}`},
-		{"range over a list's places", `for (mut n, _) in l.range() {}`, `for mut n in 0..l.len() as isize {}`},
-		{"range over a map", `for (mut k, mut x) in m.range()«map» {}`, `for (mut k, mut x) in m.clone() {}`},
-		{"range over text", `for (mut n, mut x) in s«copy».runes() {}`, `for (mut n, mut x) in s.char_indices().map(|(i, c)| (i as isize, c as i32)) {}`},
-		{"range over text's letters", `for (_, mut x) in s«copy».runes() {}`, `for mut x in s.chars().map(|c| c as i32) {}`},
-		{"range over text's places", `for (mut n, _) in s«copy».runes() {}`, `for mut n in s.char_indices().map(|(i, _)| i as isize) {}`},
+		{"range over a list", `for (mut n, mut x) in l.range() { a = n; a = x; }`, `for (n, x) in (0isize..).zip(l.iter().cloned()) { a = n; a = x; }`},
+		{"range over a list's elements", `for (_, mut x) in l.range() { a = x; }`, `for x in l.iter().cloned() { a = x; }`},
+		{"range over a list's places", `for (mut n, _) in l.range() { a = n; }`, `for n in 0..l.len() as isize { a = n; }`},
+		{"range over a map", `for (mut k, mut x) in m.range()«map» { a = k; a = x; }`, `for (k, x) in m.clone() { a = k; a = x; }`},
+		{"range over text", `for (mut n, mut x) in s«copy».runes() { a = n; a = x; }`, `for (n, x) in s.char_indices().map(|(i, c)| (i as isize, c as i32)) { a = n; a = x; }`},
+		{"range over text's letters", `for (_, mut x) in s«copy».runes() { a = x; }`, `for x in s.chars().map(|c| c as i32) { a = x; }`},
+		{"range over text's places", `for (mut n, _) in s«copy».runes() { a = n; }`, `for n in s.char_indices().map(|(i, _)| i as isize) { a = n; }`},
 		{"Println", `fmt::Println(args![GoString::lit("{a}")«"{a}"», 3isize«3», s«copy», n]);`, `println!("{{a}} 3 {} {}", s, n);`},
+		{"Println of a number as text", `fmt::Println(args![strconv::Itoa(n)]);`, `println!("{}", n);`},
+		{"Println of text before a number", `fmt::Println(args![a«copy» +«text» strconv::Itoa(n)]);`, `println!("{}", a.clone() + &n.to_string());`},
+		{"Println of a number before text", `fmt::Println(args![strconv::Itoa(n) +«text» a«copy»]);`, `println!("{}", n.to_string() + &a);`},
 		{"Println of nothing", `fmt::Println(Variadic(gort::Slice::nil()));`, `println!();`},
 		{"Printf", `fmt::Printf(GoString::lit("%s %d%%\n")«"%s %d%%\n"», args![s«copy», n]);`, `println!("{} {}%", s, n);`},
 		{"Printf of a line", `fmt::Printf(GoString::lit("%-5s|%5s|%05d|%+d|%3d\n")«"%-5s|%5s|%05d|%+d|%3d\n"», args![s«copy», s«copy», n, n, n]);`, `println!("{:<5}|{:>5}|{:05}|{:+}|{:3}", s, s, n, n, n);`},

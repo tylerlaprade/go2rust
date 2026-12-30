@@ -17,8 +17,9 @@ import (
 )
 
 type plainOutcome struct {
-	files   map[string]string
-	changed bool
+	files     map[string]string
+	overflows bool
+	changed   bool
 }
 
 func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, error) {
@@ -50,8 +51,9 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 		return plainOutcome{}, nil
 	}
 	written := make([]map[string]string, len(translators))
+	overflows := make([]bool, len(translators))
 	if err := forEach(targets, func(i int, _ string) (err error) {
-		written[i], err = translators[i].plainFiles(programs[i])
+		written[i], overflows[i], err = translators[i].plainFiles(programs[i])
 		return err
 	}); err != nil {
 		return plainOutcome{changed: true}, err
@@ -61,7 +63,7 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 			return plainOutcome{changed: true}, nil
 		}
 	}
-	return plainOutcome{files: written[0]}, nil
+	return plainOutcome{files: written[0], overflows: slices.Contains(overflows, true)}, nil
 }
 
 func (t *translator) plainCheck() (*packages.Package, []string) {
@@ -76,7 +78,7 @@ func (t *translator) plainCheck() (*packages.Package, []string) {
 	return nil, nil
 }
 
-func (t *translator) plainFiles(p *packages.Package) (map[string]string, error) {
+func (t *translator) plainFiles(p *packages.Package) (written map[string]string, overflows bool, err error) {
 	order.Package(p.TypesInfo, p.Types, p.Syntax)
 	e := rules.New(facts.Compute(p.TypesInfo, p.Syntax), p.Types)
 	names := map[string]bool{}
@@ -90,14 +92,15 @@ func (t *translator) plainFiles(p *packages.Package) (map[string]string, error) 
 		main := p.Types.Scope().Lookup("main").Pos()
 		files[i].Main = file.FileStart <= main && main < file.FileEnd
 	}
-	if left := plain.Swap(files, names); left != "" {
-		return nil, nil
+	overflows, left := plain.Swap(files, names)
+	if left != "" {
+		return nil, false, nil
 	}
-	written := map[string]string{}
+	written = map[string]string{}
 	for i, file := range files {
 		text, err := withComments(file.Rust, p.Fset, p.Syntax[i], t.parsedSource)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		name := file.Module + ".rs"
 		if file.Main {
@@ -105,14 +108,16 @@ func (t *translator) plainFiles(p *packages.Package) (map[string]string, error) 
 		}
 		written[name] = text
 	}
-	return written, nil
+	return written, overflows, nil
 }
 
 const plainManifest = `[package]
 name = %q
 version = "0.1.0"
 edition = "2024"
+`
 
+const overflowsAsGoDoes = `
 [profile.dev]
 overflow-checks = false
 `
@@ -127,6 +132,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	written := map[string]string{
 		"Cargo.toml": fmt.Sprintf(plainManifest, name),
 		".gitignore": "/target/\n",
+	}
+	if o.overflows {
+		written["Cargo.toml"] += overflowsAsGoDoes
 	}
 	for file, text := range o.plain {
 		if formatter.path != "" {

@@ -74,30 +74,39 @@ func printed(name string, args []*node) []*node {
 	var format []string
 	var values []*node
 	for _, x := range listed(args) {
-		x = bare(x)
-		if value, written := writtenOut(x); written {
-			text, _ := textOf(value)
-			format = append(format, braced(text))
-			continue
-		}
-		format = append(format, "{}")
-		values = append(values, code(", $", borrow(x))...)
+		text, value := shown(x)
+		format = append(format, text)
+		values = append(values, value...)
 	}
 	return macro(name, strings.Join(format, " "), values)
 }
 
+func shown(x []*node) (string, []*node) {
+	x = bare(x)
+	if value, written := writtenOut(x); written {
+		text, _ := textOf(value)
+		return braced(text), nil
+	}
+	if len(x) == 1 && (x[0].text == "true" || x[0].text == "false") {
+		return x[0].text, nil
+	}
+	x = borrow(x)
+	if n := len(x) - 4; n >= 0 && chainStart(x) == 0 && matches(x[n+1:], ".", "to_string", "(") {
+		x = x[:n+1]
+	}
+	return "{}", code(", $", x)
+}
+
 var braced = strings.NewReplacer("{", "{{", "}", "}}").Replace
 
-func patterned(args []*node, written func(format string, values []*node) []*node) []*node {
-	parts := split(args)
+func patterned(all []*node, written func(format string, values []*node) []*node) []*node {
+	parts := split(all)
 	text, known := textOf(valueOf(parts[0]))
 	if !known {
 		return code("gort")
 	}
 	var values []*node
-	for _, x := range listed(parts[1]) {
-		values = append(values, code(", $", borrow(bare(x)))...)
-	}
+	args := listed(parts[1])
 	var b strings.Builder
 	for {
 		before, _, found := strings.Cut(text, "%")
@@ -108,7 +117,19 @@ func patterned(args []*node, written func(format string, values []*node) []*node
 		text = text[len(before):]
 		m := verb.FindStringSubmatch(text)
 		text = text[len(m[0]):]
-		b.WriteString(shape(m[1], m[2], m[3]))
+		form := shape(m[1], m[2], m[3])
+		if m[3] != "" {
+			x := args[0]
+			args = args[1:]
+			if form == "{}" {
+				made, value := shown(x)
+				b.WriteString(made)
+				values = append(values, value...)
+				continue
+			}
+			values = append(values, code(", $", borrow(bare(x)))...)
+		}
+		b.WriteString(form)
 	}
 }
 

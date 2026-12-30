@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -86,22 +89,38 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 	if err != nil {
 		t.Fatal(printed, err)
 	}
+	settings := "[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n"
+	binaries := map[string]string{}
 	for name := range programs {
-		for file := range readTree(t, filepath.Join(workspace, name)) {
+		written := readTree(t, filepath.Join(workspace, name))
+		for file := range written {
 			if strings.HasPrefix(file, "vendor/") {
 				t.Fatalf("%s isn't written as a plain program", name)
 			}
 		}
+		binaries[name] = programName.FindStringSubmatch(written["Cargo.toml"])[1]
+		if strings.HasSuffix(written["Cargo.toml"], overflowsAsGoDoes) {
+			settings += "\n[profile.dev.package." + binaries[name] + "]\noverflow-checks = false\n"
+		}
 	}
-	if err := writeBelow(workspace, "Cargo.toml", []byte("[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n\n[profile.dev]\noverflow-checks = false\n")); err != nil {
+	if err := writeBelow(workspace, "Cargo.toml", []byte(settings)); err != nil {
 		t.Fatal(err)
 	}
+	cargo := func(args ...string) *exec.Cmd {
+		command := exec.Command("cargo", args...)
+		command.Dir = workspace
+		command.Env = append(os.Environ(), "RUSTFLAGS=", "CARGO_TARGET_DIR="+filepath.Join(workspace, "target"), "CARGO_BUILD_JOBS=3")
+		return command
+	}
 	for _, profile := range profiles {
-		build := exec.Command("cargo", "build", "--quiet", "--jobs", "3", "--profile", profile, "--target-dir", filepath.Join(workspace, "target"))
-		build.Dir = workspace
+		build := cargo("build", "--quiet", "--profile", profile)
+		build.Env = append(build.Env, "RUSTFLAGS=-D warnings")
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
+	}
+	if err := clippyFinds(cargo("clippy", "--quiet", "--keep-going", "--message-format", "json", "--", "-D", "clippy::all")); err != nil {
+		t.Fatal(err)
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")
@@ -117,16 +136,12 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		if wantExit == 2 {
 			wantExit = 101
 		}
-		manifest, err := os.ReadFile(filepath.Join(workspace, name, "Cargo.toml"))
-		if err != nil {
-			return err
-		}
 		for _, profile := range profiles {
 			folder := profile
 			if profile == "dev" {
 				folder = "debug"
 			}
-			got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", folder, programName.FindStringSubmatch(string(manifest))[1])))
+			got, exit, err := ran(exec.Command(filepath.Join(workspace, "target", folder, binaries[name])))
 			if err != nil {
 				return err
 			}
@@ -136,6 +151,60 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		}
 		return nil
 	})
+}
+
+const onlyForCodePeopleWrite = "clippy::allow_attributes_without_reason"
+
+func clippyFinds(clippy *exec.Cmd) error {
+	var complaints strings.Builder
+	clippy.Stderr = &complaints
+	out, failed := clippy.Output()
+	setAside := false
+	var found []string
+	for messages := json.NewDecoder(bytes.NewReader(out)); ; {
+		var finding struct {
+			Message struct {
+				Level, Message, Rendered string
+				Code                     struct{ Code string }
+			}
+		}
+		if err := messages.Decode(&finding); errors.Is(err, io.EOF) {
+			break
+		} else if err != nil {
+			return fmt.Errorf("%w\n%s", err, complaints.String())
+		}
+		m := finding.Message
+		switch {
+		case m.Level != "error" || strings.HasPrefix(m.Message, "aborting due to "):
+		case m.Code.Code == onlyForCodePeopleWrite:
+			setAside = true
+		default:
+			found = append(found, m.Rendered)
+		}
+	}
+	if len(found) > 0 {
+		return errors.New(strings.Join(found, "\n"))
+	}
+	if failed != nil && !setAside {
+		return fmt.Errorf("%w\n%s", failed, complaints.String())
+	}
+	return nil
+}
+
+func TestHelloWorldIsFiveLines(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return runWhole(plainPrograms(t, "accepted")["1hello"], out, t.TempDir(), []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	written := readTree(t, out)
+	if want := "// Translated from Go by go2rust.\n\nfn main() {\n    println!(\"Hello, World!\");\n}\n"; written["src/main.rs"] != want {
+		t.Errorf("main.rs is\n%s\nand should be\n%s", written["src/main.rs"], want)
+	}
+	if want := "[package]\nname = \"p_1hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"; written["Cargo.toml"] != want {
+		t.Errorf("Cargo.toml is\n%s\nand should be\n%s", written["Cargo.toml"], want)
+	}
 }
 
 func firstDifference(got, want string) string {
@@ -215,7 +284,7 @@ func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(out, "vendor")); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("the runtime is still there")
 	}
-	if want := "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[profile.dev]\noverflow-checks = false\n"; files["Cargo.toml"] != want {
+	if want := "[package]\nname = \"hello\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"; files["Cargo.toml"] != want {
 		t.Errorf("Cargo.toml is\n%s", files["Cargo.toml"])
 	}
 	if !strings.HasSuffix(files["src/main.rs"], "// Says hello.\nfn main() {\n    println!(\"hello\");\n}\n") {
@@ -289,9 +358,9 @@ pub const limit: isize = 3isize; // and one beside it
 
 /// double has a comment
 /// of two lines.
-pub fn double(mut n: isize) -> isize {
+pub fn double(n: isize) -> isize {
     // Above a return.
-    return n * 2isize; // beside a return
+    n * 2isize // beside a return
 }
 
 fn main() {
@@ -305,7 +374,7 @@ fn main() {
             i += 1isize;
         }
     }
-    let mut list: [isize; 3] = [
+    let list: [isize; 3] = [
         // Above an element.
         1isize, 2isize, // beside an element
         // Above the last element.
