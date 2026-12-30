@@ -117,6 +117,12 @@ func (s *scope) walk(list []*node) {
 		case isGroup(n):
 			s.inside(n.kids)
 			i++
+		case matches(list[i:], "&", "mut", ""):
+			if v := s.named(list, i+2); v != nil {
+				v.changed = true
+				v.read = true
+			}
+			i += 2
 		case s.named(list, i) != nil:
 			end := chainEnd(list, i)
 			if end < len(list) && isAssignment(list[end].text) {

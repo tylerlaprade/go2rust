@@ -15,6 +15,8 @@ func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
 		"os.ReadFile":        (*writer).readFile,
 		"strings.SplitAfter": (*writer).splitAfter,
+		"fmt.Scan":           (*writer).scanInput,
+		"fmt.Scanln":         (*writer).scanInput,
 		"fmt.Print":          (*writer).print,
 		"errors.New":         (*writer).errorNew,
 		"errors.Is":          (*writer).errorIs,

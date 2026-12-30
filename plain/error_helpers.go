@@ -21,6 +21,9 @@ impl std::error::Error for Context {
     }
 }
 
+`
+
+const wrapError = `
 fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
     let message = match &cause {
         Some(error) => format!("{prefix}{error}"),

@@ -369,6 +369,10 @@ func (j *judge) assigns(body ast.Node, v types.Object) bool {
 			places = n.Lhs
 		case *ast.IncDecStmt:
 			places = []ast.Expr{n.X}
+		case *ast.UnaryExpr:
+			if j.scanAddress(n) {
+				places = []ast.Expr{n.X}
+			}
 		}
 		for _, place := range places {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
@@ -488,6 +492,9 @@ func (j *judge) expression(e ast.Expr) {
 			}
 		}
 	case *ast.UnaryExpr:
+		if j.scanAddress(e) {
+			return
+		}
 		if e.Op == token.AND && j.address(e.X) {
 			break
 		}
@@ -662,6 +669,10 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {
+			if f.Name() == "Scan" || f.Name() == "Scanln" {
+				j.checkScan(c)
+				return
+			}
 			j.prints(c, f.Name())
 			return
 		}

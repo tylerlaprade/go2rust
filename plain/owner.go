@@ -134,6 +134,10 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 			places = n.Lhs
 		case *ast.IncDecStmt:
 			places = []ast.Expr{n.X}
+		case *ast.UnaryExpr:
+			if j.scanAddress(n) {
+				places = []ast.Expr{n.X}
+			}
 		case *ast.CallExpr:
 			if j.builtin(n) == "delete" {
 				places = n.Args[:1]

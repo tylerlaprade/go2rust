@@ -115,7 +115,8 @@ func (e *writer) newCause(c *ast.CallExpr) string {
 
 func (e *writer) errorWrap(c *ast.CallExpr) string {
 	e.failureType()
-	e.helpers["wrap"] = contextError
+	e.helpers["context"] = contextError
+	e.helpers["wrap"] = wrapError
 	prefix, _ := e.wrapPrefix(c)
 	return "Some(wrap(" + rules.TextLiteral(prefix) + ", " + e.value(c.Args[1]) + "))"
 }
@@ -139,7 +140,8 @@ func (e *writer) sentinelFunc(name, message string) string {
 
 func (e *writer) parseInt(c *ast.CallExpr) string {
 	e.failureType()
-	e.helpers["wrap"] = contextError
+	e.helpers["context"] = contextError
+	e.helpers["wrap"] = wrapError
 	e.helpers["atoi"] = strconvAtoi
 	e.parseCause("ErrRange")
 	e.parseCause("ErrSyntax")

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -74,7 +75,11 @@ var programName = regexp.MustCompile(`(?m)^name = "(.*)"$`)
 
 func TestPlainValuePrograms(t *testing.T) {
 	programs := plainPrograms(t, "values")
-	comparePlain(t, programs, [][]string{nil, {"missing"}, {"input"}, {"empty"}, {"terminated"}, {"long"}, {"a", "b", "c", "d", "e"}}, "dev")
+	var inputs []plainInput
+	for _, args := range [][]string{nil, {"missing"}, {"input"}, {"empty"}, {"terminated"}, {"long"}, {"a", "b", "c", "d", "e"}} {
+		inputs = append(inputs, plainInput{args: args})
+	}
+	comparePlain(t, programs, inputs, "dev")
 }
 
 func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
@@ -83,10 +88,33 @@ func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
 
 func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...string) {
 	t.Helper()
-	comparePlain(t, programs, [][]string{nil}, profiles...)
+	comparePlain(t, programs, []plainInput{{}}, profiles...)
 }
 
-func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, profiles ...string) {
+type plainInput struct {
+	args  []string
+	stdin string
+}
+
+func TestPlainInput(t *testing.T) {
+	var inputs []plainInput
+	for _, s := range []string{
+		"",
+		"hello",
+		"  June\t\r\n0 12 0077 0o33 0X_FF 0b1010 \r\n",
+		" café\u2003\n1_2 0_7 -1 +2 3 4\n",
+		"\n18446744073709551615 18446744073709551616 0X 0B_ 1__2 3_ \n",
+		"x y42 \t4x5;6x7x8 xxx",
+		"\xff\xe2\x82q\n 08 09 0o7 0B10 1_4 0x_7\n",
+		"今夜\n@\u2003_1 \x00x 0x__8 32 0x2a",
+		" name\n0 1 2 3 4 5 tail",
+	} {
+		inputs = append(inputs, plainInput{stdin: s})
+	}
+	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
+}
+
+func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput, profiles ...string) {
 	t.Helper()
 	workspace := t.TempDir()
 
@@ -124,7 +152,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, p
 		return command
 	}
 	for _, profile := range profiles {
-		build := cargo("build", "--quiet", "--profile", profile)
+		build := cargo("build", "--quiet", "--keep-going", "--profile", profile)
 		build.Env = append(build.Env, "RUSTFLAGS=-D warnings")
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
@@ -140,7 +168,8 @@ func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, p
 		if out, err := build.CombinedOutput(); err != nil {
 			return fmt.Errorf("%w\n%s", err, out)
 		}
-		for _, args := range inputs {
+		for _, input := range inputs {
+			args := input.args
 			run := func(path string) (string, string, int, map[string]string, error) {
 				cwd := t.TempDir()
 				for file, data := range map[string]string{"input": "one\n\n\xff\ntwo", "empty": "", "terminated": "\r\nλ\n\n", "long": strings.Repeat("x", 65537) + "\x00\xe2\x82"} {
@@ -150,6 +179,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, p
 				}
 				cmd := exec.Command(path, args...)
 				cmd.Dir = cwd
+				cmd.Stdin = strings.NewReader(input.stdin)
 				var stderr bytes.Buffer
 				cmd.Stderr = &stderr
 				out, exit, err := ran(cmd)
@@ -172,8 +202,11 @@ func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, p
 				if err != nil {
 					return err
 				}
-				if got != want || exit != wantExit || !panicExit && rustErr != goErr || !maps.Equal(rustFiles, goFiles) {
-					return fmt.Errorf("built for %s with arguments %q, exit %d (Go %d), stderr %q (Go %q), files %q (Go %q), %s", profile, args, exit, wantExit, rustErr, goErr, rustFiles, goFiles, firstDifference(got, want))
+				if !maps.Equal(rustFiles, goFiles) {
+					return fmt.Errorf("built for %s with input %q, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
+				}
+				if got != want || exit != wantExit || !panicExit && rustErr != goErr {
+					return fmt.Errorf("built for %s with input %q, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}
 		}

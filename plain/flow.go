@@ -142,6 +142,10 @@ func (j *judge) traceText() {
 			sig := j.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
 			for n := range ast.Preorder(fn.Body) {
 				switch v := n.(type) {
+				case *ast.UnaryExpr:
+					if v.Op == token.AND && is(j.TypesInfo.TypeOf(v.X), types.IsString) {
+						j.stringsOf(v.X).unknown = true
+					}
 				case *ast.ValueSpec:
 					for i, id := range v.Names {
 						j.feeds(j.TypesInfo.ObjectOf(id), v.Values, i)
