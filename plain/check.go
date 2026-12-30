@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -8,6 +9,7 @@ import (
 	"go/types"
 	"math"
 	"math/big"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -24,36 +26,55 @@ var library = map[string]string{
 	"strconv": "Itoa",
 }
 
+type Refusal struct {
+	Position token.Position
+	Reason   string
+}
+
+func (r Refusal) String() string {
+	return fmt.Sprintf("%s:%d: %s", filepath.Base(r.Position.Filename), r.Position.Line, r.Reason)
+}
+
 func Check(p *packages.Package) []string {
+	j := inspect(p)
+	var reasons []string
+	for _, r := range j.whys {
+		reasons = append(reasons, r.String())
+	}
+	return reasons
+}
+
+func inspect(p *packages.Package) *judge {
 	j := &judge{Package: p, parents: map[ast.Node]ast.Node{}}
-	for path := range p.Imports {
-		if library[path] == "" {
-			j.whys = append(j.whys, "it imports "+path)
-		}
+	if len(p.Syntax) == 0 {
+		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
+		return j
 	}
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
-		j.whys = append(j.whys, "a file that isn't Go is built in")
+		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
 	if p.Name != "main" {
-		j.whys = append(j.whys, "it isn't a program")
+		j.no(p.Syntax[0], "it isn't a program")
 	}
 	for _, f := range p.Syntax {
 		j.file(f)
 	}
 	j.callsItself()
-	slices.Sort(j.whys)
-	return slices.Compact(j.whys)
+	slices.SortFunc(j.whys, func(a, b Refusal) int {
+		return cmp.Or(strings.Compare(a.Position.Filename, b.Position.Filename), cmp.Compare(a.Position.Offset, b.Position.Offset), strings.Compare(a.Reason, b.Reason))
+	})
+	j.whys = slices.Compact(j.whys)
+	return j
 }
 
 type judge struct {
 	*packages.Package
 	parents map[ast.Node]ast.Node
-	whys    []string
+	whys    []Refusal
 }
 
-func (j *judge) no(at ast.Node, why string) {
-	p := j.Fset.Position(at.Pos())
-	j.whys = append(j.whys, fmt.Sprintf("%s:%d: %s", p.Filename[strings.LastIndex(p.Filename, "/")+1:], p.Line, why))
+func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
+	j.whys = append(j.whys, Refusal{j.Fset.PositionFor(at.Pos(), false), why})
 }
 
 func (j *judge) callsItself() {
@@ -81,7 +102,7 @@ func (j *judge) callsItself() {
 			}
 		}
 		if seen[start] {
-			j.whys = append(j.whys, start.Name()+" can call itself")
+			j.no(start, start.Name()+" can call itself")
 		}
 	}
 }
@@ -108,6 +129,9 @@ func (j *judge) file(f *ast.File) {
 	})
 	ast.Inspect(f, func(n ast.Node) bool {
 		if imp, ok := n.(*ast.ImportSpec); ok {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && library[path] == "" {
+				j.no(imp, "it imports "+path)
+			}
 			if imp.Name != nil && imp.Name.Name == "." {
 				j.no(imp, "it imports a package's names without the package's name")
 			}
@@ -206,6 +230,8 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
 		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.GoStmt:
+		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
 		if long(j.TypesInfo.Defs[n.Name].Type()) {
 			j.no(n, "a named type is a long array")
