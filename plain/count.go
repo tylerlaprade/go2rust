@@ -10,14 +10,15 @@ import (
 )
 
 type counting struct {
-	items    map[*ast.IndexExpr]string
-	scans    map[ast.Stmt]scanLoop
-	ranges   map[*ast.ForStmt]types.Object
-	unsigned map[types.Object]bool
+	rowCounts map[types.Object]types.Object
+	items     map[*ast.IndexExpr]string
+	scans     map[ast.Stmt]scanLoop
+	ranges    map[*ast.ForStmt]types.Object
+	unsigned  map[types.Object]bool
 }
 
 func (e *writer) countLoops(body *ast.BlockStmt) {
-	e.counting = counting{ranges: map[*ast.ForStmt]types.Object{}, unsigned: maps.Clone(e.dimensions), items: map[*ast.IndexExpr]string{}, scans: map[ast.Stmt]scanLoop{}}
+	e.counting = counting{rowCounts: map[types.Object]types.Object{}, ranges: map[*ast.ForStmt]types.Object{}, unsigned: maps.Clone(e.dimensions), items: map[*ast.IndexExpr]string{}, scans: map[ast.Stmt]scanLoop{}}
 	var uses []*ast.Ident
 	for n := range ast.Preorder(body) {
 		switch v := n.(type) {
@@ -174,16 +175,20 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	if cond.Op == token.LEQ {
 		span = "..="
 	}
+	over := e.mutableRow(loop, obj)
+	if over == "" {
+		first := expr(start)
+		if e.TypesInfo.Types[cond.Y].Value == nil && e.TypesInfo.Types[start].Value != nil {
+			first = e.index(start)
+		}
+		over = first + span + expr(cond.Y)
+	}
 	target := e.target(loop)
 	body := e.body(loop.Body)
 	if target.BodyLabel != "" {
 		body = label(target.BodyLabel) + "{\n" + body + "}\n"
 	}
-	first := expr(start)
-	if e.TypesInfo.Types[cond.Y].Value == nil && e.TypesInfo.Types[start].Value != nil {
-		first = e.index(start)
-	}
-	return label(target.Label) + "for " + e.name(obj) + " in " + first + span + expr(cond.Y) + " {\n" + body + "}\n"
+	return label(target.Label) + "for " + e.name(obj) + " in " + over + " {\n" + body + "}\n"
 }
 
 func (e *writer) lengthOf(x ast.Expr) string {

@@ -81,7 +81,11 @@ var lints = []struct {
 		return matches(list[i:], "format", "!", "(") && (len(list[i+2].kids) == 1 || list[i+2].kids[0].text == `"{}"`)
 	})},
 	{"clippy::useless_vec", somewhere(func(list []*node, i int) bool {
-		return matches(list[i:], "vec", "!", "[") && len(list[i+2].kids) > 0
+		if !matches(list[i:], "vec", "!", "[") {
+			return false
+		}
+		args := list[i+2].kids
+		return len(args) > 0 && (!has(args, ";") || unicode.IsDigit(firstLetter(args[len(args)-1].text)))
 	})},
 	{"clippy::vec_init_then_push", somewhere(startsWith("Vec", "::", "new", "(", ";", "", ".", "push"))},
 	{"clippy::wrong_self_convention", somewhere(takesAName(conversions.MatchString))},
@@ -415,7 +419,7 @@ func (p *program) constantArithmetic() bool {
 func (p *program) constantPanic() bool {
 	return somewhere(func(list []*node, i int) bool {
 		if list[i].text == "[" {
-			return has(list[i].kids, ";")
+			return (i < 2 || !matches(list[i-2:], "vec", "!")) && has(list[i].kids, ";")
 		}
 		return mayPanic(list, i)
 	})(p) && somewhere(mayPanic)(p)

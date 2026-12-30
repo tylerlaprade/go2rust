@@ -112,5 +112,88 @@ func (e *writer) repeatedRows(init *ast.AssignStmt, loop *ast.ForStmt) string {
 			}
 		}
 	}
-	return rules.CommentMark(loop.Pos()) + "let mut " + e.name(obj) + ": " + e.rust(obj.Type()) + " = vec![vec![]; " + e.index(cond.Y) + "];\n"
+	if limit := e.object(cond.Y); e.dimensions[limit] && e.keepsRows(obj, store) {
+		e.rowCounts[obj] = limit
+	}
+	typ := ": " + e.rust(obj.Type())
+	if e.returnedLocal(obj) {
+		typ = ""
+	}
+	return rules.CommentMark(loop.Pos()) + "let mut " + e.name(obj) + typ + " = vec![vec![]; " + e.index(cond.Y) + "];\n"
+}
+
+func (e *writer) returnedLocal(obj types.Object) bool {
+	for n := range ast.Preorder(e.fn.Node) {
+		ret, ok := n.(*ast.ReturnStmt)
+		if ok && len(ret.Results) == 1 && e.object(ret.Results[0]) == obj {
+			return true
+		}
+	}
+	return false
+}
+func (e *writer) mutableRow(loop *ast.ForStmt, counter types.Object) string {
+	cond := loop.Cond.(*ast.BinaryExpr)
+	bound := e.object(cond.Y)
+	if cond.Op != token.LSS || bound == nil || !e.between(loop.Init.(*ast.AssignStmt).Rhs[0], 0, 0) {
+		return ""
+	}
+	var owner types.Object
+	var indexes []*ast.IndexExpr
+	for n := range ast.Preorder(loop.Body) {
+		id, ok := n.(*ast.Ident)
+		if !ok || e.TypesInfo.Uses[id] != counter {
+			continue
+		}
+		idx, ok := e.parents[id].(*ast.IndexExpr)
+		if !ok || idx.Index != id {
+			return ""
+		}
+		table := e.object(idx.X)
+		if table == nil || e.rowCounts[table] != bound || owner != nil && owner != table {
+			return ""
+		}
+		owner = table
+		indexes = append(indexes, idx)
+	}
+	if owner == nil {
+		return ""
+	}
+	for n := range ast.Preorder(loop.Body) {
+		id, ok := n.(*ast.Ident)
+		if !ok || e.TypesInfo.Uses[id] != owner {
+			continue
+		}
+		idx, ok := e.parents[id].(*ast.IndexExpr)
+		if !ok || e.object(idx.Index) != counter {
+			return ""
+		}
+		switch parent := e.parents[idx].(type) {
+		case *ast.AssignStmt:
+			if len(parent.Lhs) != 1 || parent.Lhs[0] != idx || e.builtin(parent.Rhs[0]) != "append" {
+				return ""
+			}
+		case *ast.CallExpr:
+			if e.builtin(parent) != "append" || parent.Args[0] != idx {
+				return ""
+			}
+		default:
+			return ""
+		}
+	}
+	for _, idx := range indexes {
+		e.items[idx] = e.name(counter)
+	}
+	return "&mut " + e.name(owner)
+}
+
+func (e *writer) keepsRows(owner types.Object, init *ast.AssignStmt) bool {
+	for id, obj := range e.TypesInfo.Uses {
+		if obj != owner {
+			continue
+		}
+		if set, ok := e.parents[id].(*ast.AssignStmt); ok && set != init && slices.Contains(set.Lhs, ast.Expr(id)) {
+			return false
+		}
+	}
+	return true
 }

@@ -51,3 +51,23 @@ func main(){
 		}
 	}
 }
+
+func TestFillCreatedRows(t *testing.T) {
+	p := checked(t, `package main
+import "fmt"
+func rows(n int)[][]int{
+ a:=[][]int{}
+ for i:=0;i<n;i++{a=append(a,[]int{})}
+ for row:=0;row<n;row++{a[row]=append(a[row],1)}
+ return a
+}
+func main(){a:=rows(2);fmt.Println(a[0][0])}`)
+	out := Emit(p)
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	text := out.Files[0].Rust
+	if !strings.Contains(text, "for row in &mut a") || !strings.Contains(text, "row.push(") || strings.Contains(text, "useless_vec") || strings.Contains(text, "unconditional_panic") {
+		t.Fatal(text)
+	}
+}
