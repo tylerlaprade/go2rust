@@ -5,7 +5,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"slices"
+
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -17,64 +17,72 @@ type plainOutcome struct {
 	files     map[string]string
 	overflows bool
 	changed   bool
+	reason    string
 }
 
 func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, error) {
 	if len(tree.own) != 1 || len(tree.names) != 1 || !tree.tests.none() {
-		return plainOutcome{}, nil
+		return plainOutcome{reason: "the translation covers more than one package or includes Go tests"}, nil
 	}
 	targets := make([]string, len(translators))
 	for i, t := range translators {
 		targets[i] = t.target
 	}
-	written := make([]map[string]string, len(translators))
-	overflows := make([]bool, len(translators))
-	first, overflow, err := translators[0].plainFiles()
-	if err != nil || first == nil {
-		return plainOutcome{}, err
+	outcomes := make([]plainOutcome, len(targets))
+	first, err := translators[0].plainFiles()
+	if err != nil || first.files == nil {
+		return first, err
 	}
-	written[0], overflows[0] = first, overflow
+	outcomes[0] = first
 	if err := forEach(targets[1:], func(i int, _ string) (err error) {
 		i++
-		written[i], overflows[i], err = translators[i].plainFiles()
+		outcomes[i], err = translators[i].plainFiles()
 		return err
 	}); err != nil {
-		return plainOutcome{changed: true}, err
+		return plainOutcome{}, err
 	}
-	for _, files := range written {
-		if files == nil || !maps.Equal(files, written[0]) {
-			return plainOutcome{changed: true}, nil
+	for _, out := range outcomes[1:] {
+		if out.files == nil {
+			return plainOutcome{changed: true, reason: out.reason}, nil
 		}
+		if !maps.Equal(first.files, out.files) {
+			return plainOutcome{changed: true, reason: "the program needs different Rust on different systems"}, nil
+		}
+		first.overflows = first.overflows || out.overflows
 	}
-	return plainOutcome{files: written[0], overflows: slices.Contains(overflows, true)}, nil
+	return first, nil
 }
 
-func (t *translator) plainFiles() (map[string]string, bool, error) {
+func (t *translator) plainFiles() (plainOutcome, error) {
 	if err := t.load(); err != nil {
-		return nil, false, err
+		return plainOutcome{}, err
 	}
 	for _, p := range t.roots {
 		if _, adapter := t.adapters[p.PkgPath]; !adapter {
 			return t.plainPackage(p)
 		}
 	}
-	return nil, false, nil
+	return plainOutcome{reason: "the package has no program"}, nil
 }
 
-func (t *translator) plainPackage(p *packages.Package) (map[string]string, bool, error) {
+func (t *translator) plainPackage(p *packages.Package) (plainOutcome, error) {
 	modules := make([]string, len(p.Syntax))
 	for i := range p.Syntax {
 		modules[i] = moduleName(p.CompiledGoFiles[i])
 	}
 	result := plain.Emit(p, modules)
 	if len(result.Refusals) > 0 {
-		return nil, false, nil
+		var reasons []string
+		for _, r := range result.Refusals {
+			reasons = append(reasons, r.String())
+		}
+		return plainOutcome{reason: strings.Join(reasons, "\n")}, nil
 	}
 	written := map[string]string{}
 	for i, file := range result.Files {
 		text, err := withComments(file.Rust, p.Fset, p.Syntax[i], t.parsedSource)
 		if err != nil {
-			return nil, false, err
+			return plainOutcome{}, err
 		}
 		name := file.Module + ".rs"
 		if file.Main {
@@ -82,7 +90,7 @@ func (t *translator) plainPackage(p *packages.Package) (map[string]string, bool,
 		}
 		written[name] = text
 	}
-	return written, result.Overflows, nil
+	return plainOutcome{files: written, overflows: result.Overflows}, nil
 }
 
 const plainManifest = `[package]

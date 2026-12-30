@@ -302,7 +302,7 @@ func (t *translator) rel(from, to string) string {
 	return relPath(from, to)
 }
 
-func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error {
+func writeProgram(srcDir, outDir string, saved *savedCrates, named []string, force bool) error {
 	srcDir, err := filepath.Abs(srcDir)
 	if err != nil {
 		return err
@@ -326,13 +326,6 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err := leavesGoPackages(outDir, srcDir, around); err != nil {
 		return err
 	}
-	if savedDir == "" {
-		base, err := os.UserCacheDir()
-		if err != nil {
-			return err
-		}
-		savedDir = filepath.Join(base, "go2rust", "crates")
-	}
 	if err := os.MkdirAll(filepath.Dir(outDir), 0o755); err != nil {
 		return err
 	}
@@ -343,7 +336,7 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	defer os.RemoveAll(top)
 	defer removeWhenStopped(top)()
 	tree := &outputTree{module: m, top: top, inGoModule: around != ""}
-	saved := &savedCrates{dir: savedDir}
+
 	translators, err := translateInto(tree, saved, srcDir, named)
 	if err != nil {
 		return err
@@ -398,6 +391,9 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		if outcome.files != nil {
 			tree.plain, tree.overflows, tree.formatter = outcome.files, outcome.overflows, formatter
 			return made, formatter, nil
+		}
+		if saved == nil {
+			return nil, formatter, errors.New(outcome.reason)
 		}
 		if outcome.changed {
 			if made, formatter, err = planTree(srcDir, tree, targets); err != nil {

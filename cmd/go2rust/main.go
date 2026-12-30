@@ -59,7 +59,7 @@ func main() {
 	if *cache != "" {
 		err = run(flag.Arg(0), flag.Arg(1), *rt, *cache, targets)
 	} else {
-		err = runWhole(flag.Arg(0), flag.Arg(1), "", targets, *force)
+		err = writeProgram(flag.Arg(0), flag.Arg(1), nil, targets, *force)
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "go2rust:", err)

@@ -89,11 +89,11 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 func comparePlain(t *testing.T, programs map[string]string, inputs [][]string, profiles ...string) {
 	t.Helper()
 	workspace := t.TempDir()
-	saved := t.TempDir()
+
 	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
 	printed, err := printedBy(t, func() error {
 		eachProgram(t, programs, func(name, dir string) error {
-			return runWhole(dir, filepath.Join(workspace, name), saved, host, false)
+			return writeProgram(dir, filepath.Join(workspace, name), nil, host, false)
 		})
 		return nil
 	})
@@ -418,5 +418,17 @@ fn main() {
 `
 	if got := readTree(t, out)["src/main.rs"]; !strings.HasSuffix(got, "\n"+want) {
 		t.Errorf("main.rs is\n%q", got)
+	}
+}
+
+func TestPlainRefusalLeavesNoOutput(t *testing.T) {
+	src := writeModule(t, map[string]string{"go.mod": "module example.org/unsupported\n\ngo 1.27\n", "main.go": "package main\nimport \"net\"\nfunc main(){\n net.ParseIP(\"\")\n net.ParseIP(\"bad\")\n}\n"})
+	out := filepath.Join(t.TempDir(), "out")
+	err := writeProgram(src, out, nil, []string{"linux/amd64"}, false)
+	if err == nil || !strings.Contains(err.Error(), "main.go:4: it uses net.ParseIP") || !strings.Contains(err.Error(), "main.go:5: it uses net.ParseIP") {
+		t.Fatalf("want both calls in %v", err)
+	}
+	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("unexpected output: %v", err)
 	}
 }

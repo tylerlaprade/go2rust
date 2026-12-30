@@ -883,3 +883,10 @@ func printedAndExit(t *testing.T, dir, name string, args ...string) (stdout stri
 	}
 	return out.String(), failures.String(), cmd.ProcessState.ExitCode()
 }
+
+func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error {
+	if savedDir == "" {
+		savedDir = savedForTests
+	}
+	return writeProgram(srcDir, outDir, &savedCrates{dir: savedDir}, named, force)
+}
