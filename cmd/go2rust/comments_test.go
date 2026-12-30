@@ -187,3 +187,64 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 		}
 	}
 }
+
+func TestCommentsShowTextDirectionCharacters(t *testing.T) {
+	program := func(start string) map[string]string {
+		return map[string]string{
+			"go.mod": "module example.org/directions\n\ngo 1.27\n",
+			"main.go": strings.NewReplacer("RIGHT", "\u202e", "LEFT", "\u2066", "END", "\u2069").Replace(`// A comment above the package with RIGHT.
+package main
+
+import "fmt"
+
+// title has LEFT in its doc comment.
+const title = "title"
+
+/*
+A block with RIGHT in it,
+and END on its second line.
+*/
+func show(s string) {
+	fmt.Println(s) // beside, with LEFT
+}
+
+func main() {
+	// Above, with END.
+	` + start + `show(title)
+	/* inside RIGHT a line */
+	if title != "" {
+		// Alone, with RIGHT and END.
+	}
+}
+`),
+		}
+	}
+	plainly := writeModule(t, program(""))
+	plainProgramsMatchGo(t, map[string]string{"directions": plainly}, "dev")
+	for kind, src := range map[string]string{"plain": plainly, "with the library": writeModule(t, program("go "))} {
+		out := filepath.Join(t.TempDir(), "out")
+		if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+			t.Fatal(err)
+		}
+		var rust strings.Builder
+		library := false
+		for file, text := range readTree(t, out) {
+			if strings.HasPrefix(file, "vendor/") {
+				library = true
+			} else if strings.HasSuffix(file, ".rs") {
+				rust.WriteString(text)
+			}
+		}
+		if library != (kind == "with the library") {
+			t.Errorf("the program %s has the library: %v", kind, library)
+		}
+		if strings.ContainsAny(rust.String(), "\u202e\u2066\u2069") {
+			t.Errorf("the program %s has a text-direction character:\n%+q", kind, rust.String())
+		}
+		for shown, times := range map[string]int{`\u{202e}`: 4, `\u{2066}`: 2, `\u{2069}`: 3} {
+			if got := strings.Count(rust.String(), shown); got != times {
+				t.Errorf("the program %s shows %s %d times, not %d:\n%s", kind, shown, got, times, rust.String())
+			}
+		}
+	}
+}

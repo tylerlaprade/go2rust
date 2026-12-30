@@ -174,14 +174,3 @@ func standsAlone(list []*node, i int) bool {
 	after := i == len(list)-1 || slices.Contains([]string{";", ",", "{"}, list[i+1].text)
 	return before && after
 }
-
-var invisible = strings.NewReplacer("\u200b", `\u{200b}`, "\u00ad", `\u{ad}`, "\u2060", `\u{2060}`)
-
-func visible(list []*node) {
-	for _, n := range list {
-		if strings.HasPrefix(n.text, `"`) {
-			n.text = invisible.Replace(n.text)
-		}
-		visible(n.kids)
-	}
-}

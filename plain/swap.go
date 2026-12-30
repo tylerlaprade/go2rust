@@ -424,7 +424,6 @@ func Swap(files []File, names map[string]bool) (overflows bool, left string) {
 			uses[i] = "use std::collections::HashMap;\n"
 		}
 		list = tidied(list)
-		visible(list)
 		list, variables := settled(list)
 		p.files = append(p.files, list)
 		p.variables = append(p.variables, variables...)

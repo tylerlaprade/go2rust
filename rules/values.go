@@ -57,13 +57,35 @@ func rustStrLit(s string) string {
 			b.WriteString(`\t`)
 		case r == '\r':
 			b.WriteString(`\r`)
-		case r < 0x20 || r == 0x7f:
-			fmt.Fprintf(&b, `\u{%x}`, r)
+		case r < 0x20 || r == 0x7f || isInvisible(r) || turnsText(r):
+			b.WriteString(runeEscape(r))
 		default:
 			b.WriteRune(r)
 		}
 	}
 	b.WriteByte('"')
+	return b.String()
+}
+
+func runeEscape(r rune) string { return fmt.Sprintf(`\u{%x}`, r) }
+
+func isInvisible(r rune) bool {
+	return r == '\u00ad' || r == '\u200b' || r == '\u2060'
+}
+
+func turnsText(r rune) bool {
+	return '\u202a' <= r && r <= '\u202e' || '\u2066' <= r && r <= '\u2069'
+}
+
+func CommentText(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		if turnsText(r) {
+			b.WriteString(runeEscape(r))
+		} else {
+			b.WriteRune(r)
+		}
+	}
 	return b.String()
 }
 

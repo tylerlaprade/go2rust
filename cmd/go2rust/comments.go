@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"go2rust/rules"
 )
 
 var (
@@ -356,7 +358,7 @@ func (c *goComment) bodies() []string {
 	var bodies []string
 	for _, line := range c.lines {
 		if body, ok := strings.CutPrefix(line.Text, "//"); ok {
-			bodies = append(bodies, strings.TrimRight(body, " \t\r"))
+			bodies = append(bodies, rules.CommentText(strings.TrimRight(body, " \t\r")))
 			continue
 		}
 		inner := strings.Split(strings.TrimSuffix(strings.TrimPrefix(line.Text, "/*"), "*/"), "\n")
@@ -372,7 +374,7 @@ func (c *goComment) bodies() []string {
 			if body != "" && !strings.HasPrefix(body, " ") && !strings.HasPrefix(body, "\t") {
 				body = " " + body
 			}
-			bodies = append(bodies, body)
+			bodies = append(bodies, rules.CommentText(body))
 		}
 	}
 	return bodies

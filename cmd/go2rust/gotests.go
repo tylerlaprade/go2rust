@@ -290,7 +290,7 @@ func (o *outputTree) finishTests(all []string) error {
 			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::Program(%q)", program.crate), works, all)
 		}
 		for _, why := range slices.Sorted(maps.Keys(failing)) {
-			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::NotTranslated(%s)", rustString(why)), failing[why], all)
+			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::NotTranslated(%s)", rules.TextLiteral(why)), failing[why], all)
 		}
 		untested := slices.DeleteFunc(slices.Clone(o.targetsOf(pkgPath, all)), func(target string) bool { return slices.Contains(program.targets, target) })
 		if len(untested) > 0 {
@@ -383,26 +383,7 @@ func writeTestedPackage(list *strings.Builder, pkgPath, folder, tests string, on
 	if cfg := cfgFor(on, all); cfg != "" {
 		fmt.Fprintf(list, "    #[cfg(%s)]\n", cfg)
 	}
-	fmt.Fprintf(list, "    Package { path: %s, folder: %s, tests: %s },\n", rustString(pkgPath), rustString(folder), tests)
-}
-
-func rustString(text string) string {
-	var quoted strings.Builder
-	quoted.WriteByte('"')
-	for _, r := range text {
-		switch {
-		case r == '"' || r == '\\':
-			quoted.WriteString("\\" + string(r))
-		case r == '\n':
-			quoted.WriteString("\\n")
-		case r < ' ' || r == 0x7f:
-			fmt.Fprintf(&quoted, "\\u{%x}", r)
-		default:
-			quoted.WriteRune(r)
-		}
-	}
-	quoted.WriteByte('"')
-	return quoted.String()
+	fmt.Fprintf(list, "    Package { path: %s, folder: %s, tests: %s },\n", rules.TextLiteral(pkgPath), rules.TextLiteral(folder), tests)
 }
 
 func (o *outputTree) testCrates() []string {
