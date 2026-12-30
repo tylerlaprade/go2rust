@@ -163,7 +163,10 @@ fn write_bytes(bytes: &[u8]) {
         let _ = out.flush();
         return;
     }
-    let _ = out.write_all(bytes);
-    let _ = out.flush();
+    if let Err(error) = out.write_all(bytes).and_then(|_| out.flush())
+        && cfg!(unix) && error.kind() == std::io::ErrorKind::BrokenPipe
+    {
+        std::process::exit(141);
+    }
 }
 `

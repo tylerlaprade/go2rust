@@ -501,3 +501,46 @@ func TestPlainFoldedFormat(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestPlainClosedPipe(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/pipe\n\ngo 1.27\n",
+		"main.go": `package main
+import ("fmt";"os")
+func main(){fmt.Print("bounded");os.Exit(37)}
+`,
+	})
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out")
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
+		t.Fatal(err)
+	}
+	goBin, rustBin := filepath.Join(dir, "go.exe"), filepath.Join(dir, "rust.exe")
+	for _, cmd := range []*exec.Cmd{exec.Command("go", "build", "-o", goBin, filepath.Join(src, "main.go")), exec.Command("rustc", "--edition=2024", "-Dwarnings", "-o", rustBin, filepath.Join(out, "src", "main.rs"))} {
+		if log, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, log)
+		}
+	}
+	for _, bin := range []string{goBin, rustBin} {
+		reader, writer, err := os.Pipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		reader.Close()
+		cmd := exec.Command(bin)
+		cmd.Stdout = writer
+		var stderr bytes.Buffer
+		cmd.Stderr = &stderr
+		err = cmd.Run()
+		writer.Close()
+		want := 141
+		if runtime.GOOS == "windows" {
+			want = 37
+		} else if bin == goBin {
+			want = -1
+		}
+		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want || stderr.Len() != 0 {
+			t.Errorf("%s: %v %s, want %d", bin, err, stderr.String(), want)
+		}
+	}
+}
