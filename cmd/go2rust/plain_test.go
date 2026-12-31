@@ -655,6 +655,29 @@ func main(){for _,line:=range strings.SplitAfter("bounded","/"){fmt.Print(line)}
 	}
 }
 
+func TestAFieldNamedAsItsValueIsWrittenOnce(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"go.mod": "module example.org/point\n\ngo 1.27\n",
+		"main.go": `package main
+
+import "fmt"
+
+type point struct{ x, y int }
+
+func at(x, z int) point { return point{x: x, y: z} }
+
+func main() { fmt.Println(at(1, 2).x + at(3, 4).y) }
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if err := writeProgram(dir, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false); err != nil {
+		t.Fatal(err)
+	}
+	if rust := readTree(t, out)["src/main.rs"]; !strings.Contains(rust, "point { x, y: z }") {
+		t.Error(rust)
+	}
+}
+
 func TestPlainPromptIsFlushed(t *testing.T) {
 	src := plainPrograms(t, "compile_only")["text_held_back"]
 	out := filepath.Join(t.TempDir(), "out")

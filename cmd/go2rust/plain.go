@@ -154,7 +154,7 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	}
 	for file, text := range o.plain.files {
 		if formatter.path != "" {
-			formatted, err := formatText(formatter.path, filepath.Dir(o.top), text, []string{"--edition", "2024", "--config", "newline_style=Unix"})
+			formatted, err := formatText(formatter.path, filepath.Dir(o.top), text, []string{"--edition", "2024", "--config", "newline_style=Unix,use_field_init_shorthand=true"})
 			if err != nil {
 				return err
 			}
