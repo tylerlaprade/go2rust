@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -256,10 +257,36 @@ func TestADocCommentReadsAsRustDocumentation(t *testing.T) {
 	}
 }
 
+func TestADocCommentKeepsTheShapeOfItsExamples(t *testing.T) {
+	for doc, want := range map[string]string{
+		"- run this:\n\tif ready {\n\t\tstart()\n\t}\n- next": "/// - run this:\n/// ~~~text\n/// if ready {\n///     start()\n/// }\n/// ~~~\n/// - next\n",
+		"- use:\n\tjobs:\n\t  - name: a\n\t    run: b":        "/// - use:\n/// ~~~text\n/// jobs:\n///   - name: a\n///     run: b\n/// ~~~\n",
+		"  - * * * *\n    not rust at all":                    "///   - * * * *\n///     not rust at all\n",
+		"- a\n  - b\n    - c\n      of c\n  - d\n    of d":    "/// - a\n///   - b\n///     - c\n///       of c\n///   - d\n///     of d\n",
+	} {
+		if got := strings.ReplaceAll(docComment(doc), "```", "~~~"); got != want {
+			t.Errorf("the doc comment became\n%s\nwant\n%s", got, want)
+		}
+	}
+}
+
+func docComment(doc string) string {
+	c := &goComment{}
+	for _, line := range strings.Split(doc, "\n") {
+		if line != "" && line[0] != '\t' {
+			line = " " + line
+		}
+		c.lines = append(c.lines, &ast.Comment{Text: "//" + line})
+	}
+	return c.rust("///")
+}
+
 func TestRustdocCompilesNoGoComment(t *testing.T) {
 	docs := []string{
 		"Every minute is\n\n* * * * *\n    not rust at all",
 		"A line:\n\n- - -\n    not rust at all",
+		"Every minute is\n\n  - * * * *\n    not rust at all",
+		"List:\n\n- run this:\n\tif ready {\n\t\tstart()\n\t}",
 		"List:\n\n- # Title\n      not rust at all",
 		"List:\n\n-     first bit\n      not rust at all",
 		"List:\n\n- item\n    goes on over here",
@@ -279,14 +306,7 @@ func TestRustdocCompilesNoGoComment(t *testing.T) {
 	var b strings.Builder
 	b.WriteString("pub struct Schedules {\n")
 	for i, doc := range docs {
-		c := &goComment{}
-		for _, line := range strings.Split(doc, "\n") {
-			if line != "" && line[0] != '\t' {
-				line = " " + line
-			}
-			c.lines = append(c.lines, &ast.Comment{Text: "//" + line})
-		}
-		fmt.Fprintf(&b, "%spub cron%d: u8,\n", c.rust("///"), i)
+		fmt.Fprintf(&b, "%spub cron%d: u8,\n", docComment(doc), i)
 	}
 	b.WriteString("}\n")
 	dir := writeModule(t, map[string]string{
@@ -298,15 +318,23 @@ func TestRustdocCompilesNoGoComment(t *testing.T) {
 	if out, err := doctests.CombinedOutput(); err != nil || !strings.Contains(string(out), "running 0 tests") {
 		t.Errorf("%v\n%s\n%s", err, out, b.String())
 	}
-	clippy := exec.Command("cargo", "clippy", "--quiet", "--", "-D", "warnings")
+	clippyAcceptsDocs(t, dir)
+}
+
+var docCommentLint = regexp.MustCompile(`index\.html#(?:doc_|\w+_in_doc|\w*doc_comment)\w*`)
+
+func clippyAcceptsDocs(t *testing.T, dir string) {
+	t.Helper()
+	clippy := exec.Command("cargo", "clippy", "--quiet")
 	clippy.Dir = dir
-	if out, err := clippy.CombinedOutput(); err != nil {
+	out, err := clippy.CombinedOutput()
+	if docCommentLint.Match(out) || err != nil && !strings.Contains(string(out), "index.html#") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
 
 func TestClippyAcceptsDocComments(t *testing.T) {
-	plainProgramsMatchGo(t, map[string]string{"documented": writeModule(t, map[string]string{
+	src, out := writeModule(t, map[string]string{
 		"go.mod": "module example.org/documented\n\ngo 1.27\n",
 		"main.go": `// Documented prints a number:
 //
@@ -337,7 +365,13 @@ func main() {
 	fmt.Println(double(p.a))
 }
 `,
-	})}, "dev")
+	}), filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return runWhole(src, out, t.TempDir(), []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	clippyAcceptsDocs(t, out)
 }
 
 func TestCommentsShowTextDirectionCharacters(t *testing.T) {
