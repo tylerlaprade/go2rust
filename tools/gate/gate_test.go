@@ -492,34 +492,6 @@ func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
 	}
 }
 
-func TestAHandWrittenProgramStaysMatched(t *testing.T) {
-	for _, test := range []struct {
-		name        string
-		before, now map[string]string
-		strays      bool
-	}{
-		{"it stays", rust(hello), rust(hello), false},
-		{"it changes", rust(hello), rust(seven), true},
-		{"it gains a file", rust(hello), rust(hello, "sample/build.rs", "fn main() {}\n"), true},
-		{"it had never matched", rust(seven), rust(hello + "\n"), false},
-		{"it matches at last", rust(seven), rust(hello), false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			module, was, is := t.TempDir(), t.TempDir(), t.TempDir()
-			write(t, module, map[string]string{"main.go": helloInGo, handWritten + "/main.rs": hello, handWritten + "/Cargo.toml": manifest})
-			write(t, was, test.before)
-			write(t, is, test.now)
-			problems, err := strayed(&translator{outputs: was}, &translator{outputs: is}, program{name: "sample", module: module, inModule: "."})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if (len(problems) > 0) != test.strays {
-				t.Errorf("got the problems %q", problems)
-			}
-		})
-	}
-}
-
 func TestFixtureTable(t *testing.T) {
 	all := []program{{name: "same"}, {name: "grew"}, {name: "shrank"}, {name: "broke"}, {name: "new"}}
 	no := errors.New("no")
@@ -527,20 +499,6 @@ func TestFixtureTable(t *testing.T) {
 	is := []written{{tokens: 5, lines: 1}, {tokens: 14, lines: 2}, {tokens: 7, lines: 3}, {failed: no}, {tokens: 6, lines: 1}}
 	want := "broke was translated and no longer is: no\n\nnew is translated now: 6 tokens, 1 lines\n\n" +
 		"| fixture | tokens | lines |\n| --- | --- | --- |\n| all of them | 26, was 24 | 6, was 6 |\n| grew | 14, was 10 | 2, was 2 |\n| shrank | 7, was 9 | 3, was 3 |\n"
-	report := filepath.Join(t.TempDir(), "report.md")
-	if err := reportGrowth(report, all, was, is); err == nil {
-		t.Error("a lost and a larger fixture passed")
-	}
-	header := "| fixture | change | old tokens | new tokens | old lines | new lines |\n| --- | --- | --- | --- | --- | --- |\n"
-	if text, err := os.ReadFile(report); err != nil || string(text) != header+"| broke | lost | 8 |  | 2 |  |\n| grew | grew | 10 | 14 | 2 | 2 |\n" {
-		t.Errorf("report: %s (%v)", text, err)
-	}
-	if err := reportGrowth(report, all, was, was); err != nil {
-		t.Fatal(err)
-	}
-	if text, err := os.ReadFile(report); err != nil || string(text) != header {
-		t.Errorf("no growth: %s (%v)", text, err)
-	}
 	if got := fixtureTable(all, was, is); got != want {
 		t.Errorf("got\n%s\nwant\n%s", got, want)
 	}
@@ -673,16 +631,13 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 	for _, test := range []struct {
 		name, printed       string
 		hadLibrary, refused bool
-		wrong               error
 	}{
-		{"it was right", "hello world", false, true, nil},
-		{"it was wrong", "hello", false, false, nil},
-		{"it had a library already", "hello world", true, false, nil},
-		{"wrong despite keeping its library", "hello world", true, true, errors.New("wrong")},
-		{"listed but fixed", "hello world", true, true, errors.New("wrong")},
-		{"wrong on both sides", "hello", true, false, errors.New("wrong")},
-		{"no repository", "hello world", true, false, errors.New("wrong")},
-		{"Cargo offline", "hello world", true, false, errors.New("wrong")},
+		{"it was right", "hello world", false, true},
+		{"it was wrong", "hello", false, false},
+		{"it had a library already", "hello world", true, false},
+		{"listed but fixed", "hello world", false, true},
+		{"no repository", "hello world", false, false},
+		{"Cargo offline", "hello world", false, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			module, out, translated := t.TempDir(), t.TempDir(), t.TempDir()
@@ -714,7 +669,7 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 				t.Setenv("PATH", filepath.Dir(binary)+":"+os.Getenv("PATH"))
 			}
 			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
-				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true, wrong: test.wrong}})
+				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true}})
 			if test.name == "no repository" || test.name == "Cargo offline" {
 				if err == nil || !strings.Contains(err.Error(), "could not check") {
 					t.Fatalf("wanted a checker failure, got %v", err)

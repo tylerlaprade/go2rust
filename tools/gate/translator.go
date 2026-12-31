@@ -15,7 +15,7 @@ import (
 type translator struct {
 	commit, source, binary, cache, runtime, outputs, target string
 	golang                                                  []string
-	besideTheGo, countsWhatIsUsed, standalone, verify       bool
+	besideTheGo, countsWhatIsUsed, standalone               bool
 	explainedLines                                          int
 }
 

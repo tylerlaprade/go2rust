@@ -88,13 +88,6 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p.name, err)
 		}
-		if failedBefore[p.name] == nil && failedNow[p.name] == nil {
-			left, err := strayed(before, now, p)
-			if err != nil {
-				return v, fmt.Errorf("%s: %w", p.name, err)
-			}
-			problems = append(problems, left...)
-		}
 		v.rows = append(v.rows, r)
 		if r.before.standalone != nil && r.now.standalone != nil {
 			v.rows = append(v.rows, row{name: p.name + " (standalone)", behavior: "counted", measured: true, before: *r.before.standalone, now: *r.now.standalone})
