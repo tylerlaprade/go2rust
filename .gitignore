@@ -14,6 +14,7 @@ tests/**/vendor/**/Cargo.toml
 .worktrees/
 !Brewfile
 !LICENSE
+!LICENSE-*
 !tests/**/regular-link
 /hermit/.claude/settings.local.json
 !tools/trial
