@@ -59,6 +59,7 @@ func main() {
 			debug.SetMaxThreads(50)
 			fmt.Println("limit was lowered")
 		case refuse.Mode:
+			runtime.GOMAXPROCS(1)
 			refuse.Threads()
 			lockThreads(400)
 		}
