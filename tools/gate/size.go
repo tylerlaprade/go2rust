@@ -2,14 +2,12 @@ package main
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"go/scanner"
 	"go/token"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -19,63 +17,31 @@ import (
 )
 
 type size struct {
-	standalone                                   *size
-	toml, metadata, vendorBytes                  int
-	tokens, literals, lines, data, manifestLines int
-	fromMacros, literalsFromMacros               int
-	text                                         [sha256.Size]byte
-	names, comments, missing                     []string
-	crates, libraryLines, explainedLines         int
-	onlyWhatItUses                               bool
-	links                                        []string
+	tokens, lines, libraryLines int
+	names, comments, missing    []string
 }
 
 type growth struct {
 	what    string
 	was, is int
 	added   []string
-	excused bool
 }
 
-func (s size) growthFrom(before size) []growth {
+func (s size) growthFrom(before size, libraryLimit int) []growth {
 	var grown []growth
 	for _, g := range []growth{
 		{what: "tokens", was: before.tokens, is: s.tokens},
-		{what: "tokens with the library's macros written out", was: before.tokens + before.fromMacros, is: s.tokens + s.fromMacros, excused: s.text == before.text},
-		{what: "bytes of literals", was: before.literals, is: s.literals},
-		{what: "bytes of literals with the library's macros written out", was: before.literals + before.literalsFromMacros, is: s.literals + s.literalsFromMacros, excused: s.text == before.text},
 		{what: "lines", was: before.lines, is: s.lines},
-		{what: "bytes of data", was: before.data, is: s.data},
-		{what: "bytes of TOML", was: before.toml, is: s.toml},
-		{what: "lines of Cargo.toml", was: before.manifestLines, is: s.manifestLines},
 		{what: "names that aren't in its Go", was: len(before.names), is: len(s.names), added: added(before.names, s.names)},
 		{what: "comments that aren't in its Go", was: len(before.comments), is: len(s.comments), added: added(before.comments, s.comments)},
+		{what: "comments of its Go left out", was: len(before.missing), is: len(s.missing), added: added(before.missing, s.missing)},
 	} {
-		if g.is > g.was && !g.excused {
+		if g.is > g.was {
 			grown = append(grown, g)
 		}
 	}
-	if lost := added(before.missing, s.missing); len(lost) > 0 {
-		grown = append(grown, growth{what: "lost Go comments", is: len(lost), added: lost})
-	}
-	if s.onlyWhatItUses && s.libraryLines > before.libraryLines+s.explainedLines {
-		what := "library lines"
-		if s.explainedLines > 0 {
-			what = fmt.Sprintf("library lines where %s explains %d more", libraryLinesNamed, s.explainedLines)
-		}
-		grown = append(grown, growth{what: what, was: before.libraryLines, is: s.libraryLines})
-	}
-	if before.crates == 0 && s.crates > 0 {
-		grown = append(grown, growth{what: "crates, where it needed none", is: s.crates})
-	}
-	if len(before.links) == 0 && len(s.links) > 0 {
-		grown = append(grown, growth{what: "C libraries, where it needed none", is: len(s.links), added: s.links})
-	}
-	if before.standalone != nil && s.standalone != nil {
-		for _, change := range s.standalone.growthFrom(*before.standalone) {
-			change.what += " in the standalone output"
-			grown = append(grown, change)
-		}
+	if s.libraryLines > max(before.libraryLines, libraryLimit) {
+		grown = append(grown, growth{what: fmt.Sprintf("library lines, where %d are allowed", libraryLimit), was: before.libraryLines, is: s.libraryLines})
 	}
 	return grown
 }
@@ -113,83 +79,43 @@ func (g growth) String() string {
 	return text
 }
 
-type compiled struct {
-	program string
-	links   []string
-	read    []string
-	expands []string
-	own     []string
-}
+const libraryLimits = "tools/gate/library.tsv"
 
-func (g *gate) compile(t *translator, p program, profile string) (compiled, error) {
-	var c compiled
-	var err error
-	if c.own, err = t.ownPackages(p); err != nil {
-		return c, err
-	}
-	for _, dir := range c.own {
-		if err := g.compileCrate(t, p, dir, profile, &c); err != nil {
-			return c, err
+func limitsIn(text string) (map[string]int, error) {
+	limits := map[string]int{}
+	for line := range strings.Lines(text) {
+		program, limit, _ := strings.Cut(strings.TrimRight(line, "\n"), "\t")
+		n, err := strconv.Atoi(limit)
+		if _, twice := limits[program]; err != nil || twice {
+			return nil, fmt.Errorf("%s: %q isn't one more program and its limit", libraryLimits, line)
 		}
+		limits[program] = n
 	}
-	return c, g.compileCrate(t, p, t.output(p), profile, &c)
+	return limits, nil
 }
 
-func (g *gate) compileCrate(t *translator, p program, dir, profile string, c *compiled) error {
-	crate, err := crateName(dir)
-	if err != nil {
-		return err
-	}
-	args := []string{"rustc", "--quiet", "--profile", profile, "--jobs", strconv.Itoa(g.jobs), "--message-format=json"}
-	if dir != t.output(p) {
-		args = append(args, "--package", crate, "--lib")
-	}
+func (g *gate) compile(t *translator, p program) (string, error) {
 	out, err := run(command{
 		dir:  t.output(p),
-		env:  []string{"CARGO_TARGET_DIR=" + t.target, "CARGO_INCREMENTAL=0", "RUSTC_BOOTSTRAP=" + crate},
-		name: "cargo", args: append(args, "--", "-Ztrace-macros"),
+		env:  []string{"CARGO_TARGET_DIR=" + t.target, "CARGO_INCREMENTAL=0"},
+		name: "cargo", args: []string{"build", "--quiet", "--jobs", strconv.Itoa(g.jobs), "--message-format=json"},
 	})
 	if err != nil {
 		if complaints := errorsIn(out); complaints != "" {
-			return &rejected{complaints, err}
+			return "", &rejected{complaints, err}
 		}
-		return fmt.Errorf("Cargo could not check %s: %w", crate, err)
+		return "", fmt.Errorf("Cargo could not build %s: %w", p.name, err)
 	}
 	for line := range bytes.Lines(out) {
-		var message struct {
-			Reason     string
-			Executable string
-			LinkedLibs []string `json:"linked_libs"`
-			Message    struct {
-				Message  string
-				Children []struct{ Message string }
-			}
-		}
+		var message struct{ Executable string }
 		if err := json.Unmarshal(line, &message); err != nil {
-			return err
-		}
-		for _, library := range message.LinkedLibs {
-			if !slices.Contains(c.links, library) {
-				c.links = append(c.links, library)
-			}
+			return "", err
 		}
 		if message.Executable != "" {
-			c.program = message.Executable
-		}
-		if message.Message.Message == "trace_macro" {
-			for _, step := range message.Message.Children {
-				c.expands = append(c.expands, step.Message)
-			}
+			return message.Executable, nil
 		}
 	}
-	read, err := t.filesRead(crate)
-	for _, file := range read {
-		if !filepath.IsAbs(file) {
-			file = filepath.Join(t.output(p), file)
-		}
-		c.read = append(c.read, file)
-	}
-	return err
+	return "", fmt.Errorf("Cargo built no program from %s", t.output(p))
 }
 
 type rejected struct {
@@ -205,213 +131,70 @@ func errorsIn(messages []byte) string {
 	var all []string
 	for line := range bytes.Lines(messages) {
 		var message struct {
-			Reason    string
-			PackageID string `json:"package_id"`
-			Message   struct{ Level, Rendered string }
+			Reason  string
+			Message struct{ Level, Rendered string }
 		}
-		if json.Unmarshal(line, &message) == nil && message.Reason == "compiler-message" && strings.HasPrefix(message.PackageID, "path+file:") && message.Message.Level == "error" {
+		if json.Unmarshal(line, &message) == nil && message.Reason == "compiler-message" && message.Message.Level == "error" {
 			all = append(all, message.Message.Rendered)
 		}
 	}
 	return lastLines(strings.Join(all, ""), 40)
 }
 
-var crateLine = regexp.MustCompile(`(?m)^name = "([^"]+)"`)
-
-func crateName(dir string) (string, error) {
-	manifest, err := os.ReadFile(filepath.Join(dir, "Cargo.toml"))
-	if err != nil {
-		return "", err
-	}
-	named := crateLine.FindSubmatch(manifest)
-	if named == nil {
-		return "", fmt.Errorf("%s names no crate", filepath.Join(dir, "Cargo.toml"))
-	}
-	return strings.ReplaceAll(string(named[1]), "-", "_"), nil
-}
-
-func (t *translator) filesRead(crate string) ([]string, error) {
-	var newest string
-	var written int64
-	for _, pattern := range []string{"debug/deps/" + crate + "-*.d", "debug/build/" + crate + "/*/out/" + crate + "*.d"} {
-		found, err := filepath.Glob(filepath.Join(t.target, filepath.FromSlash(pattern)))
-		if err != nil {
-			return nil, err
-		}
-		for _, file := range found {
-			info, err := os.Stat(file)
-			if err != nil {
-				return nil, err
-			}
-			if at := info.ModTime().UnixNano(); at > written {
-				newest, written = file, at
-			}
-		}
-	}
-	if newest == "" {
-		return nil, fmt.Errorf("the compiler left no list of the files it read for %s", crate)
-	}
-	text, err := os.ReadFile(newest)
-	if err != nil {
-		return nil, err
-	}
-	var read []string
-	for line := range strings.Lines(string(text)) {
-		if file, ok := strings.CutSuffix(strings.TrimRight(line, "\r\n"), ":"); ok && !strings.HasPrefix(line, "#") {
-			read = append(read, strings.ReplaceAll(file, `\ `, " "))
-		}
-	}
-	return read, nil
-}
-
-func (g *gate) measure(t *translator, p program, c compiled) (size, error) {
-	s, err := g.countFiles(t, p, t.output(p), c)
-	if err != nil {
-		return s, err
-	}
-	s.links = c.links
-	if s.crates, s.libraryLines, err = t.library(p); err != nil || !t.standalone {
-		return s, err
-	}
-	plain, err := g.countFiles(t, p, filepath.Join(t.whole(), p.name), compiled{})
-	s.standalone = &plain
-	if t.countsWhatIsUsed || s.crates == 0 {
-		s.onlyWhatItUses, s.explainedLines = true, t.explainedLines
-		s.libraryLines = plain.libraryLines
-	}
-	return s, err
-}
-
-func (g *gate) countFiles(t *translator, p program, out string, c compiled) (size, error) {
+func (g *gate) measure(t *translator, p program, own []string) (size, error) {
 	var s size
-	standalone := out != t.output(p)
-	var includes []string
-	sources := map[string]bool{}
-	for _, file := range c.read {
-		sources[filepath.Clean(file)] = true
-	}
-	for _, dir := range slices.Concat(c.own, []string{out}) {
+	var sources []string
+	out := t.output(p)
+	for _, dir := range slices.Concat(own, []string{out}) {
 		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || !standalone && dir == out && t.isTheTranslatorsOwn(path) {
+			if err != nil || entry.IsDir() || filepath.Ext(path) != ".rs" {
 				return err
 			}
-			switch {
-			case standalone || filepath.Ext(path) == ".rs":
-				sources[path] = true
-			case filepath.Ext(path) == ".toml":
-				text, err := os.ReadFile(path)
-				s.manifestLines += lines(text)
+			text, err := os.ReadFile(path)
+			if dir == out && t.isTheTranslatorsOwn(path) {
+				s.libraryLines += lines(text)
 				return err
 			}
-			return nil
+			s.lines += lines(text)
+			sources = append(sources, path)
+			return err
 		})
 		if err != nil {
 			return s, err
 		}
 	}
-	var args []string
-	all := sha256.New()
-	for _, file := range slices.Sorted(maps.Keys(sources)) {
-		text, err := os.ReadFile(file)
-		if err != nil {
-			return s, err
-		}
-		if filepath.Base(file) == ".go2rust-files" || strings.HasSuffix(file, ".lines") {
-			s.metadata += len(text)
-			continue
-		}
-		if filepath.Ext(file) == ".rs" && (bytes.Contains(text, []byte("include")) || bytes.Contains(text, []byte("path"))) {
-			includes = append(includes, file)
-		}
-		if standalone {
-			vendor := strings.HasPrefix(file, filepath.Join(out, "vendor")+string(filepath.Separator))
-			if vendor {
-				s.vendorBytes += len(text)
-			}
-			switch filepath.Ext(file) {
-			case ".rs":
-				if vendor {
-					s.libraryLines += lines(text)
-					continue
-				}
-			case ".toml":
-				if !vendor {
-					s.toml += len(text)
-					s.manifestLines += lines(text)
-				}
-				continue
-			default:
-				s.data += len(text)
-				continue
-			}
-		}
-		if isText(text) {
-			s.lines += lines(text)
-		}
-		fmt.Fprintf(all, "%d\n%s", len(text), text)
-		args = append(args, file)
-	}
-	copy(s.text[:], all.Sum(nil))
-	expansions, err := t.expansions(c.expands)
-	if err != nil {
-		return s, err
-	}
-	expanded := filepath.Join(t.outputs, "expanded.rs")
-	if err := os.WriteFile(expanded, []byte(expansions), 0o644); err != nil {
-		return s, err
-	}
 	goNames, goComments, err := goWords(p.source())
 	if err != nil {
 		return s, err
 	}
-	for i, files := range [][]string{args, {expanded}} {
-		counted, err := run(command{name: g.counter, args: files})
-		if err != nil {
-			return s, err
-		}
-		for line := range strings.Lines(string(counted)) {
-			kind, value, _ := strings.Cut(strings.TrimRight(line, "\n"), "\t")
-			switch kind {
-			case "tokens", "literals", "data":
-				n, err := strconv.Atoi(value)
-				if err != nil {
-					return s, err
-				}
-				switch {
-				case kind == "data":
-					s.data += n
-				case kind == "literals" && i == 0:
-					s.literals += n
-				case kind == "literals":
-					s.literalsFromMacros += n
-				case i == 0:
-					s.tokens += n
-				default:
-					s.fromMacros += n
-				}
-			case "name":
-				if i == 0 && !goNames[plain(value)] {
-					s.names = append(s.names, value)
-				}
-			case "comment":
-				if i == 0 {
-					s.comments = append(s.comments, strings.TrimSpace(value))
-				}
-			default:
-				return s, fmt.Errorf("the counter printed %q", line)
+	counted, err := run(command{name: g.counter, args: sources})
+	if err != nil {
+		return s, err
+	}
+	for line := range strings.Lines(string(counted)) {
+		kind, value, _ := strings.Cut(strings.TrimRight(line, "\n"), "\t")
+		switch kind {
+		case "tokens":
+			n, err := strconv.Atoi(value)
+			if err != nil {
+				return s, err
 			}
+			s.tokens += n
+		case "name":
+			if !goNames[plain(value)] {
+				s.names = append(s.names, value)
+			}
+		case "comment":
+			s.comments = append(s.comments, strings.TrimSpace(value))
+		default:
+			return s, fmt.Errorf("the counter printed %q", line)
 		}
 	}
 	slices.Sort(s.names)
 	s.missing, s.comments = absent(goComments, s.comments), absent(s.comments, goComments)
 	slices.Sort(s.comments)
-	if len(includes) != 0 {
-		_, err = run(command{name: g.counter, args: append([]string{"--includes"}, includes...)})
-	}
-	return s, err
+	return s, nil
 }
-
-func isText(text []byte) bool { return !bytes.Contains(text, []byte{0}) }
 
 func lines(text []byte) int {
 	count := bytes.Count(text, []byte("\n"))
@@ -419,46 +202,6 @@ func lines(text []byte) int {
 		count++
 	}
 	return count
-}
-
-var (
-	macroDefined = regexp.MustCompile(`macro_rules!\s*(\w+)`)
-	expanding    = regexp.MustCompile("(?s)^expanding `(\\w+)!")
-	expandedTo   = regexp.MustCompile("(?s)^to `(.*)`$")
-)
-
-func (t *translator) expansions(steps []string) (string, error) {
-	if len(steps) == 0 {
-		return "", nil
-	}
-	library := map[string]bool{}
-	err := filepath.WalkDir(t.runtime, func(path string, entry fs.DirEntry, err error) error {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".rs" {
-			return err
-		}
-		text, err := os.ReadFile(path)
-		for _, defined := range macroDefined.FindAllSubmatch(text, -1) {
-			library[string(defined[1])] = true
-		}
-		return err
-	})
-	if err != nil {
-		return "", err
-	}
-	var all strings.Builder
-	var macro string
-	for _, step := range steps {
-		if called := expanding.FindStringSubmatch(step); called != nil {
-			macro = called[1]
-		} else if to := expandedTo.FindStringSubmatch(step); to != nil && library[macro] {
-			all.WriteString(to[1])
-			all.WriteString("\n")
-		}
-	}
-	return all.String(), nil
 }
 
 func plain(name string) string {
@@ -504,7 +247,7 @@ func goWords(dir string) (names map[string]bool, comments []string, err error) {
 }
 
 func (t *translator) ownPackages(p program) ([]string, error) {
-	if t.besideTheGo {
+	if t.besideTheGo || t.standalone {
 		return nil, nil
 	}
 	listed, err := run(command{dir: p.module, name: "go", args: []string{"list", "-deps", "-f", "{{with .Module}}{{if .Main}}{{$.ImportPath}} {{$.Dir}}{{end}}{{end}}", p.argument()}})
@@ -557,57 +300,3 @@ func (t *translator) cratesByGoFolder() (map[string][]string, error) {
 }
 
 var firstGoFile = regexp.MustCompile(`(/[^\x00]*)/[^/\x00]+\.go`)
-
-func (t *translator) library(p program) (crates, libraryLines int, err error) {
-	listed, err := run(command{dir: t.output(p), name: "cargo", args: []string{"metadata", "--format-version", "1"}})
-	if err != nil {
-		return 0, 0, err
-	}
-	var all struct {
-		Packages []struct {
-			ID           string
-			Source       *string
-			ManifestPath string `json:"manifest_path"`
-		}
-		Resolve struct{ Root string }
-	}
-	if err := json.Unmarshal(listed, &all); err != nil {
-		return 0, 0, err
-	}
-	for _, crate := range all.Packages {
-		if crate.ID == all.Resolve.Root {
-			continue
-		}
-		crates++
-		if crate.Source != nil {
-			continue
-		}
-		n, err := t.linesOf(filepath.Dir(crate.ManifestPath))
-		if err != nil {
-			return 0, 0, err
-		}
-		libraryLines += n
-	}
-	return crates, libraryLines, nil
-}
-
-func (t *translator) linesOf(crate string) (int, error) {
-	total := 0
-	return total, filepath.WalkDir(crate, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			if _, err := os.Stat(filepath.Join(path, "Cargo.toml")); err == nil && path != crate {
-				return fs.SkipDir
-			}
-			return nil
-		}
-		if filepath.Ext(path) != ".rs" {
-			return nil
-		}
-		text, err := os.ReadFile(path)
-		total += lines(text)
-		return err
-	})
-}

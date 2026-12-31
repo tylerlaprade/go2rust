@@ -85,6 +85,8 @@ jobs:
     if: needs.plan.outputs.scope != 'docs' && needs.plan.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      approval: ${{ steps.check.outputs.approval }}
     strategy:
       fail-fast: false
       max-parallel: 8
@@ -100,6 +102,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Check the landing
+        id: check
         env:
           PART: ${{ matrix.part }}
           BEFORE: ${{ needs.plan.outputs.before }}
@@ -124,7 +127,7 @@ jobs:
               cd "$RUNNER_TEMP/proposed"
               go run ./tools/gate -repo "$GITHUB_WORKSPACE" -verdicts part.tsv | tee -a "$GITHUB_STEP_SUMMARY"
               ;;
-            *) "${gate[@]}" -shard "$PART/12" | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            *) "${gate[@]}" -approval "$GITHUB_OUTPUT" -shard "$PART/12" | tee -a "$GITHUB_STEP_SUMMARY" ;;
           esac
 
   verdict:
@@ -143,7 +146,7 @@ jobs:
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
           REUSED: ${{ needs.plan.outputs.reused }}
-          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' }}
+          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' }}
         run: |
           state=failure description="Refused"
           if [[ "$PLAN" == success ]]; then

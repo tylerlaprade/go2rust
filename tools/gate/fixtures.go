@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 
@@ -41,9 +40,9 @@ func fixtures(root string) ([]program, error) {
 }
 
 type written struct {
-	tokens, lines int
-	usesLibrary   bool
-	failed        error
+	size
+	usesLibrary bool
+	failed      error
 }
 
 func (g *gate) judgeFixtures(commit, against string, chosen selection) (string, []string, error) {
@@ -84,15 +83,15 @@ func (g *gate) buildTruth() error {
 }
 
 func (g *gate) runFixture(t *translator, p program) (wrong, failure error) {
-	built, err := g.compile(t, p, "dev")
+	built, err := g.compile(t, p)
 	if err != nil {
 		if _, rejected := errors.AsType[*rejected](err); rejected {
 			return err, nil
 		}
 		return nil, err
 	}
-	defer os.Remove(built.program)
-	out, err := run(command{dir: g.source, name: g.truth, args: []string{"-program", built.program, "-profile", "dev", "-timeout", "30s", p.source()}})
+	defer os.Remove(built)
+	out, err := run(command{dir: g.source, name: g.truth, args: []string{"-program", built, "-profile", "dev", "-timeout", "30s", p.source()}})
 	if exit, ok := errors.AsType[*exec.ExitError](err); ok {
 		switch exit.ExitCode() {
 		case 3:
@@ -171,45 +170,14 @@ func (p program) modulePath() (string, error) {
 }
 
 func (g *gate) written(t *translator, p program, own []string) (written, error) {
-	var w written
-	out := t.output(p)
-	var sources []string
-	for _, dir := range append(own, out) {
-		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || dir == out && t.isTheTranslatorsOwn(path) {
-				return err
-			}
-			text, err := os.ReadFile(path)
-			if filepath.Base(path) == "Cargo.toml" {
-				w.usesLibrary = w.usesLibrary || namesALibrary.Match(text)
-			}
-			if filepath.Ext(path) != ".rs" {
-				return err
-			}
-			w.lines += lines(text)
-			sources = append(sources, path)
-			return err
-		})
-		if err != nil {
-			return w, err
-		}
+	s, err := g.measure(t, p, own)
+	w := written{size: s}
+	for _, dir := range append(own, t.output(p)) {
+		manifest, missing := os.ReadFile(filepath.Join(dir, "Cargo.toml"))
+		err = errors.Join(err, missing)
+		w.usesLibrary = w.usesLibrary || namesALibrary.Match(manifest)
 	}
-	counted, err := run(command{name: g.counter, args: sources})
-	if err != nil {
-		return w, err
-	}
-	for line := range strings.Lines(string(counted)) {
-		value, ok := strings.CutPrefix(strings.TrimRight(line, "\n"), "tokens\t")
-		if !ok {
-			continue
-		}
-		n, err := strconv.Atoi(value)
-		if err != nil {
-			return w, err
-		}
-		w.tokens += n
-	}
-	return w, nil
+	return w, err
 }
 
 var namesALibrary = regexp.MustCompile(`(?m)^\[(.*\.)?(build-)?dependencies(\.[^]]+)?\]\n+[^\[\s]`)

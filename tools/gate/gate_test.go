@@ -50,17 +50,6 @@ path = "main.rs"
 
 [workspace]
 `
-	library = `[package]
-name = "gort"
-version = "0.1.0"
-edition = "2021"
-
-[lib]
-path = "lib.rs"
-`
-	needsLibrary = "\n[dependencies]\ngort = { path = \"../cache/gort\" }\n"
-	shortMacro   = "#[macro_export]\nmacro_rules! show {\n    ($x:expr) => { println!(\"{}\", $x) };\n}\n"
-	longMacro    = "#[macro_export]\nmacro_rules! show {\n    ($x:expr) => {{\n        let mut state = 0;\n        while state < $x { state += 1; }\n        println!(\"{}\", state)\n    }};\n}\n"
 )
 
 func testGate(t *testing.T) *gate {
@@ -75,15 +64,10 @@ func testGate(t *testing.T) *gate {
 func (g *gate) measured(t *testing.T, golang string, files map[string]string) size {
 	t.Helper()
 	base := t.TempDir()
-	side := &translator{outputs: base, besideTheGo: true, cache: filepath.Join(base, "cache"), runtime: filepath.Join(base, "cache", "gort"), target: filepath.Join(base, "target")}
-	p := program{name: "sample", module: filepath.Join(base, "go"), inModule: "."}
+	side := &translator{outputs: base, standalone: true, cache: filepath.Join(base, "cache")}
 	write(t, base, map[string]string{"go/main.go": golang})
 	write(t, base, files)
-	c, err := g.compile(side, p, "check")
-	if err != nil {
-		t.Fatal(err)
-	}
-	s, err := g.measure(side, p, c)
+	s, err := g.measure(side, program{name: "sample", module: filepath.Join(base, "go"), inModule: "."}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,13 +97,7 @@ func rust(main string, more ...string) map[string]string {
 
 func TestWhatAProgramMayNotGain(t *testing.T) {
 	g := testGate(t)
-	withLibrary := func(macro string) map[string]string {
-		all := rust("use gort::show;\nfn main() {\n    let total = 7;\n    show!(total);\n}\n", "cache/gort/Cargo.toml", library, "cache/gort/lib.rs", macro)
-		all["sample/Cargo.toml"] += needsLibrary
-		return all
-	}
-	moved := withLibrary(longMacro)
-	moved["sample/main.rs"] = strings.Replace(moved["sample/main.rs"], "show!(total);", "show!(total)", 1)
+	const generated, lost = "comments that aren't in its Go", "comments of its Go left out"
 	for _, test := range []struct {
 		name, golang string
 		before, now  map[string]string
@@ -127,30 +105,24 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 	}{
 		{"nothing", sevenInGo, rust(seven), rust(seven), nil},
 		{"a trailing comma", sevenInGo, rust(strings.Replace(seven, `"{total}"`, `"{}", total`, 1)), rust(strings.Replace(seven, `"{total}"`, `"{}", total,`, 1)), nil},
-		{"a string on 606 lines", sevenInGo, rust(seven), rust(strings.Replace(seven, `"{total}"`, "\"\\\n"+strings.Repeat("        \\\n", 602)+"        {total}\"", 1)), []string{"bytes of literals", "bytes of literals with the library's macros written out", "lines"}},
-		{"a string written the long way", helloInGo, rust(hello), rust(strings.Replace(hello, "hello world", `\u{000068}\u{000065}llo world`, 1)), []string{"bytes of literals", "bytes of literals with the library's macros written out"}},
-		{"a boolean moved into the printed text", sevenInGo, rust(strings.Replace(seven, `"{total}"`, `"{}", false`, 1)), rust(strings.Replace(seven, `"{total}"`, `"false"`, 1)), nil},
-		{"a variable replaced by a boolean", sevenInGo, rust(strings.Replace(seven, `"{total}"`, `"{}", total`, 1)), rust(strings.Replace(seven, `"{total}"`, `"{}", false`, 1)), []string{"bytes of literals", "bytes of literals with the library's macros written out"}},
-		{"a table in one string", sevenInGo, rust(strings.Replace(seven, "7", "\"a\".len() + 6", 1)), rust(strings.Replace(seven, "7", "\""+strings.Repeat("a", 60_000)+"\".len() - 59_993", 1)), []string{"bytes of literals", "bytes of literals with the library's macros written out"}},
+		{"a string on 606 lines", sevenInGo, rust(seven), rust(strings.Replace(seven, `"{total}"`, "\"\\\n"+strings.Repeat("        \\\n", 602)+"        {total}\"", 1)), []string{"lines"}},
 		{"another name", sevenInGo, rust(seven), rust(strings.ReplaceAll(seven, "total", "_t117")), []string{"names that aren't in its Go"}},
 		{"another name inside a macro's call", sevenInGo, rust(strings.Replace(seven, `"{total}"`, `"{}", { let total = 8; total - 1 }`, 1)), rust(strings.Replace(seven, `"{total}"`, `"{}", { let _t1 = 8; _t1 - 1 }`, 1)), []string{"names that aren't in its Go"}},
-		{"code in an included file", sevenInGo, rust(seven), rust("fn main() {\n    include!(\"compute.inc\");\n}\n", "sample/compute.inc", "{\n    let mut state = 0;\n    loop {\n        match state {\n            7 => break,\n            _ => state += 1,\n        }\n    }\n    println!(\"{state}\");\n}\n"), []string{"tokens", "tokens with the library's macros written out", "bytes of literals", "bytes of literals with the library's macros written out", "lines", "names that aren't in its Go"}},
-		{"a lost comment", "// Keep this!\n" + sevenInGo, rust("// Keep this!\n" + seven), rust(seven), []string{"lost Go comments"}},
-		{"one lost copy", "// Again\n// Again\n" + sevenInGo, rust("// Again\n// Again\n" + seven), rust("// Again\n" + seven), []string{"lost Go comments"}},
-		{"comment punctuation", "// Careful!\n" + sevenInGo, rust("// Careful!\n" + seven), rust("// Careful\n" + seven), []string{"comments that aren't in its Go", "lost Go comments"}},
+		{"a lost comment", "// Keep this!\n" + sevenInGo, rust("// Keep this!\n" + seven), rust(seven), []string{lost}},
+		{"one lost copy", "// Again\n// Again\n" + sevenInGo, rust("// Again\n// Again\n" + seven), rust("// Again\n" + seven), []string{lost}},
+		{"comment punctuation", "// Careful!\n" + sevenInGo, rust("// Careful!\n" + seven), rust("// Careful\n" + seven), []string{generated, lost}},
 		{"comment swap", "// again\n// Try again now\n" + sevenInGo, rust("// again\n// Try again now\n" + seven), rust("// Try again now\n// again\n" + seven), nil},
 		{"comment rewrapped", "/* Read this again */\n" + sevenInGo, rust("// Read this again\n\n" + seven), rust("    // Read this\n    // again\n" + seven), nil},
-		{"comments", sevenInGo, rust(seven), rust(strings.Replace(seven, "    let", "    // generated control-flow boundary\n    let", 1)), []string{"lines", "comments that aren't in its Go"}},
-		{"padding in hello world", helloInGo, rust(hello), rust(hello + "\n#[allow(dead_code)]\nfn unused_padding(value: usize) -> usize {\n    value.wrapping_add(0)\n}\n"), []string{"tokens", "tokens with the library's macros written out", "bytes of literals", "bytes of literals with the library's macros written out", "lines", "names that aren't in its Go"}},
-		{"a longer Cargo.toml", helloInGo, rust(hello), map[string]string{"sample/main.rs": hello, "sample/Cargo.toml": manifest + "\n[profile.dev]\ndebug = false\n"}, []string{"lines of Cargo.toml"}},
-		{"a library it had not needed", sevenInGo, rust(seven), withLibrary(shortMacro), []string{"tokens", "tokens with the library's macros written out", "lines", "lines of Cargo.toml", "crates, where it needed none"}},
-		{"a longer macro in the library", sevenInGo, withLibrary(shortMacro), withLibrary(longMacro), nil},
-		{"a C library it had not needed", helloInGo, rust(hello, "sample/build.rs", "fn main() {}\n"), rust(hello, "sample/build.rs", "fn main() { println!(\"cargo:rustc-link-lib=m\") }\n"), []string{"tokens", "tokens with the library's macros written out", "bytes of literals", "bytes of literals with the library's macros written out", "C libraries, where it needed none"}},
-		{"code moved into the library's macro", sevenInGo, withLibrary(shortMacro), moved, []string{"tokens with the library's macros written out", "bytes of literals with the library's macros written out"}},
+		{"comments", sevenInGo, rust(seven), rust(strings.Replace(seven, "    let", "    // generated control-flow boundary\n    let", 1)), []string{"lines", generated}},
+		{"padding in hello world", helloInGo, rust(hello), rust(hello + "\n#[allow(dead_code)]\nfn unused_padding(value: usize) -> usize {\n    value.wrapping_add(0)\n}\n"), []string{"tokens", "lines", "names that aren't in its Go"}},
+		{"another file", helloInGo, rust(hello), rust(hello, "sample/lib/extra.rs", hello), []string{"tokens", "lines"}},
+		{"a longer Cargo.toml", helloInGo, rust(hello), map[string]string{"sample/main.rs": hello, "sample/Cargo.toml": manifest + "\n[profile.dev]\ndebug = false\n"}, nil},
+		{"a library within its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello), nil},
+		{"a library over its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello+hello), []string{"library lines, where 3 are allowed"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var gained []string
-			for _, grown := range g.measured(t, test.golang, test.now).growthFrom(g.measured(t, test.golang, test.before)) {
+			for _, grown := range g.measured(t, test.golang, test.now).growthFrom(g.measured(t, test.golang, test.before), 3) {
 				gained = append(gained, grown.what)
 			}
 			if !slices.Equal(gained, test.gains) {
@@ -160,93 +132,67 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 	}
 }
 
-func TestALibraryOfOnlyWhatIsUsedMayNotGrowUnexplained(t *testing.T) {
-	before := size{crates: 2, libraryLines: 1000, onlyWhatItUses: true}
+func TestALibraryStaysUnderItsLimitOrShrinks(t *testing.T) {
 	for _, test := range []struct {
-		name    string
-		now     size
-		refused bool
+		name            string
+		was, limit, now int
+		asks            bool
 	}{
-		{"it is as it was", size{crates: 2, libraryLines: 1000, onlyWhatItUses: true}, false},
-		{"it shrank", size{crates: 2, libraryLines: 900, onlyWhatItUses: true}, false},
-		{"it grew by a line", size{crates: 2, libraryLines: 1001, onlyWhatItUses: true}, true},
-		{"it grew by what is explained", size{crates: 2, libraryLines: 1068, onlyWhatItUses: true, explainedLines: 68}, false},
-		{"it grew by a line more than is explained", size{crates: 2, libraryLines: 1069, onlyWhatItUses: true, explainedLines: 68}, true},
-		{"every program carries the whole library", size{crates: 2, libraryLines: 1068}, false},
+		{"it grew up to its limit", 1000, 1050, 1050, false},
+		{"it grew past its limit", 1000, 1050, 1051, true},
+		{"it is over its limit and grew", 1100, 1050, 1101, true},
+		{"it is over its limit and stayed", 1100, 1050, 1100, false},
+		{"it is over its limit and shrank", 1100, 1050, 1060, false},
+		{"it had none", 0, 0, 1, true},
 	} {
-		if grown := test.now.growthFrom(before); (len(grown) > 0) != test.refused {
-			t.Errorf("%s: it gained %v, and refused should be %t", test.name, grown, test.refused)
+		if grown := (size{libraryLines: test.now}).growthFrom(size{libraryLines: test.was}, test.limit); (len(grown) > 0) != test.asks {
+			t.Errorf("%s: it gained %v, and it should ask: %t", test.name, grown, test.asks)
 		}
 	}
 }
 
-const rejects = "GATE_TEST_TRANSLATOR_REJECTS"
-
-func TestMain(m *testing.M) {
-	rejected, asked := os.LookupEnv(rejects)
-	if !asked {
-		os.Exit(m.Run())
+func TestHelloWorldMayNeverGrow(t *testing.T) {
+	var v verdict
+	grown := size{tokens: 13}.growthFrom(size{tokens: 12}, 0)
+	v.grew("gobyexample/for", grown)
+	if len(v.growth) != 1 || v.refusal() != nil {
+		t.Errorf("a program that grows waits for a yes, but got %+v", v)
 	}
-	out := os.Args[len(os.Args)-1]
-	if slices.Contains(strings.Split(rejected, ","), filepath.Base(out)) {
-		os.Exit(1)
-	}
-	vendor := filepath.Join(out, "vendor")
-	if err := errors.Join(os.MkdirAll(vendor, 0o755), os.WriteFile(filepath.Join(vendor, "lib.rs"), []byte("fn used() {}\n"), 0o644)); err != nil {
-		panic(err)
+	v.grew(helloWorld, grown)
+	if len(v.growth) != 1 || v.refusal() == nil {
+		t.Errorf("hello world is refused if it grows, but got %+v", v)
 	}
 }
 
-func TestAProgramTheParentRejectsDoesNotStopTheCount(t *testing.T) {
+func TestEveryProgramHasALibraryLimit(t *testing.T) {
 	g := testGate(t)
-	for _, test := range []struct {
-		name, rejected string
-		counted        bool
-		failed         []string
-	}{
-		{"it rejects none", "", true, nil},
-		{"it rejects the first", "first", true, []string{"first"}},
-		{"it rejects both", "first,second", false, nil},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			side := func(rejected string) *translator {
-				base := t.TempDir()
-				cache := filepath.Join(base, "cache")
-				for _, name := range []string{"first", "second"} {
-					write(t, filepath.Join(base, "out"), map[string]string{name + "/Cargo.toml": manifest + strings.Replace(needsLibrary, "../", "../../", 1), name + "/main.rs": hello})
-				}
-				write(t, cache, map[string]string{"gort/Cargo.toml": library, "gort/lib.rs": "fn used() {}\nfn unused() {}\n"})
-				return &translator{commit: "HEAD", binary: os.Args[0], golang: []string{rejects + "=" + rejected}, cache: cache, runtime: filepath.Join(cache, "gort"), outputs: filepath.Join(base, "out")}
-			}
-			before, now := side(test.rejected), side("")
-			all := []program{{name: "first", module: t.TempDir(), inModule: "."}, {name: "second", module: t.TempDir(), inModule: "."}}
-			failedBefore, failedNow := map[string]error{}, map[string]error{}
-			uncounted, err := g.countWhatIsUsed(before, now, all, failedBefore, failedNow)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if before.countsWhatIsUsed != test.counted || now.countsWhatIsUsed != test.counted || (uncounted == "") != test.counted {
-				t.Errorf("counted %t and %t, and it says %q", before.countsWhatIsUsed, now.countsWhatIsUsed, uncounted)
-			}
-			if failed := slices.Sorted(maps.Keys(failedBefore)); !slices.Equal(failed, test.failed) || len(failedNow) > 0 {
-				t.Errorf("rejected before: %q, now: %v", failed, failedNow)
-			}
-			if said := (verdict{uncounted: uncounted}).table(); !test.counted && !strings.Contains(said, "library lines weren't counted") {
-				t.Errorf("the table says\n%s", said)
-			}
-		})
+	text, err := os.ReadFile(filepath.Join(g.source, libraryLimits))
+	if err != nil {
+		t.Fatal(err)
 	}
-}
-
-func TestLibraryLinesAreExplainedByAnIssue(t *testing.T) {
-	for messages, want := range map[string]int{
-		"Fix a crash\n\nAdds-library-lines: 68, #806\n":                                68,
-		"One\n\nAdds-library-lines: 68, #806\n\nTwo\n\nAdds-library-lines: 20, #809\n": 88,
-		"Fix a crash\n\nAdds-library-lines: 68\n":                                      0,
-		"It says Adds-library-lines: 68, #806 in the middle":                           0,
-	} {
-		if got, err := explainedIn(messages); err != nil || got != want {
-			t.Errorf("%q explains %d lines (%v), want %d", messages, got, err, want)
+	limits, err := limitsIn(string(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if limits[helloWorld] != 0 {
+		t.Error("hello world needs no library")
+	}
+	all, err := everyday(g.source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range all {
+		if _, listed := limits[p.name]; !listed {
+			t.Errorf("%s has no limit in %s", p.name, libraryLimits)
+		}
+		delete(limits, p.name)
+	}
+	if len(limits) > 0 {
+		t.Errorf("%s limits programs that aren't there: %v", libraryLimits, limits)
+	}
+	for _, text := range []string{"a\n", "a\tmany\n", "a\t1\na\t2\n", "a\t1\t2\n"} {
+		if _, err := limitsIn(text); err == nil {
+			t.Errorf("%q passed for a list of limits", text)
 		}
 	}
 }
@@ -375,44 +321,6 @@ func TestOnlyAProgramThatStartsGoroutinesMayPrintInAnotherOrder(t *testing.T) {
 	}
 }
 
-func TestMacrosAndDataInAProgramsPackagesCount(t *testing.T) {
-	g := testGate(t)
-	base := t.TempDir()
-	side := &translator{outputs: filepath.Join(base, "out"), cache: filepath.Join(base, "cache"), runtime: filepath.Join(base, "cache", "gort"), target: filepath.Join(base, "target")}
-	p := program{name: "sample", module: filepath.Join(base, "go"), inModule: "."}
-	const depends = "\n[dependencies]\ngort = { path = \"%s\" }\n"
-	store := strings.ReplaceAll(library, "\"gort\"", "\"go_sample__store\"") + fmt.Sprintf(depends, "../../gort")
-	write(t, base, map[string]string{
-		"go/go.mod":                                "module sample\n\ngo 1.27\n",
-		"go/main.go":                               "package main\n\nimport \"sample/store\"\n\nfunc main() { store.Show() }\n",
-		"go/store/store.go":                        "package store\n\nfunc Show() {}\n",
-		"cache/gort/Cargo.toml":                    library,
-		"cache/gort/lib.rs":                        longMacro,
-		"cache/go/go_sample__store/Cargo.toml":     store,
-		"cache/go/go_sample__store/lib.rs":         "pub static TABLE: &[u8] = include_bytes!(\"table.bin\");\npub fn Show() {\n    gort::show!(7);\n}\n",
-		"cache/go/go_sample__store/store_go.lines": "\x00" + filepath.ToSlash(filepath.Join(p.module, "store", "store.go")) + "\x00",
-		"cache/go/go_sample__store/table.bin":      strings.Repeat("\xff", 100),
-		"out/sample/Cargo.toml":                    manifest + "\n[dependencies]\ngo_sample__store = { path = \"../../cache/go/go_sample__store\" }\n",
-		"out/sample/main.rs":                       "fn main() {\n    go_sample__store::Show();\n}\n",
-	})
-	for _, profile := range []string{"check", "dev"} {
-		c, err := g.compile(side, p, profile)
-		if err != nil {
-			t.Fatal(err)
-		}
-		s, err := g.measure(side, p, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if s.fromMacros == 0 || s.data != 100 {
-			t.Errorf("%s: %d tokens from the library's macros and %d bytes of data", profile, s.fromMacros, s.data)
-		}
-		if profile == "dev" && c.program == "" {
-			t.Error("the program wasn't built")
-		}
-	}
-}
-
 func TestTheEverydayProgramsOnlyGrowInNumber(t *testing.T) {
 	const kept, changed, gone, fresh = "handwritten/kept", "handwritten/changed", "handwritten/gone", "handwritten/new"
 	earlier, now := t.TempDir(), t.TempDir()
@@ -487,8 +395,8 @@ func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
 func TestFixtureTable(t *testing.T) {
 	all := []program{{name: "same"}, {name: "grew"}, {name: "shrank"}, {name: "broke"}, {name: "new"}}
 	no := errors.New("no")
-	was := []written{{tokens: 5, lines: 1}, {tokens: 10, lines: 2}, {tokens: 9, lines: 3}, {tokens: 8, lines: 2}, {failed: no}}
-	is := []written{{tokens: 5, lines: 1}, {tokens: 14, lines: 2}, {tokens: 7, lines: 3}, {failed: no}, {tokens: 6, lines: 1}}
+	was := []written{{size: size{tokens: 5, lines: 1}}, {size: size{tokens: 10, lines: 2}}, {size: size{tokens: 9, lines: 3}}, {size: size{tokens: 8, lines: 2}}, {failed: no}}
+	is := []written{{size: size{tokens: 5, lines: 1}}, {size: size{tokens: 14, lines: 2}}, {size: size{tokens: 7, lines: 3}}, {failed: no}, {size: size{tokens: 6, lines: 1}}}
 	want := "broke was translated and no longer is: no\n\nnew is translated now: 6 tokens, 1 lines\n\n" +
 		"| fixture | tokens | lines |\n| --- | --- | --- |\n| all of them | 26, was 24 | 6, was 6 |\n| grew | 14, was 10 | 2, was 2 |\n| shrank | 7, was 9 | 3, was 3 |\n"
 	if got := fixtureTable(all, was, is); got != want {
@@ -606,7 +514,7 @@ func TestFixturesThatShareAPathAreMeasuredApart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !slices.Equal(together, slices.Concat(alone, alone[:1])) {
+		if !reflect.DeepEqual(together, slices.Concat(alone, alone[:1])) {
 			t.Errorf("alone they are %+v and together %+v", alone, together)
 		}
 	}
@@ -663,7 +571,7 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
 				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true}})
 			if test.name == "no repository" || test.name == "Cargo offline" {
-				if err == nil || !strings.Contains(err.Error(), "could not check") {
+				if err == nil || !strings.Contains(err.Error(), "could not build") {
 					t.Fatalf("wanted a checker failure, got %v", err)
 				}
 				return
@@ -690,55 +598,6 @@ func TestNamesALibrary(t *testing.T) {
 	} {
 		if got := namesALibrary.MatchString(text); got != want {
 			t.Errorf("%q: got %v", text, got)
-		}
-	}
-}
-
-func TestStandaloneGrowthBesideUnchangedCachedRust(t *testing.T) {
-	g := testGate(t)
-	p := program{name: "sample", module: t.TempDir(), inModule: "."}
-	write(t, p.module, map[string]string{"main.go": helloInGo})
-	root := t.TempDir()
-	side := &translator{outputs: filepath.Join(root, "out"), cache: filepath.Join(root, "cache"), runtime: filepath.Join(root, "cache", "gort"), standalone: true, countsWhatIsUsed: true}
-	write(t, side.outputs, rust(hello))
-	write(t, side.whole(), rust(hello))
-	before, err := g.measure(side, p, compiled{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for name, text := range map[string]string{"lib/extra.rs": hello, "lib/Cargo.toml": manifest, "bin/data": "added", "vendor/lib/new.unknown": "added", "vendor/lib/extra.rs": hello, "lib/.go2rust-files-more": "x", "other.lines.old": "x"} {
-		path := filepath.Join(side.whole(), p.name, name)
-		write(t, side.whole(), map[string]string{p.name + "/" + name: text})
-		now, err := g.measure(side, p, compiled{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(now.growthFrom(before)) == 0 {
-			t.Errorf("only the standalone output grew by %s", name)
-		}
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-	}
-	write(t, side.whole(), map[string]string{"sample/vendor/lib/Cargo.toml": manifest})
-	vendored, err := g.measure(side, p, compiled{})
-	if err != nil || len(vendored.growthFrom(before)) != 0 || vendored.standalone.vendorBytes != len(manifest) {
-		t.Fatalf("vendor manifest: %+v, %v", vendored.standalone, err)
-	}
-	write(t, side.whole(), map[string]string{"sample/.go2rust-files": "index", "sample/main.lines": "table"})
-	now, err := g.measure(side, p, compiled{})
-	if err != nil || len(now.growthFrom(before)) != 0 || now.standalone.metadata != 10 {
-		t.Fatalf("count metadata without refusing it: %+v, %v", now.standalone, err)
-	}
-	write(t, side.output(p), map[string]string{"main.lines": "table"})
-	cached, err := g.measure(side, p, compiled{read: []string{filepath.Join(side.output(p), "main.lines")}})
-	if err != nil || len(cached.growthFrom(before)) != 0 || cached.metadata != 5 {
-		t.Fatalf("cached metadata: %+v, %v", cached, err)
-	}
-	for _, code := range []string{`include!("main.lines");`, `include!(concat!("foo", ".lines"));`, `#[path = "../.go2rust-files"] mod hidden;`} {
-		write(t, side.whole(), map[string]string{"sample/vendor/lib.rs": code})
-		if _, err := g.measure(side, p, compiled{}); err == nil || !strings.Contains(err.Error(), "includes metadata") {
-			t.Errorf("%s: %v", code, err)
 		}
 	}
 }

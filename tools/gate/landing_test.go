@@ -41,7 +41,7 @@ func TestLandingBoundary(t *testing.T) {
 	}
 	const file = "tools/gate/verdicts.tsv"
 	const program = everydayPrograms + "/handwritten/hello/main.go"
-	base := commit(map[string]string{file: "a\nb\n", program: "package main"})
+	base := commit(map[string]string{file: "a\nb\n", libraryLimits: "x\t5\n", program: "package main"})
 	check := func(to, want string) {
 		t.Helper()
 		got, err := g.plan(base, to)
@@ -70,7 +70,10 @@ func TestLandingBoundary(t *testing.T) {
 	for _, text := range []string{"", "a\n", "b\na\n"} {
 		check(commit(map[string]string{file: text}, base), "refuse")
 	}
-	code := commit(map[string]string{file: "a\nb\n", "rules/expr.go": "x"}, base)
+	for limits, want := range map[string]string{"x\t4\n": "judge", "x\t5\ny\t9\n": "judge", "x\t6\n": "refuse", "x\n": "refuse"} {
+		check(commit(map[string]string{file: "a\nb\n", libraryLimits: limits}, base), want)
+	}
+	code := commit(map[string]string{file: "a\nb\n", libraryLimits: "x\t5\n", "rules/expr.go": "x"}, base)
 	check(code, "code")
 	check(commit(map[string]string{file: "a\nb\nc\n"}, code), "refuse")
 	check(commit(nil, base), "refuse")
