@@ -315,7 +315,7 @@ esac
 
 func TestAYesFollowsTheSameChange(t *testing.T) {
 	const reader = "99999999-2222-3333-4444-555555555555"
-	const larger, fails, changes = "makes a program larger", "would land while master fails", "changes the gate"
+	const larger, fails, changes, judged = "makes a program larger", "would land while master fails", "changes the gate", "was judged more than once"
 	repo := t.TempDir()
 	git := func(dir string, args ...string) {
 		t.Helper()
@@ -327,11 +327,11 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 	}
 	git(repo, "init", "-q")
 	first := map[string]string{"a.go": "one\n\ttwo\nthree\n", "b.bin": "\x00\x01", "other": "x"}
-	moved := map[string]string{"other": "y"}
+	moved := map[string]string{"a.go": first["a.go"], "b.bin": first["b.bin"], "other": "y"}
 	change := map[string]string{"a.go": "one\n\ttwo\nthree\nfour\n", "b.bin": "\x00\x02"}
 	older := commitTo(t, repo, "older", first)
 	approved := commitTo(t, repo, "change", change, older)
-	master := commitTo(t, repo, "master", map[string]string{"a.go": first["a.go"], "b.bin": first["b.bin"], "other": "y"}, older)
+	master := commitTo(t, repo, "master", moved, older)
 	same := commitTo(t, repo, "change", change, master)
 	reworded := commitTo(t, repo, "another reason", change, master)
 	further := commitTo(t, repo, "change", map[string]string{"a.go": "one\n\ttwo\nthree\nfour\nfive\n"}, master)
@@ -339,6 +339,8 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 	binary := commitTo(t, repo, "change", map[string]string{"a.go": change["a.go"], "b.bin": "\x00\x03"}, master)
 	landed := commitTo(t, repo, "reverted", first, approved)
 	again := commitTo(t, repo, "change", change, landed)
+	followed := commitTo(t, repo, "reverted", moved, same)
+	third := commitTo(t, repo, "change", change, followed)
 	write(t, repo, moved)
 
 	verdict, err := filepath.Abs("verdict.sh")
@@ -348,26 +350,32 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 	for _, test := range []struct {
 		name, base, commit, scope, result, attempt string
 		grew, asked, red                           string
-		state, says                                string
+		state, says, since                         string
 	}{
-		{"nothing to ask", master, same, "code", "success", "1", "", "", "success", "success", "Passed"},
-		{"documents", master, same, "docs", "skipped", "1", "", "", "failure", "success", "Passed"},
-		{"a part refused it", master, same, "code", "failure", "1", "true", larger, "success", "failure", "Refused"},
-		{"it grew", master, same, "code", "success", "1", "true", "", "success", "pending", larger},
-		{"it changes the gate", master, same, "judge", "success", "1", "", "", "failure", "pending", changes},
-		{"it was judged again", master, same, "code", "success", "2", "", "", "success", "pending", "was judged more than once"},
-		{"master began to fail", master, same, "code", "success", "1", "", "", "failure", "pending", fails},
-		{"nobody can tell whether master fails", master, same, "code", "success", "1", "", "", "", "", ""},
-		{"it grew and has a yes for that", master, same, "code", "success", "1", "true", larger, "success", "success", reader},
-		{"it changes the gate and has a yes for that", master, same, "judge", "success", "1", "", changes, "success", "success", reader},
-		{"it has a yes for more than it needs", master, same, "code", "success", "1", "true", fails + ", " + larger, "success", "success", reader},
-		{"it has a yes only for landing while master fails", master, same, "code", "success", "1", "true", fails, "success", "pending", larger},
-		{"master began to fail after the yes", master, same, "code", "success", "1", "true", larger, "failure", "pending", fails + ", " + larger},
-		{"its message changed after the yes", master, reworded, "code", "success", "1", "true", larger, "success", "pending", larger},
-		{"it went further after the yes", master, further, "code", "success", "1", "true", larger, "success", "pending", larger},
-		{"only its indentation changed after the yes", master, indented, "code", "success", "1", "true", larger, "success", "pending", larger},
-		{"only a binary file changed after the yes", master, binary, "code", "success", "1", "true", larger, "success", "pending", larger},
-		{"it landed with its yes and was taken out", landed, again, "code", "success", "1", "true", larger, "success", "pending", larger},
+		{"nothing to ask", master, same, "code", "success", "1", "", "", "success", "success", "Passed", ""},
+		{"documents", master, same, "docs", "skipped", "1", "", "", "failure", "success", "Passed", ""},
+		{"a part refused it", master, same, "code", "failure", "1", "true", larger, "success", "failure", "Refused", ""},
+		{"it grew", master, same, "code", "success", "1", "true", "", "success", "pending", larger, ""},
+		{"it changes the gate", master, same, "judge", "success", "1", "", "", "failure", "pending", changes, ""},
+		{"it was judged again", master, same, "code", "success", "2", "", "", "success", "pending", judged, ""},
+		{"master began to fail", master, same, "code", "success", "1", "", "", "failure", "pending", fails, ""},
+		{"nobody can tell whether master fails", master, same, "code", "success", "1", "", "", "", "", "", ""},
+		{"it grew and has a yes for that", master, same, "code", "success", "1", "true", larger, "success", "success", reader, ""},
+		{"it changes the gate and has a yes for that", master, same, "judge", "success", "1", "", changes, "success", "pending", changes, ""},
+		{"master fails and it has a yes for that", master, same, "code", "success", "1", "", fails, "failure", "pending", fails, ""},
+		{"it was judged again and has a yes for that", master, same, "code", "success", "2", "", judged, "success", "pending", judged, ""},
+		{"it grew while master fails and has a yes for both", master, same, "code", "success", "1", "true", fails + ", " + larger, "failure", "pending", fails + ", " + larger, ""},
+		{"it has a yes for more than it needs", master, same, "code", "success", "1", "true", fails + ", " + larger, "success", "success", reader, ""},
+		{"it has a yes only for landing while master fails", master, same, "code", "success", "1", "true", fails, "success", "pending", larger, ""},
+		{"master began to fail after the yes", master, same, "code", "success", "1", "true", larger, "failure", "pending", fails + ", " + larger, ""},
+		{"its message changed after the yes", master, reworded, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"it went further after the yes", master, further, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"only its indentation changed after the yes", master, indented, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"only a binary file changed after the yes", master, binary, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"it landed with its yes and was taken out", landed, again, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"it landed on that yes and was taken out", followed, third, "code", "success", "1", "true", larger, "success", "pending", larger, ""},
+		{"it was judged again after the yes, for more reasons", master, same, "code", "success", "1", "true", larger, "success", "pending", larger, "Waits for a yes, because it " + fails + ", " + larger},
+		{"it was refused after the yes", master, same, "code", "success", "1", "true", larger, "success", "pending", larger, "Refused"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			bin, checkout := t.TempDir(), filepath.Join(t.TempDir(), "checkout")
@@ -381,11 +389,17 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			asked := `[{"context":"gate","state":"success","description":"Approved"}]`
-			if test.asked != "" {
-				asked = fmt.Sprintf(`[{"context":"gate","state":"success","description":"Approved"},{"context":"gate","state":"pending","description":%q}]`, "Waits for a yes, because it "+test.asked)
+			var statuses []map[string]string
+			for _, says := range []string{test.since, "Approved by session " + reader, "Waits for a yes, because it " + test.asked} {
+				if says != "" {
+					statuses = append(statuses, map[string]string{"context": "gate", "description": says})
+				}
 			}
-			write(t, bin, map[string]string{"approvals": string(runs), "asked": asked, "gh": `#!/bin/sh
+			asked, err := json.Marshal(statuses)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, bin, map[string]string{"approvals": string(runs), "asked": string(asked), "gh": `#!/bin/sh
 case "$2" in
   *workflows/approve.yml/*branch=master*status=success*) jq -r "$4" "$BIN/approvals" ;;
   *workflows/ci.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;

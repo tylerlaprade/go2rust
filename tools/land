@@ -75,7 +75,7 @@ This waits for a yes from a session that did not write it, because it changes th
   gh workflow run approve.yml -R tylerlaprade/go2rust --ref $base -f commit=$commit -f session=<its full session ID>
 Then land the same commit again:
   cw -C $CW_WORKSPACE land
-If $base moves first, that judges the change again, and the yes still counts while the change, its message and the reason it waits stay the same.
+If $base moves first, that judges the change again. The yes still counts if the change and its message are the same and it waits only because it makes a program larger. Otherwise it needs a new one.
 EOF
         exit 1
     fi

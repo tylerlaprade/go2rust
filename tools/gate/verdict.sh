@@ -5,11 +5,11 @@ commit=$1 repo="repos/${GITHUB_REPOSITORY:?}" here=$(dirname "$0")
 change() {
     local base
     base=$(git merge-base HEAD "$1") && git log --format=%B "$base..$1" &&
-        git diff --binary --no-ext-diff --no-renames "$base" "$1" | git patch-id --verbatim | cut -d ' ' -f 1
+        git diff --no-ext-diff --no-renames "$base" "$1" | git patch-id --verbatim | cut -d ' ' -f 1
 }
 
 earlier_yes() {
-    local wanted approvals approved session asked reason same
+    local wanted approvals approved session asked base same
     git fetch -q --no-tags --depth=2147483647 --filter=blob:none origin "$commit"
     wanted=$(change "$commit") || return
     approvals=$(gh api "$repo/actions/workflows/approve.yml/runs?branch=master&event=workflow_dispatch&status=success&per_page=50" \
@@ -17,11 +17,11 @@ earlier_yes() {
     while read -r approved session; do
         [[ -n "$approved" ]] || continue
         asked=$(gh api "$repo/commits/$approved/statuses?per_page=100" \
-            --jq '[.[] | select(.context == "gate" and .state == "pending") | .description][0] // ""')
-        for reason in "${why[@]}"; do
-            [[ "$asked" == *"$reason"* ]] || continue 2
-        done
+            --jq "[.[] | select(.context == \"gate\") | .description] | if .[0] == \"Approved by session $session\" then .[1] else \"\" end")
+        [[ "$asked" == *"$larger"* ]] || continue
         git fetch -q --no-tags --filter=blob:none origin "$approved" || continue
+        base=$(git merge-base HEAD "$approved") || continue
+        [[ "$(git log --format=%B "$base..HEAD")" != *"$(git log --format=%B "$base..$approved")"* ]] || continue
         same=$(change "$approved") || continue
         if [[ "$same" == "$wanted" ]]; then
             echo "$session"
@@ -30,7 +30,7 @@ earlier_yes() {
     done <<<"$approvals"
 }
 
-state=failure description=Refused
+state=failure description=Refused larger="makes a program larger"
 case "$PLAN/$SCOPE/$RESULT/$REUSED" in
     success/docs/skipped/ | success/code/success/ | success/judge/success/ | success/code/skipped/true | success/judge/skipped/true)
         state=success description=Passed
@@ -45,9 +45,10 @@ if [[ "$result/$GITHUB_EVENT_NAME" == success/workflow_dispatch && "$SCOPE" != d
         [[ -z "$red" ]] || why+=("would land while master fails")
         [[ "$GITHUB_RUN_ATTEMPT" == 1 ]] || why+=("was judged more than once")
     fi
-    [[ "$LARGER" != true ]] || why+=("makes a program larger")
+    [[ "$LARGER" != true ]] || why+=("$larger")
     if (( ${#why[@]} )); then
-        session=$(earlier_yes)
+        session=
+        [[ "${why[*]}" != "$larger" ]] || session=$(earlier_yes)
         if [[ -n "$session" ]]; then
             description="Passed, and session $session approved the same change on an older master"
         else
