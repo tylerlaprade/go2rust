@@ -30,9 +30,11 @@ func (j *judge) manages(c *ast.CallExpr, name string) {
 	stands := true
 	switch parent := j.parents[c].(type) {
 	case *ast.AssignStmt:
-		stands = name == "len" || name == "append" && j.grows(parent) || name == "make" && parent.Tok == token.DEFINE && j.makes(c)
+		stands = name == "len" || name == "append" && j.grows(parent) || name == "make" && (parent.Tok == token.DEFINE || j.replaces(parent)) && j.makes(c)
 	case *ast.ValueSpec:
 		stands = name == "len" || name == "make" && j.makes(c)
+	case *ast.KeyValueExpr, *ast.CompositeLit:
+		stands = name == "len" || name == "make" && j.fillsField(c) && j.makes(c)
 	case *ast.ExprStmt:
 		stands = name == "delete" && !j.loans[j.object(c.Args[0])]
 	default:
@@ -48,21 +50,8 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 		return false
 	}
 	c := s.Rhs[0].(*ast.CallExpr)
-	if to, ok := s.Lhs[0].(*ast.IndexExpr); ok {
-		from, ok := c.Args[0].(*ast.IndexExpr)
-		if !ok || j.object(to.X) == nil || j.object(to.X) != j.object(from.X) || j.isMap(to.X) || c.Ellipsis.IsValid() || len(c.Args) < 2 {
-			return false
-		}
-		for _, arg := range c.Args[1:] {
-			if j.inPlace(arg, j.object(to.X)) != 0 {
-				return false
-			}
-		}
-		if obj := j.object(to.Index); obj != nil {
-			return obj == j.object(from.Index)
-		}
-		a, b := j.TypesInfo.Types[to.Index].Value, j.TypesInfo.Types[from.Index].Value
-		return a != nil && b != nil && constant.Compare(a, token.EQL, b)
+	if j.heldList(s.Lhs[0]) {
+		return j.heldGrowth(s.Lhs[0], c)
 	}
 	to, named := s.Lhs[0].(*ast.Ident)
 	from, same := c.Args[0].(*ast.Ident)
@@ -85,7 +74,7 @@ func (j *judge) makes(c *ast.CallExpr) bool {
 		return j.between(c.Args[1], 0, 0) && j.between(c.Args[2], 0, 1000)
 	}
 	n := j.TypesInfo.Types[c.Args[1]]
-	fits := n.Value == nil && types.Identical(n.Type, types.Typ[types.Int]) || j.between(c.Args[1], 0, 1000000)
+	fits := n.Value == nil && (types.Identical(n.Type, types.Typ[types.Int]) || is(n.Type, types.IsInteger) && j.TypesSizes.Sizeof(n.Type) < 8) || j.between(c.Args[1], 0, 1000000)
 	return fits && j.TypesSizes.Sizeof(list.Elem()) > 0
 }
 
@@ -108,15 +97,20 @@ func unnamed(t types.Type) bool {
 
 func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	owner, ok := at.X.(*ast.Ident)
-	if !ok || !unnamed(j.TypesInfo.TypeOf(owner)) {
+	held := j.heldList(at.X)
+	if !held && (!ok || !unnamed(j.TypesInfo.TypeOf(owner))) {
 		j.no(place, "a list or map is changed that no variable holds")
 		return
 	}
 	if borrowedList(j.TypesInfo.TypeOf(at)) != nil {
 		set, ok := j.parents[place].(*ast.AssignStmt)
-		if !ok || !j.grows(set) {
+		if !ok || !j.grows(set) && !j.replaces(set) {
 			j.no(at, "a row is replaced by a list that could be shared")
 		}
+	}
+	if held {
+		j.heldElement(place, at)
+		return
 	}
 	if j.loans[j.TypesInfo.Uses[owner]] {
 		j.no(place, "a borrowed list is changed")

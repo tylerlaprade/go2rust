@@ -116,6 +116,7 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 			}
 		}
 	}
+	j.lendsHeldLists(c)
 	if !slices.Contains(j.heldFirst(c), true) {
 		return
 	}

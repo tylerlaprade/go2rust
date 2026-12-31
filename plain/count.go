@@ -254,18 +254,10 @@ func (e *writer) scan(loop ast.Stmt, body *ast.BlockStmt, list ast.Expr, index t
 	}
 	scan := scanLoop{list: list, saved: saved}
 	for n := range ast.Preorder(body) {
-		switch v := n.(type) {
-		case *ast.AssignStmt:
-			for _, lhs := range v.Lhs {
-				if e.inPlace(lhs, owner) > 0 {
-					return false
-				}
-			}
-		case *ast.IncDecStmt:
-			if e.inPlace(v.X, owner) > 0 {
-				return false
-			}
-		case *ast.Ident:
+		if slices.ContainsFunc(e.writes(n), func(place ast.Expr) bool { return e.inPlace(place, owner) > 0 }) {
+			return false
+		}
+		if v, ok := n.(*ast.Ident); ok {
 			at, ok := e.parents[v].(*ast.IndexExpr)
 			switch e.TypesInfo.Uses[v] {
 			case owner:

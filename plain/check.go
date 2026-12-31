@@ -359,6 +359,9 @@ func (j *judge) statement(n ast.Node) {
 		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(id)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
 			j.no(n, "a loop changes what it goes through")
 		}
+		if j.loopChangesHeldList(n) {
+			j.no(n, "a loop changes what it goes through")
+		}
 		switch ast.Unparen(n.X).(type) {
 		case *ast.SelectorExpr, *ast.IndexExpr:
 			if is(j.TypesInfo.TypeOf(n.X), types.IsString) && j.TypesInfo.Types[n.X].Value == nil {
@@ -549,6 +552,9 @@ func (j *judge) expression(e ast.Expr) {
 		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
 			j.no(e, "text is read by byte position")
 		}
+		if j.changesPlace(e.Index, e.X) {
+			j.no(e, "a list is read at a place found by changing it")
+		}
 		if index := j.TypesInfo.Types[e.Index]; index.Value == nil {
 			if b, ok := index.Type.Underlying().(*types.Basic); ok && (b.Kind() == types.Int64 || b.Kind() == types.Uint64) && !j.isMap(e.X) {
 				j.no(e, "a list is read by a 64-bit number")
@@ -592,9 +598,13 @@ func (j *judge) expression(e ast.Expr) {
 	switch {
 	case t != nil && longOfMore(t):
 		j.no(e, "a long array holds more than plain numbers")
-	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
+	case t != nil && (j.simple(t) || j.holdsList(t)) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
+	case j.holdsList(t):
+		if !tv.IsType() && !j.staysPut(e) {
+			j.no(e, "a record that holds a list is copied or passed")
+		}
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())
 	case j.view(e):
@@ -634,10 +644,15 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return false
 	}
+	if j.namesField(e) || j.heldList(e) && j.heldListUse(e) {
+		return true
+	}
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
 	case *ast.CompositeLit:
-		return literal && borrowedList(j.TypesInfo.TypeOf(e)) != nil
+		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) && j.fillsField(e))
+	case *ast.KeyValueExpr:
+		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && j.freshList(e) && j.fillsField(e)
 	case *ast.SliceExpr:
 		return p.X == e && j.rangeTail(p)
 	case *ast.ReturnStmt:
@@ -662,7 +677,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return j.grows(p) && p.Lhs[0] == e || j.replaces(p) && p.Rhs[0] == e || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
 		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
