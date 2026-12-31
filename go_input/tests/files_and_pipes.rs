@@ -187,6 +187,19 @@ fn other_programs() {
 }
 
 #[test]
+fn waiting_for_enter() {
+    let inputs = include_str!("bare_scanln.txt");
+    assert_eq!(inputs.lines().count(), 482);
+    for input in inputs.lines() {
+        let typed: Vec<u8> = (0..input.len())
+            .step_by(2)
+            .map(|i| u8::from_str_radix(&input[i..i + 2], 16).expect("two hex digits"))
+            .collect();
+        compare_both(&["scanln:"], &typed);
+    }
+}
+
+#[test]
 fn every_type_reads_every_word() {
     for separator in [" ", "\n", "\r\n"] {
         let typed = WORDS

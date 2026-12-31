@@ -47,7 +47,13 @@ fn keys_and_end_of_input() {
         );
         assert_eq!(rust, go, "{game:?}");
 
-        let [go, rust] = run(&["6*scanln:string,int", "3*scan:string"], &keys);
-        assert_eq!(rust, go, "{game:?}");
+        for calls in [
+            ["6*scanln:string,int", "3*scan:string"],
+            ["5*scanln:", "scanln:string"],
+            ["scanln:", "9*scan:string"],
+        ] {
+            let [go, rust] = run(&calls, &keys);
+            assert_eq!(rust, go, "{calls:?} {game:?}");
+        }
     }
 }
