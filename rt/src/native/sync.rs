@@ -126,3 +126,7 @@ pub fn runtime_procPin() -> isize {
 pub fn runtime_procUnpin() {
     PINNED.store(false, SeqCst);
 }
+
+pub(crate) fn pinned() -> bool {
+    PINNED.load(SeqCst)
+}
