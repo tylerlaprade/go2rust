@@ -80,6 +80,8 @@ func (j *judge) fileMethod(c *ast.CallExpr) {
 
 func (j *judge) fileCall(c *ast.CallExpr) {
 	switch j.functionName(c) {
+	case "os.Read":
+		j.inputRead(c)
 	case "os.Open":
 		j.openResult(c)
 	case "bufio.NewScanner":

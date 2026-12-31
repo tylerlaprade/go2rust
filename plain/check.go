@@ -101,6 +101,7 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 		j.indexParents(f)
 	}
 	j.planFiles()
+	j.planTables()
 	for _, f := range p.Syntax {
 		j.file(f)
 	}
@@ -113,6 +114,7 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 }
 
 type judge struct {
+	tables map[ast.Node]bool
 	recordPlan
 	slicePlan
 	readerPlan
@@ -390,6 +392,10 @@ func (j *judge) assigns(body ast.Node, v types.Object) bool {
 			if j.scanAddress(n) {
 				places = []ast.Expr{n.X}
 			}
+		case *ast.SliceExpr:
+			if j.fillsFromInput(n) {
+				places = []ast.Expr{n.X}
+			}
 		}
 		for _, place := range places {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
@@ -502,6 +508,9 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "it takes any number of arguments")
 		}
 	case *ast.SliceExpr:
+		if j.fillsFromInput(e) {
+			return
+		}
 		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
@@ -549,7 +558,7 @@ func (j *judge) expression(e ast.Expr) {
 	switch {
 	case t != nil && longOfMore(t):
 		j.no(e, "a long array holds more than plain numbers")
-	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
+	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case !j.many(t):
