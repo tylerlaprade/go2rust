@@ -44,7 +44,7 @@ func libraryFunctions() map[string]libraryRule {
 		"strings.Contains":   predicate("contains"),
 		"strings.HasPrefix":  predicate("starts_with"),
 		"strings.HasSuffix":  predicate("ends_with"),
-		"strings.TrimSpace":  methodCall("trim().to_string"),
+		"strings.TrimSpace":  methodCall("trim"),
 		"fmt.Printf":         (*writer).printf,
 		"fmt.Println":        (*writer).println,
 		"fmt.Fprint":         (*writer).printError,
@@ -98,6 +98,16 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 			return
 		}
 	}
+	if parts := e.parts(x); form == "{}" && e.numbered(parts) {
+		for _, part := range parts {
+			d.show(e, part, form)
+		}
+		return
+	}
+	if n := e.number(x); n != nil && form == "{}" {
+		d.show(e, n, form)
+		return
+	}
 	id, _ := x.(*ast.Ident)
 	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
@@ -121,8 +131,6 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 			switch o.Pkg().Path() + "." + o.Name() {
 			case "strconv.Itoa":
 				s = e.expr(call.Args[0])
-			case "strings.TrimSpace":
-				s = e.expr(call.Args[0]) + ".trim()"
 			}
 		}
 	}

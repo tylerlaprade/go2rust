@@ -34,6 +34,16 @@ func main() { b := badge{"a", 1}; take(b.bump(), &b, b.count); show(&b) }`: {"le
 		`func (b *badge) grow(by int) int { b.count += by; return b.count }
 func main() { b := badge{"a", 1}; fmt.Println("now", b.grow(b.bump())); n := b.grow(b.bump()); fmt.Println(n) }`: {"let value1 = b.bump();", "\nprintln!(\"now {}\", b.grow(value1))", "let n = b.grow(value2)"},
 		`func main() { b := badge{"a", 1}; rename(&b, b.name) }`: {"let value1 = b.name.clone();", "rename(&mut b, value1)"},
+		`func (b *badge) Into(by int) int { b.count += by; return b.count }
+func (b *badge) TryInto() int { return b.count }
+func main() { b := badge{"a", 1}; fmt.Println(b.Into(b.count)); fmt.Println(b.TryInto()) }`: {"let value1 = b.count;", "Badge::into(&mut b, value1)", "Badge::try_into(&b)"},
+		`func (b badge) Clone() badge { return badge{b.name + "'", 0} }
+func (b badge) loud() string { b.name += "!"; return b.name }
+func main() { b := &badge{"a", 1}; fmt.Println(b.loud(), b.name) }`: {"Clone::clone(&b).loud()"},
+		`func (b *badge) wide(by int) int { return b.count + by }
+func main() { b := badge{"a", 1}; fmt.Println(b.wide(b.bump())) }`: {"let value1 = b.bump();", "b.wide(value1)"},
+		`func was(b *badge, old badge) int { b.count = 5; return old.count }
+func main() { b := badge{"a", 1}; fmt.Println(was(&b, b)) }`: {"fn was(b: &mut Badge, old: &Badge)", "let value1 = b.clone();", "was(&mut b, &value1)"},
 	} {
 		out := Emit(checked(t, badge+source))
 		if len(out.Refusals) > 0 {

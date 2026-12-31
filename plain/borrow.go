@@ -76,8 +76,8 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
-		case e.lendsRecord(fn, i):
-			args[i] = e.lendRecord(x, fn.Signature().Params().At(i))
+		case e.lendsRecord(e.parameter(c, x)):
+			args[i] = e.lendRecord(x, e.parameter(c, x))
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.expr(x)
 			switch {
@@ -94,6 +94,8 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
 			args[i] = e.index(x)
+		case e.lent[e.parameter(c, x)]:
+			args[i] = e.lend(c, x)
 		case !e.lends(c, x):
 			args[i] = e.value(x)
 		case e.loans[e.object(x)]:

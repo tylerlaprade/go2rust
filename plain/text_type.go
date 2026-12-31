@@ -17,12 +17,14 @@ type textType struct {
 
 type programPlan struct {
 	*lending
+	reader  *lender
 	texts   map[*types.Named]*textType
 	failure *types.Named
 }
 
 func planProgram(pkgs []*packages.Package) *programPlan {
-	plan := &programPlan{lending: planLending(pkgs), texts: map[*types.Named]*textType{}}
+	reader := planLending(pkgs)
+	plan := &programPlan{lending: reader.lending, reader: reader, texts: map[*types.Named]*textType{}}
 	local := map[*types.Package]bool{}
 	for _, p := range pkgs {
 		local[p.Types] = true
@@ -301,10 +303,10 @@ func (j *judge) tupleStore(c *ast.CallExpr, tuple *types.Tuple) {
 	}
 }
 
-func (e *writer) copies(t types.Type) bool {
-	text := e.textOf(t)
-	if e.failure != nil && failure(t) {
-		text = e.textOf(e.failure)
+func (j *judge) copies(t types.Type) bool {
+	text := j.textOf(t)
+	if j.failure != nil && failure(t) {
+		text = j.textOf(j.failure)
 	}
 	return text != nil && !text.built
 }
@@ -409,6 +411,9 @@ func (e *writer) receiver(v *types.Var) string {
 	}
 	if e.lentPointer(v.Type()) {
 		return e.reference(v) + "self"
+	}
+	if e.lent[v] {
+		return "&self"
 	}
 	return e.changeable(v) + "self"
 }

@@ -201,6 +201,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
+	if grown := e.extend(x, op, operand); grown != "" {
+		return grown
+	}
 	var pre strings.Builder
 	place, key := e.destination(x, &pre)
 	t := e.typ(x)

@@ -92,6 +92,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			}
 		}
 	}
+	plan.reader.lendValues(judges)
 	var files []File
 	helpers := map[string]string{}
 	var random, goInput, notice bool
@@ -100,6 +101,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
 		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		for v := range plan.lent {
+			e.borrows[v] = e.lentAs(v)
+		}
 		e.proveResults()
 		e.countParameters()
 		e.planSets()
@@ -392,18 +396,18 @@ func (e *writer) rust(t types.Type) string {
 
 func (e *writer) clone(t types.Type) bool { return e.record(t) || e.needsClone(t) }
 
-func (e *writer) needsClone(t types.Type) bool {
-	if e.copies(t) {
+func (j *judge) needsClone(t types.Type) bool {
+	if j.copies(t) {
 		return false
 	}
 	switch v := t.Underlying().(type) {
 	case *types.Basic:
 		return v.Info()&types.IsString != 0
 	case *types.Array:
-		return e.needsClone(v.Elem())
+		return j.needsClone(v.Elem())
 	case *types.Struct:
 		for f := range v.Fields() {
-			if e.needsClone(f.Type()) {
+			if j.needsClone(f.Type()) {
 				return true
 			}
 		}
@@ -579,6 +583,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 		if e.byteText[v] {
 			typ = "&[u8]"
+		} else if e.lent[v] {
+			typ = e.lentType(v)
 		} else if e.dimensions[v] || e.drawn[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
@@ -591,6 +597,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	for v := range sig.Results().Variables() {
 		if e.drawn[v] {
 			results = append(results, "usize")
+		} else if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
+			results = append(results, "&'static str")
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}

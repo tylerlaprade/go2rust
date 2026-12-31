@@ -48,12 +48,16 @@ func (e *writer) plainValue(x ast.Expr) string {
 		return s
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
-		if e.hasMethod(tv.Type, "clone") {
-			return "Clone::clone(" + e.ref(x) + ")"
-		}
-		return s + ".clone()"
+		return e.cloned(tv.Type, s, e.ref(x))
 	}
 	return s
+}
+
+func (e *writer) cloned(t types.Type, place, ref string) string {
+	if e.hasMethod(t, "clone") {
+		return "Clone::clone(" + ref + ")"
+	}
+	return place + ".clone()"
 }
 
 func (e *writer) ref(x ast.Expr) string {
@@ -252,7 +256,7 @@ func (e *writer) expr(x ast.Expr) string {
 		if v.Op == token.AND {
 			if e.lentPointer(tv.Type) {
 				if e.borrowed(v.X) == byRef {
-					return e.expr(v.X) + ".clone()"
+					return e.cloned(e.typ(v.X), e.expr(v.X), e.expr(v.X))
 				}
 				return e.expr(v.X)
 			}
@@ -512,7 +516,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}
 	}
-	var name string
+	var name, first string
 	switch f := ast.Unparen(c.Fun).(type) {
 	case *ast.Ident:
 		if e.listDraws[e.TypesInfo.Uses[f]] {
@@ -529,15 +533,18 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				name = e.rust(sel.Recv()) + "::" + e.name(obj)
 			} else {
 				path := sel.Index()
-				base := e.value(f.X)
+				base := e.receiverOf(c, f.X)
 				if e.textOf(sel.Recv()) != nil {
 					base = e.expr(f.X)
-				} else if e.takesPointer(obj) {
-					base = e.expr(pointee(f.X))
-				} else if e.lentPointer(e.typ(f.X)) && e.needsClone(e.typ(f.X).Underlying().(*types.Pointer).Elem()) {
-					base += ".clone()"
 				}
 				name = e.fields(base, sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
+				if fn := obj.(*types.Func); e.takesPointer(fn) && e.hiddenByRust(fn) {
+					name = e.rust(pointedRecord(fn.Signature().Recv().Type())) + "::" + e.name(obj)
+					first = e.lendRecord(f.X, fn.Signature().Recv())
+					if len(path) > 1 {
+						first = e.reference(fn.Signature().Recv()) + e.fields(base, sel.Recv(), path[:len(path)-1])
+					}
+				}
 			}
 		} else {
 			if e.local[obj.Pkg().Path()] == "" {
@@ -552,6 +559,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		return e.leading.code
 	}
 	before, args := e.heldArguments(c)
+	if first != "" {
+		args = strings.TrimSuffix(first+", "+args, ", ")
+	}
 	call := name + "(" + args + ")"
 	if c == e.leading.call {
 		e.leading.before, e.leading.code = before, call

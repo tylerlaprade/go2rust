@@ -4,13 +4,15 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 
 	"golang.org/x/tools/go/packages"
 )
 
 type lending struct {
 	borrowing, mutable, kept map[*types.Var]bool
-	owning                   map[*types.Func]bool
+	lent                     map[*types.Var]bool
+	owning, fixed            map[*types.Func]bool
 	whole                    map[*types.Named]bool
 }
 
@@ -25,12 +27,20 @@ type lender struct {
 	within  map[*ast.ReturnStmt]*types.Func
 }
 
+type reach struct {
+	place                           ast.Expr
+	part, promoted, address, called bool
+	lost, pointer                   bool
+	method                          *types.Func
+	to                              *types.Var
+}
+
 type pointerUse struct {
 	fine, writes, returned bool
 	to                     *types.Var
 }
 
-func planLending(pkgs []*packages.Package) *lending {
+func planLending(pkgs []*packages.Package) *lender {
 	l := &lender{
 		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, whole: map[*types.Named]bool{}},
 		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
@@ -46,7 +56,7 @@ func planLending(pkgs []*packages.Package) *lending {
 	}
 	l.settle()
 	l.judgeTypes(pkgs)
-	return l.lending
+	return l
 }
 
 func pointedRecord(t types.Type) *types.Named {
@@ -102,6 +112,7 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 				continue
 			}
 			l.owning[fn] = sig.Results().Len() == 1 && l.recordPointer(sig.Results().At(0).Type()) && sig.Results().At(0).Name() == ""
+			l.returns[fn] = nil
 			for inner := range ast.Preorder(v.Body) {
 				if back, ok := inner.(*ast.ReturnStmt); ok {
 					l.returns[fn] = append(l.returns[fn], back)
@@ -139,32 +150,20 @@ func (l *lender) start(info *types.Info, name *ast.Ident, value ast.Expr) {
 
 func (l *lender) settle() {
 	for changed := true; changed; {
-		changed = false
-		drop := func(from map[*types.Var]bool, v *types.Var) {
-			if from[v] {
-				delete(from, v)
+		changed = l.strike(l.borrowing, func(v *types.Var, id *ast.Ident) bool {
+			use := l.use(v.Pkg(), id)
+			return use.fine && !use.returned && (use.to == nil || l.borrowing[use.to])
+		})
+		for v := range l.kept {
+			if !l.fresh(v.Pkg(), l.starts[v]) {
+				delete(l.kept, v)
 				changed = true
 			}
 		}
-		for v := range l.borrowing {
-			for _, id := range l.uses[v] {
-				use := l.use(v.Pkg(), id)
-				if !use.fine || use.returned || use.to != nil && !l.borrowing[use.to] {
-					drop(l.borrowing, v)
-				}
-			}
-		}
-		for v := range l.kept {
-			if !l.fresh(v.Pkg(), l.starts[v]) {
-				drop(l.kept, v)
-			}
-			for _, id := range l.uses[v] {
-				use := l.use(v.Pkg(), id)
-				if !use.fine || use.returned && !l.returnsWhole(id) || use.to != nil && !l.borrowing[use.to] {
-					drop(l.kept, v)
-				}
-			}
-		}
+		changed = l.strike(l.kept, func(v *types.Var, id *ast.Ident) bool {
+			use := l.use(v.Pkg(), id)
+			return use.fine && (!use.returned || l.returnsWhole(id)) && (use.to == nil || l.borrowing[use.to])
+		}) || changed
 		for fn, owns := range l.owning {
 			if !owns {
 				continue
@@ -191,6 +190,56 @@ func (l *lender) settle() {
 				}
 			}
 		}
+	}
+}
+
+func (l *lender) strike(from map[*types.Var]bool, stays func(*types.Var, *ast.Ident) bool) bool {
+	changed := false
+	for v := range from {
+		if slices.ContainsFunc(l.uses[v], func(id *ast.Ident) bool { return !stays(v, id) }) {
+			delete(from, v)
+			changed = true
+		}
+	}
+	return changed
+}
+
+func (l *lender) follow(pkg *types.Package, x ast.Expr) reach {
+	info := l.info[pkg]
+	r := reach{}
+	for {
+		r.place = l.reachedAs(x)
+		if _, pointer := info.TypeOf(x).Underlying().(*types.Pointer); pointer && r.part {
+			r.pointer = true
+			return r
+		}
+		switch p := l.parents[r.place].(type) {
+		case *ast.SelectorExpr:
+			pick := info.Selections[p]
+			if pick == nil {
+				r.lost = true
+				return r
+			}
+			r.promoted = r.promoted || len(pick.Index()) != 1
+			if method, ok := pick.Obj().(*types.Func); ok {
+				r.method, r.called = method, pick.Kind() == types.MethodVal && l.isCalled(p)
+				return r
+			}
+			x, r.part = p, true
+			continue
+		case *ast.IndexExpr:
+			if p.X == r.place {
+				x, r.part = p, true
+				continue
+			}
+		case *ast.UnaryExpr:
+			if p.Op == token.AND {
+				r.address, r.to = true, l.argument(pkg, p)
+			}
+		case *ast.CallExpr:
+			r.to = l.argument(pkg, r.place)
+		}
+		return r
 	}
 }
 
@@ -334,7 +383,7 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 			return l.borrowing[to]
 		}
 		if sel, ok := l.parents[l.outer(v)].(*ast.SelectorExpr); ok {
-			use := l.reach(pkg, sel)
+			use := l.reach(l.follow(pkg, sel.X))
 			return use.fine && (use.to == nil || l.borrowing[use.to])
 		}
 		return l.returnsWhole(v)
@@ -452,12 +501,25 @@ func (l *lender) argument(pkg *types.Package, x ast.Expr) *types.Var {
 	if fn == nil || !l.local[fn.Pkg()] || fn.Signature().TypeParams().Len() > 0 {
 		return nil
 	}
-	for i, arg := range c.Args {
-		if arg == x && i < fn.Signature().Params().Len() {
-			return fn.Signature().Params().At(i)
+	return parameterOf(l.info[pkg], fn, c, x)
+}
+
+func parameterOf(info *types.Info, fn *types.Func, c *ast.CallExpr, x ast.Expr) *types.Var {
+	i := slices.Index(c.Args, x)
+	if i < 0 {
+		return nil
+	}
+	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
+		if pick := info.Selections[s]; pick != nil && pick.Kind() == types.MethodExpr {
+			if i--; i < 0 {
+				return fn.Signature().Recv()
+			}
 		}
 	}
-	return nil
+	if i >= fn.Signature().Params().Len() {
+		return nil
+	}
+	return fn.Signature().Params().At(i)
 }
 
 func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
@@ -468,51 +530,29 @@ func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
 		to := l.argument(pkg, id)
 		return pointerUse{fine: to != nil, to: to}
 	case *ast.StarExpr:
-		return l.reach(pkg, p)
+		return l.reach(l.follow(pkg, p))
 	case *ast.SelectorExpr:
-		return l.reach(pkg, p)
+		return l.reach(l.follow(pkg, id))
 	}
 	return pointerUse{}
 }
 
-func (l *lender) reach(pkg *types.Package, place ast.Expr) pointerUse {
-	info := l.info[pkg]
-	for {
-		if sel, ok := place.(*ast.SelectorExpr); ok {
-			pick := info.Selections[sel]
-			if pick == nil || len(pick.Index()) != 1 {
-				return pointerUse{}
-			}
-			if method, ok := pick.Obj().(*types.Func); ok {
-				recv := method.Signature().Recv()
-				if _, pointer := recv.Type().(*types.Pointer); !pointer {
-					recv = nil
-				}
-				return pointerUse{fine: l.isCalled(sel) && l.local[method.Pkg()], to: recv}
-			}
+func (l *lender) reach(r reach) pointerUse {
+	switch {
+	case r.lost || r.promoted:
+		return pointerUse{}
+	case r.pointer:
+		return pointerUse{fine: !l.written(r.place)}
+	case r.method != nil:
+		recv := r.method.Signature().Recv()
+		if _, pointer := recv.Type().(*types.Pointer); !pointer {
+			recv = nil
 		}
-		if _, pointer := info.TypeOf(place).Underlying().(*types.Pointer); pointer {
-			return pointerUse{fine: !l.written(l.outer(place)), writes: false}
-		}
-		place = l.reachedAs(place)
-		switch p := l.parents[place].(type) {
-		case *ast.SelectorExpr:
-			place = p
-		case *ast.IndexExpr:
-			if p.X != place {
-				return pointerUse{fine: true}
-			}
-			place = p
-		case *ast.UnaryExpr:
-			if p.Op == token.AND {
-				to := l.argument(pkg, p)
-				return pointerUse{fine: to != nil, to: to}
-			}
-			return pointerUse{fine: true}
-		default:
-			return pointerUse{fine: true, writes: l.written(place)}
-		}
+		return pointerUse{fine: r.called && l.local[r.method.Pkg()], to: recv}
+	case r.address:
+		return pointerUse{fine: r.to != nil, to: r.to}
 	}
+	return pointerUse{fine: true, writes: l.written(r.place)}
 }
 
 func (l *lender) written(x ast.Expr) bool {

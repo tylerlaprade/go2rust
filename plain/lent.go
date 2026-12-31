@@ -30,9 +30,7 @@ func (l *lending) takesPointer(method types.Object) bool {
 	return ok && fn.Signature().Recv() != nil && l.lentPointer(fn.Signature().Recv().Type())
 }
 
-func (l *lending) lendsRecord(fn *types.Func, i int) bool {
-	return fn != nil && i < fn.Signature().Params().Len() && l.lentPointer(fn.Signature().Params().At(i).Type())
-}
+func (l *lending) lendsRecord(to *types.Var) bool { return to != nil && l.lentPointer(to.Type()) }
 
 func (j *judge) lentTo(c *ast.CallExpr) []lentPlace {
 	fn := j.callee(c)
@@ -43,9 +41,9 @@ func (j *judge) lentTo(c *ast.CallExpr) []lentPlace {
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) {
 		all = append(all, lentPlace{pointee(sel.X), j.mutable[fn.Signature().Recv()]})
 	}
-	for i, x := range c.Args {
-		if j.lendsRecord(fn, i) {
-			all = append(all, lentPlace{pointee(x), j.mutable[fn.Signature().Params().At(i)]})
+	for _, x := range c.Args {
+		if to := j.parameter(c, x); j.lendsRecord(to) {
+			all = append(all, lentPlace{pointee(x), j.mutable[to]})
 		}
 	}
 	return all
@@ -121,10 +119,17 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 	if !slices.Contains(j.heldFirst(c), true) {
 		return
 	}
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && !j.takesPointer(j.callee(c)) && j.TypesInfo.Selections[sel] != nil {
+		for _, x := range c.Args {
+			if slices.ContainsFunc(j.changesWithin(x), func(place ast.Expr) bool { return j.overlap(place, pointee(sel.X)) }) {
+				j.no(c, "a method's own copy of a record is taken before an argument changes it")
+			}
+		}
+	}
 	for i, one := range all {
 		_, whole := one.place.(*ast.CallExpr)
 		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
-		if receiver := i == 0 && sel != nil && one.place == pointee(sel.X); j.calls(one.place) && (receiver || !whole) {
+		if receiver := i == 0 && sel != nil && one.place == pointee(sel.X); j.callsFunction(one.place) && (receiver || !whole) {
 			j.no(c, "a record is found by a call while other arguments wait")
 		}
 	}
@@ -221,15 +226,6 @@ func (j *judge) readsRootOf(x ast.Expr, place ast.Expr) bool {
 	return false
 }
 
-func (j *judge) calls(x ast.Expr) bool {
-	for n := range ast.Preorder(x) {
-		if c, ok := n.(*ast.CallExpr); ok && !j.TypesInfo.Types[c.Fun].IsType() && j.builtin(c) == "" {
-			return true
-		}
-	}
-	return false
-}
-
 func (j *judge) steady(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
 		switch v := n.(type) {
@@ -241,7 +237,7 @@ func (j *judge) steady(x ast.Expr) bool {
 			}
 		}
 	}
-	return !j.calls(x)
+	return !j.callsFunction(x)
 }
 
 func (j *judge) insideList(place ast.Expr) bool {
@@ -255,24 +251,22 @@ func (j *judge) insideList(place ast.Expr) bool {
 
 func (j *judge) heldFirst(c *ast.CallExpr) []bool {
 	fn := j.callee(c)
-	var changed []ast.Expr
+	var lent []lentPlace
 	receiver := 0
-	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) && j.mutable[fn.Signature().Recv()] {
-		changed = append(changed, pointee(sel.X))
-		if !j.insideList(pointee(sel.X)) {
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) {
+		lent = append(lent, lentPlace{pointee(sel.X), j.mutable[fn.Signature().Recv()]})
+		if !j.insideList(pointee(sel.X)) && !j.hiddenByRust(fn) {
 			receiver = 1
 		}
 	}
 	held, last := make([]bool, len(c.Args)), -1
 	for i, x := range c.Args {
-		if j.lendsRecord(fn, i) {
-			if j.mutable[fn.Signature().Params().At(i)] {
-				changed = append(changed, pointee(x))
-			}
+		if to := j.parameter(c, x); j.lendsRecord(to) {
+			lent = append(lent, lentPlace{pointee(x), j.mutable[to]})
 			continue
 		}
-		for k, place := range changed {
-			if k >= receiver && j.readsRootOf(x, place) || slices.ContainsFunc(j.changesWithin(x), func(inner ast.Expr) bool { return j.overlap(inner, place) }) {
+		for k, one := range lent {
+			if one.mutable && k >= receiver && j.readsRootOf(x, one.place) || slices.ContainsFunc(j.changesWithin(x), func(inner ast.Expr) bool { return j.overlap(inner, one.place) }) {
 				held[i], last = true, i
 			}
 		}
@@ -281,16 +275,15 @@ func (j *judge) heldFirst(c *ast.CallExpr) []bool {
 	for i := last; i >= 0; i-- {
 		x := c.Args[i]
 		if !held[i] && j.TypesInfo.Types[x].Value == nil {
-			held[i] = j.calls(x) || runs && !j.lendsRecord(fn, i)
+			held[i] = j.callsFunction(x) || runs && !j.lendsRecord(j.parameter(c, x))
 		}
-		runs = runs || held[i] && j.calls(x)
+		runs = runs || held[i] && j.callsFunction(x)
 	}
 	return held
 }
 
 func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
 	args := e.argumentList(c)
-	fn := e.callee(c)
 	var before strings.Builder
 	for i, held := range e.heldFirst(c) {
 		if !held {
@@ -298,12 +291,13 @@ func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
 		}
 		name, value, start := e.temp("value"), args[i], "let "
 		args[i] = name
-		if e.lendsRecord(fn, i) {
-			to := fn.Signature().Params().At(i)
+		if to := e.parameter(c, c.Args[i]); e.lendsRecord(to) {
 			value, args[i] = e.expr(pointee(c.Args[i])), e.reference(to)+name
 			if e.mutable[to] {
 				start = "let mut "
 			}
+		} else if e.lent[to] {
+			value, args[i] = e.value(c.Args[i]), "&"+name
 		}
 		before.WriteString(start + name + " = " + value + ";\n")
 	}
