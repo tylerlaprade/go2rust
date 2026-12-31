@@ -72,7 +72,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			return "let " + names[1] + " = " + e.membership(lookup) + ";\n"
 		}
 	}
-	if len(left) == 1 && len(right) == 0 && e.scanned[e.object(left[0])] {
+	if len(left) == 1 && len(right) == 0 && e.scannedUntyped(e.object(left[0])) {
 		return "let " + names[0] + " = " + values[0] + ";\n"
 	}
 	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {

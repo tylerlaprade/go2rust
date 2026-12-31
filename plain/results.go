@@ -167,8 +167,7 @@ func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 			if !ok {
 				return nil, none
 			}
-			fn := e.callee(call)
-			if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "fmt" || fn.Name() != "Println" {
+			if !e.printsText(call) {
 				return nil, none
 			}
 			used = true

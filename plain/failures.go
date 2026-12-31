@@ -226,7 +226,7 @@ func (j *judge) errorDestination(x ast.Expr) bool {
 	return false
 }
 
-func (e *writer) messageGuard(branch *ast.IfStmt) types.Object {
+func (e *judge) messageGuard(branch *ast.IfStmt) types.Object {
 	cond, ok := branch.Cond.(*ast.BinaryExpr)
 	if !ok || cond.Op != token.NEQ || !e.TypesInfo.Types[cond.Y].IsNil() {
 		return nil
@@ -245,14 +245,10 @@ func (e *writer) messageGuard(branch *ast.IfStmt) types.Object {
 		if !ok {
 			return nil
 		}
-		switch e.functionName(call) {
-		case "fmt.Println", "fmt.Printf", "fmt.Sprintf":
-			displayed = true
-		case "errors.Is":
-			displayed = true
-		default:
+		if name := e.functionName(call); !e.printsText(call) && name != "fmt.Sprintf" && name != "errors.Is" {
 			return nil
 		}
+		displayed = true
 	}
 	if !displayed {
 		return nil

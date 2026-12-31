@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"math"
+	"slices"
 )
 
 type interval struct {
@@ -14,6 +15,7 @@ type interval struct {
 func (e *writer) indexDraws() {
 	e.draws = map[*ast.BinaryExpr]interval{}
 	e.drawn = map[types.Object]bool{}
+	e.listDraws = map[types.Object]bool{}
 	for _, file := range e.Syntax {
 		for _, decl := range file.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
@@ -42,11 +44,28 @@ func (e *writer) indexDraws() {
 				continue
 			}
 			e.draws[sum] = interval{low, high}
+			e.listDraws[f] = e.drawsFromLists(f, fn, file)
 			for _, obj := range append(targets, low, high, sig.Results().At(0)) {
 				e.drawn[obj] = true
 			}
 		}
 	}
+}
+
+func (e *writer) drawsFromLists(f *types.Func, fn *ast.FuncDecl, file *ast.File) bool {
+	for id, obj := range e.TypesInfo.Uses {
+		if obj == f && e.lastIndex(e.parents[id].(*ast.CallExpr).Args[1]) == nil {
+			return false
+		}
+	}
+	return fn.Doc == nil && !slices.ContainsFunc(file.Comments, func(g *ast.CommentGroup) bool {
+		return g.Pos() >= fn.Pos() && e.line(g.Pos()) <= e.line(fn.End())
+	})
+}
+
+func (e *writer) listDraw(c *ast.CallExpr) string {
+	e.random = true
+	return "fastrand::usize(" + e.index(c.Args[0]) + ".." + e.lengthOf(e.lastIndex(c.Args[1])) + ")"
 }
 
 func (e *writer) inclusiveDraw(x ast.Expr, low, high types.Object) bool {

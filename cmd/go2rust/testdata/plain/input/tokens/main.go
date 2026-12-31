@@ -1,10 +1,6 @@
 package main
 
-import (
-	"errors"
-	"fmt"
-	"strconv"
-)
+import "fmt"
 
 func main() {
 	name := "initial"
@@ -14,7 +10,7 @@ func main() {
 	n := uint(42)
 	for i := 0; i < 6; i++ {
 		size, problem := fmt.Scan(&n)
-		fmt.Println(size, problem, n, errors.Is(problem, strconv.ErrRange), errors.Is(problem, strconv.ErrSyntax))
+		fmt.Println(size, problem, n)
 	}
 	k, last := fmt.Scanln()
 	fmt.Println(k, last)

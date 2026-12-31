@@ -1,93 +1,123 @@
 package plain
 
 import (
-	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
+	"strings"
 )
+
+func (j *judge) typedInput(c *ast.CallExpr) bool {
+	name := j.functionName(c)
+	return name == "fmt.Scan" || name == "fmt.Scanln"
+}
+
+func scannable(t types.Type) bool {
+	b, ok := types.Unalias(t).(*types.Basic)
+	return ok && b.Kind() != types.Uintptr && b.Info()&(types.IsInteger|types.IsFloat|types.IsBoolean|types.IsString) != 0
+}
 
 func (j *judge) scanAddress(x *ast.UnaryExpr) bool {
 	c, ok := j.parents[x].(*ast.CallExpr)
-	if !ok || len(c.Args) != 1 || x.Op != token.AND {
+	if !ok || x.Op != token.AND || !j.typedInput(c) {
 		return false
 	}
 	v, ok := j.object(x.X).(*types.Var)
-	if !ok || v.Parent() == j.Types.Scope() {
-		return false
-	}
-	switch j.functionName(c) {
-	case "fmt.Scan":
-		return types.Identical(v.Type(), types.Typ[types.Uint])
-	case "fmt.Scanln":
-		return types.Identical(v.Type(), types.Typ[types.String])
-	}
-	return false
+	return ok && v.Parent() != j.Types.Scope() && scannable(v.Type())
 }
 
 func (j *judge) checkScan(c *ast.CallExpr) {
-	if len(c.Args) == 0 && j.functionName(c) == "fmt.Scanln" {
-		return
-	}
-	if len(c.Args) == 1 {
-		if x, ok := c.Args[0].(*ast.UnaryExpr); ok && j.scanAddress(x) {
+	filled := map[types.Object]bool{}
+	for _, arg := range c.Args {
+		x, ok := arg.(*ast.UnaryExpr)
+		if !ok || !j.scanAddress(x) || j.owners[j.object(x.X)] {
+			j.no(arg, "this scan fills something other than a local number, text or bool")
 			return
 		}
+		if filled[j.object(x.X)] {
+			j.no(arg, "this scan fills one variable twice")
+			return
+		}
+		filled[j.object(x.X)] = true
 	}
-	j.no(c, "this scan needs another input type or more than one destination")
 }
 
 type scanMode uint8
 
 const (
 	scanIgnored scanMode = iota
-	scanChecked
-	scanPrinted
-	scanFull
+	scanTested
+	scanKept
 )
 
-func (e *writer) scanUse(c *ast.CallExpr) scanMode {
-	switch set := e.parents[c].(type) {
-	case *ast.ExprStmt:
-		return scanIgnored
-	case *ast.AssignStmt:
-		if set.Tok != token.DEFINE || len(set.Lhs) != 2 || set.Lhs[0].(*ast.Ident).Name != "_" {
-			return scanFull
+func (j *judge) scanUse(c *ast.CallExpr) scanMode {
+	set, ok := j.parents[c].(*ast.AssignStmt)
+	if !ok {
+		if _, ignored := j.parents[c].(*ast.ExprStmt); ignored {
+			return scanIgnored
 		}
-		err := e.object(set.Lhs[1])
-		block, ok := e.parents[set].(*ast.BlockStmt)
-		if !ok || err == nil || !failure(err.Type()) {
-			return scanFull
-		}
-		mode := scanChecked
-		for n := range ast.Preorder(block) {
-			id, ok := n.(*ast.Ident)
-			if !ok || e.TypesInfo.Uses[id] != err {
-				continue
-			}
-			switch use := e.parents[id].(type) {
-			case *ast.BinaryExpr:
-				if !e.TypesInfo.Types[use.X].IsNil() && !e.TypesInfo.Types[use.Y].IsNil() {
-					return scanFull
-				}
-			case *ast.CallExpr:
-				if e.functionName(c) != "fmt.Scanln" || e.functionName(use) != "fmt.Println" {
-					return scanFull
-				}
-				statement := e.parents[use]
-				body := e.parents[statement]
-				branch, ok := e.parents[body].(*ast.IfStmt)
-				if !ok || e.messageGuard(branch) != err || body != branch.Body {
-					return scanFull
-				}
-				mode = scanPrinted
-			default:
-				return scanFull
-			}
-		}
-		return mode
+		return scanKept
 	}
-	return scanFull
+	if set.Tok != token.DEFINE || len(set.Lhs) != 2 || set.Lhs[0].(*ast.Ident).Name != "_" {
+		return scanKept
+	}
+	err := j.object(set.Lhs[1])
+	block, ok := j.parents[set].(*ast.BlockStmt)
+	if !ok || err == nil || !failure(err.Type()) {
+		return scanKept
+	}
+	for n := range ast.Preorder(block) {
+		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Uses[id] == err && !j.testsScan(id, err) {
+			return scanKept
+		}
+	}
+	return scanTested
+}
+
+func (j *judge) testsScan(id *ast.Ident, err types.Object) bool {
+	switch use := j.parents[id].(type) {
+	case *ast.BinaryExpr:
+		return j.TypesInfo.Types[use.X].IsNil() || j.TypesInfo.Types[use.Y].IsNil()
+	case *ast.CallExpr:
+		if !j.printsText(use) {
+			return false
+		}
+		body := j.parents[j.parents[use]]
+		branch, ok := j.parents[body].(*ast.IfStmt)
+		return ok && body == branch.Body && j.messageGuard(branch) == err
+	}
+	return false
+}
+
+func forbidScanComparisons(judges []*judge) {
+	kept := false
+	var comparisons []func()
+	for _, j := range judges {
+		for _, file := range j.Syntax {
+			for n := range ast.Preorder(file) {
+				c, ok := n.(*ast.CallExpr)
+				if !ok {
+					continue
+				}
+				kept = kept || j.typedInput(c) && j.scanUse(c) == scanKept
+				if j.functionName(c) != "errors.Is" {
+					continue
+				}
+				for _, arg := range c.Args {
+					if sel, ok := ast.Unparen(arg).(*ast.SelectorExpr); ok {
+						if target := j.TypesInfo.Uses[sel.Sel]; target != nil && target.Pkg() != nil && target.Pkg().Path() == "strconv" {
+							comparisons = append(comparisons, func() { j.no(c, "an error from typed input can't be compared with strconv's") })
+						}
+					}
+				}
+			}
+		}
+	}
+	if kept {
+		for _, refuse := range comparisons {
+			refuse()
+		}
+	}
 }
 
 func (e *writer) scanBinding(s *ast.AssignStmt) string {
@@ -95,242 +125,68 @@ func (e *writer) scanBinding(s *ast.AssignStmt) string {
 		return ""
 	}
 	c, ok := s.Rhs[0].(*ast.CallExpr)
-	if !ok || e.scanName(c) == "" || e.scanModes[e.scanName(c)] == scanFull {
+	if !ok || !e.typedInput(c) || e.scanUse(c) != scanTested {
 		return ""
 	}
 	return "let " + e.name(e.object(s.Lhs[1])) + " = " + e.scanInput(c) + ".err();\n"
 }
 
-func (j *judge) scanName(c *ast.CallExpr) string {
-	switch j.functionName(c) {
-	case "fmt.Scan":
-		return "scan_uint"
-	case "fmt.Scanln":
-		if len(c.Args) == 0 {
-			return "scan_newline"
-		}
-		return "scan_line"
+func (e *writer) scannedUntyped(x types.Object) bool {
+	if x == nil {
+		return false
 	}
-	return ""
-}
-
-func (e *writer) waitsForEnter(c *ast.CallExpr) bool {
-	return e.scanName(c) == "scan_newline" && e.scanUse(c) == scanIgnored
-}
-
-func (e *writer) planScans() {
-	e.scanModes = map[string]scanMode{}
-	e.scanned = map[types.Object]bool{}
-	for _, file := range e.Syntax {
-		for node := range ast.Preorder(file) {
-			c, ok := node.(*ast.CallExpr)
-			if !ok {
-				continue
-			}
-			if name := e.scanName(c); name != "" && !e.waitsForEnter(c) {
-				e.scanModes[name] = max(e.scanModes[name], e.scanUse(c))
-				if len(c.Args) == 1 {
-					e.scanned[e.object(c.Args[0].(*ast.UnaryExpr).X)] = true
-				}
-			}
+	scanned, returned, plain := false, false, true
+	for id, obj := range e.TypesInfo.Uses {
+		if obj != x {
+			continue
+		}
+		switch use := e.parents[id].(type) {
+		case *ast.UnaryExpr:
+			address := e.scanAddress(use)
+			scanned = scanned || address
+			plain = plain && address
+		case *ast.ReturnStmt:
+			returned = true
+		case *ast.BinaryExpr:
+			plain = plain && isComparison(use.Op.String())
+		case *ast.CallExpr:
+			plain = plain && e.printsText(use)
+		default:
+			plain = false
 		}
 	}
+	return scanned && (is(x.Type(), types.IsString|types.IsBoolean) || returned && plain)
 }
 
 func (e *writer) scanInput(c *ast.CallExpr) string {
-	if e.waitsForEnter(c) {
-		e.goInput = true
-		return "let _ = go_input::scan_line_like_go(&mut [])"
+	e.goInput = true
+	name := "scan_like_go"
+	if e.functionName(c) == "fmt.Scanln" {
+		name = "scan_line_like_go"
 	}
-	name := e.scanName(c)
-	var arg string
-	if len(c.Args) > 0 {
-		addr := c.Args[0].(*ast.UnaryExpr)
-		arg = "&mut " + e.name(e.object(addr.X))
+	var filled []string
+	for _, arg := range c.Args {
+		filled = append(filled, "&mut "+e.name(e.object(arg.(*ast.UnaryExpr).X)))
 	}
-	call := name + "(" + arg + ")"
-	if _, ignored := e.parents[c].(*ast.ExprStmt); ignored && e.scanModes[name] != scanFull {
+	call := "go_input::" + name + "(&mut [" + strings.Join(filled, ", ") + "])"
+	switch e.scanUse(c) {
+	case scanIgnored:
 		return "let _ = " + call
+	case scanTested:
+		return call
+	case scanKept:
+		e.failureType()
+		e.helpers["scan_result"] = scanResult
+		return "scan_result(" + call + ")"
 	}
-	return call
+	panic("a scan with no known use")
 }
 
-func (e *writer) hasScan(name string) bool { _, ok := e.scanModes[name]; return ok }
-
-func (e *writer) finishScans() {
-	if len(e.scanModes) == 0 {
-		return
-	}
-	var methods string
-	if e.hasScan("scan_line") || e.hasScan("scan_uint") {
-		methods += scanWord
-	}
-	if e.hasScan("scan_line") || e.hasScan("scan_newline") {
-		methods += lineEnd
-	}
-	e.helpers["input"] = inputSource + methods + "}\n"
-	for name, mode := range e.scanModes {
-		count, params, body := "", "", ""
-		if mode == scanFull {
-			e.failureType()
-			count = "*count = 1;"
-			e.helpers["read_input"] = readInput
-		}
-		switch name {
-		case "scan_line":
-			params = "value: &mut String"
-			body = fmt.Sprintf(scanLine, count)
-		case "scan_newline":
-			body = "input.line_end()"
-		case "scan_uint":
-			params = "value: &mut usize"
-			fail, invalid := scanInvalid, scanInvalid
-			if mode == scanFull {
-				e.helpers["context"] = contextError
-				e.parseCause("ErrRange")
-				e.parseCause("ErrSyntax")
-				fail = scanCause
-				invalid = `Err(io::Error::other("expected integer"))`
-			}
-			body = fmt.Sprintf(scanUint, invalid, count, fail)
-		default:
-			panic(name)
-		}
-		if mode == scanFull {
-			param := "count"
-			if name == "scan_newline" {
-				param = "_"
-			}
-			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> (isize, Option<Failure>) { read_input(|input, %s| { %s }) }", name, params, param, body)
-		} else {
-			e.helpers[name] = fmt.Sprintf("pub(super) fn %s(%s) -> io::Result<()> { let mut input = Input::open()?; %s }", name, params, body)
-		}
-	}
+const scanResult = `
+pub(super) fn scan_result(read: Result<usize, go_input::Error>) -> (isize, Option<Failure>) {
+    match read {
+        Ok(count) => (count as isize, None),
+        Err(error) => (error.count() as isize, Some(std::sync::Arc::new(error))),
+    }
 }
-
-const inputSource = `
-use std::io::{self, Read};
-
-struct Input {
-    reader: Box<dyn Read>,
-    bytes: Vec<u8>,
-}
-
-impl Input {
-    fn open() -> io::Result<Self> {
-        let stdin = io::stdin();
-        #[cfg(unix)]
-        let reader = {
-            use std::os::fd::AsFd;
-            Box::new(std::fs::File::from(stdin.as_fd().try_clone_to_owned()?))
-        };
-        #[cfg(windows)]
-        let reader: Box<dyn Read> = {
-            use std::io::IsTerminal;
-            use std::os::windows::io::AsHandle;
-            if stdin.is_terminal() {
-                Box::new(stdin)
-            } else {
-                Box::new(std::fs::File::from(stdin.as_handle().try_clone_to_owned()?))
-            }
-        };
-        Ok(Self {reader, bytes: Vec::new()})
-    }
-
-    fn next(&mut self) -> io::Result<Option<char>> {
-        loop {
-            match str::from_utf8(&self.bytes) {
-                Ok(text) if !text.is_empty() => {
-                    let c = text.chars().next();
-                    self.bytes.clear();
-                    return Ok(c);
-                }
-                Err(e) if e.error_len().is_some() => break,
-                _ => {}
-            }
-            let mut byte = [0];
-            match self.reader.read_exact(&mut byte) {
-                Ok(()) => self.bytes.push(byte[0]),
-                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break,
-                Err(e) => return Err(e),
-            }
-        }
-        if self.bytes.is_empty() { return Ok(None); }
-        self.bytes.remove(0);
-        Ok(Some(char::REPLACEMENT_CHARACTER))
-    }
-`
-
-const readInput = `
-fn read_input(read: impl FnOnce(&mut Input, &mut isize) -> io::Result<()>) -> (isize, Option<Failure>) {
-    let mut count = 0;
-    let result = Input::open().and_then(|mut input| read(&mut input, &mut count));
-    (count, result.err().map(|err| std::sync::Arc::new(err) as Failure))
-}
-`
-
-const scanWord = `
-    fn word(&mut self, line: bool, mut accept: impl FnMut(&str, char) -> bool) -> io::Result<(String, Option<char>)> {
-        let mut text = String::new();
-        while let Some(c) = self.next()? {
-            if text.is_empty() && c.is_whitespace() {
-                if line && c == '\n' { return Err(io::Error::other("unexpected newline")); }
-                continue;
-            }
-            if !accept(&text, c) { return Ok((text, Some(c))); }
-            text.push(c);
-        }
-        if text.is_empty() { return Err(io::Error::other("EOF")); }
-        Ok((text, None))
-    }
-`
-
-const lineEnd = `
-    fn line_end(&mut self) -> io::Result<()> {
-        while let Some(c) = self.next()? {
-            if c == '\n' { break; }
-            if !c.is_whitespace() { return Err(io::Error::other("expected newline")); }
-        }
-        Ok(())
-    }
-`
-
-const scanLine = `
-        let (word, discarded) = input.word(true, |_, c| !c.is_whitespace())?;
-        *value = word;
-        %sif matches!(discarded, None | Some('\n')) { Ok(()) } else { input.line_end() }
-`
-
-const scanUint = `
-        let (mut base, mut prefix) = (10, 0);
-        let (text, _discarded) = input.word(false, |word, c| {
-            if word == "0" {
-                (base, prefix) = match c {
-                    'x' | 'X' => (16, 2),
-                    'o' | 'O' => (8, 2),
-                    'b' | 'B' => (2, 2),
-                    _ => (8, 0),
-                };
-                if prefix != 0 { return true; }
-            }
-            c == '_' || c.is_digit(base)
-        })?;
-        if text.is_empty() { return %s; }
-        let result = usize::from_str_radix(&text[prefix..].replace('_', ""), base);
-        if let Ok(n) = result && !text.starts_with('_') && !text.ends_with('_') && !text.contains("__") {
-            *value = n;
-            %sreturn Ok(());
-        }
-        %s
-`
-
-const scanInvalid = `Err(io::ErrorKind::InvalidInput.into())`
-
-const scanCause = `
-        let cause = match result {
-            Err(e) if e.kind() == &std::num::IntErrorKind::PosOverflow => out_of_range(),
-            _ => invalid_syntax(),
-        };
-        let message = format!("strconv.ParseUint: parsing {text:?}: {cause}");
-        Err(io::Error::other(Context {message, cause: Some(cause)}))
 `

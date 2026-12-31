@@ -66,7 +66,7 @@ func (e *writer) lineNumber(id *ast.Ident, sum *ast.BinaryExpr) bool {
 		return false
 	}
 	call, ok := e.parents[sum].(*ast.CallExpr)
-	if !ok || !slices.Contains([]string{"fmt.Println", "fmt.Printf", "fmt.Print", "fmt.Sprintf"}, e.functionName(call)) {
+	if !ok || !e.printsText(call) && e.functionName(call) != "fmt.Sprintf" {
 		return false
 	}
 	for parent := e.parents[call]; parent != nil; parent = e.parents[parent] {

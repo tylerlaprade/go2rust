@@ -53,6 +53,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 				j.no(p.Syntax[0], "Rust already uses the module name "+name)
 			}
 		}
+	}
+	forbidScanComparisons(judges)
+	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
 	}
 	if len(pkgs) > 0 && !slices.Contains(names, "main") {
@@ -96,7 +99,6 @@ func Emit(pkgs ...*packages.Package) Translation {
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
 		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
-		e.planScans()
 		e.countParameters()
 		e.planSets()
 		e.indexDraws()
@@ -106,7 +108,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			var b strings.Builder
 			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f}
 			if k == 0 {
-				file.start = fileStart + file.start
+				file.header = fileStart
 			}
 			if file.Main {
 				for _, name := range names {
@@ -155,13 +157,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			delete(e.helpers, key)
 		}
 	}
-	onlyScans := len(e.helpers) == 0
-	e.finishScans()
 	if len(e.helpers) > 0 {
 		name := "helpers"
-		if onlyScans {
-			name = "input"
-		}
 		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
 			name += "_"
 		}
@@ -238,11 +235,11 @@ func finish(files []File) bool {
 	for i, f := range files {
 		var b strings.Builder
 		write(&b, p.files[i])
-		files[i].Rust = b.String() + ends[i]
+		files[i].Rust = f.start + b.String() + ends[i]
 		if f.Main {
-			files[i].Rust = allowed(p.named()) + files[i].Rust
+			f.header += allowed(p.named())
 		}
-		files[i].Rust = f.start + files[i].Rust
+		files[i].Rust = f.header + files[i].Rust
 	}
 	return p.calculates()
 }
@@ -250,13 +247,12 @@ func finish(files []File) bool {
 type writer struct {
 	draws      map[*ast.BinaryExpr]interval
 	drawn      map[types.Object]bool
+	listDraws  map[types.Object]bool
 	dimensions map[types.Object]bool
 	counting
-	scanModes map[string]scanMode
-	scanned   map[types.Object]bool
-	visible   map[types.Object]bool
-	methods   sliceMethods
-	results   results
+	visible map[types.Object]bool
+	methods sliceMethods
+	results results
 	*judge
 	*facts.Facts
 	fn            *facts.Func
@@ -423,6 +419,9 @@ func (e *writer) declaration(decl ast.Decl) string {
 	var out strings.Builder
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
+		if e.listDraws[e.TypesInfo.Defs[d.Name]] {
+			return ""
+		}
 		e.fn = e.Funcs[d]
 		e.countLoops(d.Body)
 		e.next = 0
@@ -565,6 +564,7 @@ type File struct {
 	Module, Rust string
 	helperModule string
 	helperItems  []string
+	header       string
 	start        string
 	mods         []string
 	imports      []string
