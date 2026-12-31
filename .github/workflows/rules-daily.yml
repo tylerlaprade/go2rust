@@ -64,6 +64,9 @@ jobs:
           echo "BEFORE=$before" >> "$GITHUB_ENV"
       - name: No commit since then changed both the gate and what it judges
         run: go run ./tools/gate -mixed -against "$BEFORE"
+      - name: The gate's own tests, which build the translator
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go test ./tools/gate
       - name: Build the small programs from nothing, as they are and as they were then
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && env.BEFORE != '' }}
         shell: bash
