@@ -143,7 +143,38 @@ func TestPlainInput(t *testing.T) {
 	}
 	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
 	inputs = append(inputs, plainInput{stdin: "stop\n" + strings.Repeat("rest\n", 3000), shared: true})
+	for _, n := range []int{4095, 4096, 8191, 65535, 65536} {
+		inputs = append(inputs, plainInput{stdin: "a\r\n\n" + strings.Repeat("\xff", n) + "\r\nb\r"})
+	}
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
+}
+
+func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {
+	t.Helper()
+	source := plainPrograms(t, kind)[name]
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return writeProgram(source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	build := exec.Command("cargo", "build", "--quiet", "--jobs", "2")
+	build.Dir = out
+	build.Env = append(os.Environ(), "CARGO_TARGET_DIR="+filepath.Join(out, "target"))
+	if printed, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, printed)
+	}
+	inGo = filepath.Join(source, "in-go.exe")
+	build = exec.Command("go", "build", "-o", inGo, ".")
+	build.Dir = source
+	if printed, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, printed)
+	}
+	inRust = filepath.Join(out, "target", "debug", "p_"+name)
+	if runtime.GOOS == "windows" {
+		inRust += ".exe"
+	}
+	return inGo, inRust
 }
 
 func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput, profiles ...string) {
