@@ -81,7 +81,7 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		if loop, ok := e.parents[p].(*ast.ForStmt); ok && e.ranges[loop] != nil && loop.Init == p {
 			return false
 		}
-		if len(p.Lhs) != 1 || p.Tok == token.SHL_ASSIGN || p.Tok == token.SHR_ASSIGN {
+		if len(p.Lhs) != 1 && (p.Tok != token.DEFINE || !e.apart(p.Lhs, p.Rhs)) || p.Tok == token.SHL_ASSIGN || p.Tok == token.SHR_ASSIGN {
 			return false
 		}
 		id, ok := p.Lhs[0].(*ast.Ident)
@@ -427,6 +427,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		if types.Identical(e.typ(x).Underlying(), e.typ(c).Underlying()) {
 			return e.value(x)
 		}
+		if e.byteLetter(c) {
+			return e.letter(c) + ".to_string()"
+		}
 		return "(" + e.value(x) + " as " + e.rust(e.typ(c)) + ")"
 	}
 	if name := e.builtin(c); name != "" {
@@ -447,6 +450,8 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}
+		case "print", "println":
+			return e.errorWords(c.Args, name == "println")
 		case "delete":
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}

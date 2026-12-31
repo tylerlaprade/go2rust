@@ -76,12 +76,7 @@ func (j *judge) planSlices() {
 					j.views[obj] = true
 				}
 			case *ast.CallExpr:
-				switch j.builtin(v) {
-				case "cap":
-					if obj := j.intList(v.Args[0]); obj != nil {
-						j.views[obj] = true
-					}
-				case "append":
+				if j.builtin(v) == "append" {
 					growing = append(growing, v)
 				}
 			}

@@ -41,7 +41,7 @@ func main(){
 }
 
 func TestSharedGrowthIsObservable(t *testing.T) {
-	for _, use := range []string{"fmt.Println(cap(a))", "b:=a[:3];fmt.Println(b[2])", "p:=&a[0];a=append(a,3);fmt.Println(p==&a[0])"} {
+	for _, use := range []string{"b:=a;fmt.Println(cap(a),b[0])", "b:=a[:3];fmt.Println(b[2])", "p:=&a[0];a=append(a,3);fmt.Println(p==&a[0])"} {
 		p := checked(t, "package main\nimport \"fmt\"\nfunc main(){a:=[]int{1};a=append(a,2);"+use+"}")
 		out := Emit(p)
 		if len(out.Refusals) != 0 || !strings.Contains(rendered(out), "const SIZES") {

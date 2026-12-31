@@ -34,35 +34,40 @@ func (j *judge) printsText(c ast.Expr) bool {
 }
 
 func (e *writer) printError(c *ast.CallExpr) string {
-	args, macro := c.Args[1:], "eprint"
+	args := c.Args[1:]
+	if e.functionName(c) != "fmt.Fprintf" {
+		return e.errorWords(args, e.functionName(c) == "fmt.Fprintln")
+	}
 	if slices.ContainsFunc(args, e.byteValue) {
-		if e.functionName(c) == "fmt.Fprintf" {
-			return e.writeBytes(e.patternBytes(args), true)
-		}
-		return e.writeBytes(e.bytePrint(args, e.functionName(c) == "fmt.Fprintln"), true)
+		return e.writeBytes(e.patternBytes(args), true)
 	}
-	var d *display
-	if e.functionName(c) == "fmt.Fprintf" {
-		d = e.pattern(args)
-		if line, ok := strings.CutSuffix(d.String(), "\n"); ok {
-			d.Reset()
-			d.WriteString(line)
-			macro = "eprintln"
-		}
-	} else {
-		d = &display{}
-		for i, x := range args {
-			if i > 0 && e.functionName(c) == "fmt.Fprintln" {
-				d.WriteString(" ")
-			}
-			d.show(e, x, "{}")
-		}
-		if e.functionName(c) == "fmt.Fprintln" {
-			macro = "eprintln"
-		}
+	d := e.pattern(args)
+	line, ended := strings.CutSuffix(d.String(), "\n")
+	d.Reset()
+	d.WriteString(line)
+	return d.writeError(ended)
+}
+
+func (e *writer) errorWords(args []ast.Expr, line bool) string {
+	if slices.ContainsFunc(args, e.byteValue) {
+		return e.writeBytes(e.bytePrint(args, line), true)
 	}
-	if d.Len() == 0 && macro == "eprint" {
+	var d display
+	for i, x := range args {
+		if i > 0 && line {
+			d.WriteString(" ")
+		}
+		d.show(e, x, "{}")
+	}
+	return d.writeError(line)
+}
+
+func (d *display) writeError(line bool) string {
+	if line {
+		return d.write("eprintln")
+	}
+	if d.Len() == 0 {
 		return ""
 	}
-	return d.write(macro)
+	return d.write("eprint")
 }

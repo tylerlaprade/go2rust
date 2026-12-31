@@ -102,6 +102,7 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 		j.indexParents(f)
 	}
 	j.planFiles()
+	j.planTables()
 	for _, f := range p.Syntax {
 		j.file(f)
 	}
@@ -115,6 +116,7 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 
 type judge struct {
 	*programPlan
+	tables map[ast.Node]bool
 	recordPlan
 	slicePlan
 	readerPlan
@@ -394,6 +396,10 @@ func (j *judge) writes(n ast.Node) []ast.Expr {
 		if j.scanAddress(n) {
 			return []ast.Expr{n.X}
 		}
+	case *ast.SliceExpr:
+		if j.fillsFromInput(n) {
+			return []ast.Expr{n.X}
+		}
 	case *ast.CallExpr:
 		return j.changedPlaces(n)
 	}
@@ -530,6 +536,9 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "it takes any number of arguments")
 		}
 	case *ast.SliceExpr:
+		if j.fillsFromInput(e) {
+			return
+		}
 		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
@@ -580,7 +589,7 @@ func (j *judge) expression(e ast.Expr) {
 	switch {
 	case t != nil && longOfMore(t):
 		j.no(e, "a long array holds more than plain numbers")
-	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024:
+	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case !j.many(t):
@@ -693,7 +702,7 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if !slices.Contains([]string{"len", "cap", "append", "delete", "make"}, o.Name()) {
+		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "print", "println"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
@@ -732,12 +741,19 @@ func (j *judge) call(c *ast.CallExpr) {
 			return
 		}
 		from := j.TypesInfo.TypeOf(c.Args[0])
+		if j.byteLetter(c) {
+			return
+		}
 		if is(fun.Type, types.IsString) != is(from, types.IsString) || is(fun.Type, types.IsInteger) && is(from, types.IsFloat) || !is(fun.Type, types.IsString|types.IsInteger|types.IsFloat|types.IsBoolean) {
 			j.no(c, "no rule covers this conversion")
 		}
 		return
 	}
 	if name := j.builtin(c); name != "" {
+		if name == "print" || name == "println" {
+			j.printsPlainly(c)
+			return
+		}
 		j.manages(c, name)
 		return
 	}

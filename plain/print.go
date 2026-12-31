@@ -22,7 +22,9 @@ func libraryFunctions() map[string]libraryRule {
 		"bufio.NewScanner":   (*writer).newScanner,
 		"bufio.Scan":         (*writer).scannedLine,
 		"bufio.Text":         (*writer).scannedLine,
+		"bufio.Err":          (*writer).scannedLine,
 		"os.ReadFile":        (*writer).readFile,
+		"os.Read":            (*writer).readInput,
 		"strings.SplitAfter": (*writer).splitAfter,
 		"fmt.Scan":           (*writer).scanInput,
 		"fmt.Scanln":         (*writer).scanInput,
@@ -108,7 +110,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		d.args = append(d.args, s+".Error()")
 		return
 	}
-	if call, ok := x.(*ast.CallExpr); ok {
+	if call, ok := x.(*ast.CallExpr); ok && e.byteLetter(call) {
+		s = e.letter(call)
+	} else if ok {
 		if f, ok := call.Fun.(*ast.SelectorExpr); ok {
 			o := e.TypesInfo.Uses[f.Sel]
 			switch o.Pkg().Path() + "." + o.Name() {

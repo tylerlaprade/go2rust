@@ -160,6 +160,10 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 			if j.scanAddress(n) {
 				places = []ast.Expr{n.X}
 			}
+		case *ast.SliceExpr:
+			if j.fillsFromInput(n) {
+				places = []ast.Expr{n.X}
+			}
 		case *ast.CallExpr:
 			if j.builtin(n) == "delete" {
 				places = n.Args[:1]
