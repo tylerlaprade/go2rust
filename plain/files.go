@@ -19,6 +19,11 @@ type filePlan struct {
 	pathArgs   map[types.Object]bool
 	pathErrors map[types.Object]bool
 	byteText   map[types.Object]bool
+
+	filePaths    map[types.Object]ast.Expr
+	scannedPaths map[types.Object]ast.Expr
+	scanFailures map[types.Object]scanFailure
+	scanTests    map[*ast.IfStmt]bool
 }
 
 func (j *judge) newLocal(x ast.Expr) *types.Var {
@@ -53,6 +58,7 @@ func (j *judge) openResult(c *ast.CallExpr) {
 				j.handles[closeFile] = true
 				j.fileMethod(closeFile.Call)
 				j.files[branch.value] = false
+				j.filePaths[branch.value] = path
 				j.reads[s] = branch
 				if branch.used {
 					j.pathErrors[branch.err] = j.TypesInfo.Types[path].Value == nil
@@ -87,7 +93,8 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.files[handle] = true
 		j.handles[c.Args[0]] = true
 		j.scanners[scanner] = nil
-	case "bufio.Scan", "bufio.Text":
+		j.scannedPaths[scanner] = j.filePaths[handle]
+	case "bufio.Scan", "bufio.Text", "bufio.Err":
 		sel, ok := c.Fun.(*ast.SelectorExpr)
 		if !ok || len(c.Args) != 0 {
 			return
@@ -95,6 +102,10 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		receiver := j.object(sel.X)
 		loop, known := j.scanners[receiver]
 		if !known {
+			return
+		}
+		if j.functionName(c) == "bufio.Err" {
+			j.scanFailed(c, receiver)
 			return
 		}
 		if j.functionName(c) == "bufio.Scan" {
@@ -123,6 +134,11 @@ func (j *judge) planFiles() {
 		pathArgs:   map[types.Object]bool{},
 		pathErrors: map[types.Object]bool{},
 		byteText:   map[types.Object]bool{},
+
+		filePaths:    map[types.Object]ast.Expr{},
+		scannedPaths: map[types.Object]ast.Expr{},
+		scanFailures: map[types.Object]scanFailure{},
+		scanTests:    map[*ast.IfStmt]bool{},
 	}
 	for _, f := range j.Syntax {
 		j.planReader(f)
@@ -222,8 +238,62 @@ pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
-	e.helpers["scan_lines"] = scanLines
-	return "scan_lines(&" + e.expr(c.Args[0]) + ")"
+	file := "&" + e.expr(c.Args[0])
+	if len(e.scanFailures) == 0 {
+		e.helpers["scan_lines"] = scanLines
+		return "scan_lines(" + file + ")"
+	}
+	e.helpers["message"] = errorMessage
+	e.helpers["scan_lines"] = failingLines(e.bytePaths())
+	path := e.scannedPaths[e.newLocal(c)]
+	text := e.ref(path)
+	switch constant := e.TypesInfo.Types[path].Value != nil; {
+	case e.bytePaths() && constant:
+		text = "std::ffi::OsStr::new(" + text + ")"
+	case !constant && !e.pathArgs[e.object(path)]:
+		text = "&" + e.expr(path)
+	}
+	lines := "scan_lines(" + file + ", " + text + ")"
+	if _, tested := e.scanFailures[e.newLocal(c)]; !tested {
+		lines += ".map_while(Result::ok)"
+	}
+	return lines
+}
+
+func failingLines(bytes bool) string {
+	path, text := "&str", "String"
+	failed := `format!("read {path}: {}", message(&error))`
+	long := `"bufio.Scanner: token too long".to_string()`
+	if bytes {
+		path, text = "&std::ffi::OsStr", "Vec<u8>"
+		failed = `[b"read ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
+		long = `b"bufio.Scanner: token too long".to_vec()`
+	}
+	return `
+pub(super) fn scan_lines(file: &std::fs::File, path: ` + path + `) -> impl Iterator<Item = Result<Vec<u8>, ` + text + `>> {
+    use std::io::{BufRead, Read};
+    let mut reader = std::io::BufReader::new(file);
+    let mut ended = false;
+    let mut failure = None;
+    std::iter::from_fn(move || {
+        if ended {
+            return failure.take().map(Err);
+        }
+        let mut line = Vec::new();
+        let read = reader.by_ref().take(65536).read_until(b'\n', &mut line);
+        failure = read.err().map(|error| ` + failed + `);
+        ended = line.pop_if(|b| *b == b'\n').is_none();
+        if line.len() == 65536 {
+            return Some(Err(` + long + `));
+        }
+        if ended && line.is_empty() {
+            return failure.take().map(Err);
+        }
+        line.pop_if(|b| *b == b'\r');
+        Some(Ok(line))
+    })
+}
+`
 }
 
 func (j *judge) scannerOf(loop *ast.ForStmt) types.Object {
@@ -238,7 +308,7 @@ func (e *writer) scannedLine(c *ast.CallExpr) string {
 	return e.lines[e.object(c.Fun.(*ast.SelectorExpr).X)]
 }
 
-func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body string) {
+func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, failed, body string) {
 	var reads []*ast.CallExpr
 	for n := range ast.Preorder(loop.Body) {
 		if c, ok := n.(*ast.CallExpr); ok && e.functionName(c) == "bufio.Text" && e.object(c.Fun.(*ast.SelectorExpr).X) == scanner {
@@ -252,18 +322,18 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 			line := e.newLocal(reads[0])
 			e.ownedBytes[line] = true
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
-			return "for " + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+			return "for " + e.name(line) + " in " + from, e.scanFailure(scanner, e.name(line), true), marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
 		}
 	}
 	line := "_"
-	if len(reads) > 0 {
+	if _, tested := e.scanFailures[scanner]; tested || len(reads) > 0 {
 		line = "line"
 		if e.fn.Names[line] || slices.Contains(slices.Collect(maps.Values(e.lines)), line) {
 			line = e.temp("line")
 		}
 	}
 	e.lines[scanner] = line
-	return "for " + line + " in " + from, e.body(loop.Body)
+	return "for " + line + " in " + from, e.scanFailure(scanner, line, len(reads) > 0), e.body(loop.Body)
 }
 
 func (j *judge) scansOnce(loop *ast.ForStmt, scanner types.Object) bool {

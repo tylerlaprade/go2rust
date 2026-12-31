@@ -21,6 +21,7 @@ func libraryFunctions() map[string]libraryRule {
 		"bufio.NewScanner":   (*writer).newScanner,
 		"bufio.Scan":         (*writer).scannedLine,
 		"bufio.Text":         (*writer).scannedLine,
+		"bufio.Err":          (*writer).scannedLine,
 		"os.ReadFile":        (*writer).readFile,
 		"strings.SplitAfter": (*writer).splitAfter,
 		"fmt.Scan":           (*writer).scanInput,
