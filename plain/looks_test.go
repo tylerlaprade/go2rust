@@ -22,6 +22,8 @@ func TestWhatIsOnlyReadIsLent(t *testing.T) {
 		{"a record", `func show(p person){fmt.Println(p.name,p.age)}`, `p:=person{made("a"),1};show(p);show(person{"b",2});fmt.Println(p.age)`, `fn show(p: &Person)|show(&p)`, "clone"},
 		{"a record changed", `func older(p person)int{p.age++;return p.age}`, `p:=person{made("a"),1};fmt.Println(older(p),p.age)`, `older(p.clone())`, "p: &Person"},
 		{"a receiver", `func (p person) label()string{return p.name+"!"}`, `p:=person{made("a"),1};fmt.Println(p.label(),p.name)`, `fn label(&self)|p.label()`, "p.clone()"},
+		{"a receiver Rust would take whole", `func (p person) into()string{return p.name}`, `p:=person{made("a"),1};fmt.Println(p.into(),p.name)`, `fn into(self)|p.clone().into()`, "&self"},
+		{"a copy of a record with its own clone", `func (p person) clone()person{return person{p.name+"!",0}}`, `for _,p:=range []person{{made("a"),1}}{p.age++;fmt.Println(p.name,p.age)}`, `= Clone::clone(p);`, "p.clone()"},
 		{"a receiver changed", `func (p person) older()int{p.age++;return p.age}`, `p:=person{made("a"),1};fmt.Println(p.older(),p.age)`, `mut self|p.clone().older()`, "&self"},
 		{"numbers", `func (s spot) sum()int{return s.x+s.y};func far(s spot)bool{return s.x>9}`, `s:=spot{1,2};fmt.Println(s.sum(),far(s))`, `s: Spot|far(s)`, "&Spot"},
 		{"trimmed text", ``, `s:=made(" a ");t:=strings.TrimSpace(s);fmt.Println(t,"["+strings.TrimSpace(s)+"]",strings.TrimSpace(s)==t)`, `let t = s.trim().to_string();|+ s.trim() +|s.trim() == t`, "&s.trim()"},

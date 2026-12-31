@@ -27,7 +27,7 @@ func planLooks(judges []*judge) looks {
 	}
 	each(func(j *judge, d *ast.FuncDecl, fn *types.Func) {
 		sig := fn.Signature()
-		if recv := sig.Recv(); recv != nil && j.mayLend(recv) {
+		if recv := sig.Recv(); recv != nil && j.mayLend(recv) && !j.hiddenWhenLent(fn) {
 			plan.lent[recv] = true
 		}
 		for v := range sig.Params().Variables() {
@@ -57,6 +57,10 @@ func planLooks(judges []*judge) looks {
 		})
 	}
 	return plan
+}
+
+func (j *judge) hiddenWhenLent(fn *types.Func) bool {
+	return slices.Contains([]string{"into", "try_into"}, unmarked(j.rustName(fn)))
 }
 
 func plainText(t types.Type) bool {

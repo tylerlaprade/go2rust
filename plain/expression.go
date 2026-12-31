@@ -35,12 +35,16 @@ func (e *writer) value(x ast.Expr) string {
 		return s + ".to_string()"
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
-		if e.hasMethod(tv.Type, "clone") {
-			return "Clone::clone(" + e.ref(x) + ")"
-		}
-		return s + ".clone()"
+		return e.cloned(tv.Type, s, e.ref(x))
 	}
 	return s
+}
+
+func (e *writer) cloned(t types.Type, place, ref string) string {
+	if e.hasMethod(t, "clone") {
+		return "Clone::clone(" + ref + ")"
+	}
+	return place + ".clone()"
 }
 
 func (e *writer) ref(x ast.Expr) string {

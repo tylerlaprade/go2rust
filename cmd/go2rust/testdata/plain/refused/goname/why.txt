@@ -1,1 +1,0 @@
-main.go:5: Rust would read the name go_div as something else
