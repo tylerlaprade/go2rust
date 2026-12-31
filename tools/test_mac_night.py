@@ -1,16 +1,25 @@
 from __future__ import annotations
 
+import os
 import re
+import signal
+import subprocess
+import sys
 import tempfile
 import time
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta
+from functools import partial
 from pathlib import Path
-from unittest.mock import patch
+from typing import TYPE_CHECKING
+from unittest.mock import Mock, patch
 
 import mac_checks
 import mac_night
 from mac_night import Night, OutOfSwapError, Rounds, Runner, now, results
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 NAMES = ["a", "b", "XFAIL/c", "d"]
 
@@ -30,23 +39,25 @@ class RoundsTest(unittest.TestCase):
         self.addCleanup(changes.stop)
         self.rounds = Rounds(self.file)
 
+    def note(self, names: list[str], commit: str) -> None:
+        for name in names:
+            self.rounds.passed[name] = {"commit": commit, "at": mac_night.stamp()}
+        self.rounds.save()
+
     def test_a_round_is_carried_over_several_nights(self) -> None:
-        self.rounds.note_pass("b", "one")
-        self.rounds.note_pass("d", "one")
+        self.note(["b", "d"], "one")
         later = Rounds(self.file)
         self.assertEqual(later.left(NAMES), ["XFAIL/c", "a"])
         self.assertFalse(later.finish(NAMES, "one"))
 
     def test_what_changed_since_it_passed_goes_first(self) -> None:
-        for name in NAMES:
-            self.rounds.note_pass(name, "one")
+        self.note(NAMES, "one")
         self.rounds.state["round"]["began"] = mac_night.stamp()
         self.changes["one"] = ["tests/XFAIL/c/main.go", "rules/calls.go", "go.mod"]
         self.assertEqual(self.rounds.left(NAMES), ["XFAIL/c", "a", "b", "d"])
 
     def test_a_change_after_a_pass_opens_that_fixture_again(self) -> None:
-        for name in NAMES:
-            self.rounds.note_pass(name, "one")
+        self.note(NAMES, "one")
         self.assertEqual(self.rounds.left(NAMES), [])
         self.changes["one"] = ["tests/d/expected_output.txt"]
         self.assertEqual(self.rounds.left(NAMES), ["d"])
@@ -58,26 +69,33 @@ class RoundsTest(unittest.TestCase):
     def test_rounds_take_turns_between_profiles(self) -> None:
         for commit, profile in (("one", "dev"), ("two", "release"), ("three", "dev")):
             self.assertEqual(self.rounds.profile, profile)
-            for name in NAMES[:2]:
-                self.rounds.note_pass(name, "zero")
-            for name in NAMES[2:]:
-                self.rounds.note_pass(name, commit)
+            self.note(NAMES[:2], "zero")
+            self.note(NAMES[2:], commit)
             self.assertTrue(self.rounds.finish(NAMES, commit))
         self.assertEqual([r["commits"] for r in self.rounds.state["rounds"]], [2] * 3)
 
-    def test_a_night_with_nothing_new_is_skipped_only_after_a_round(self) -> None:
-        self.rounds.state["nights"] = [{"commit": "one"}]
-        self.assertFalse(self.rounds.nothing_new())
-        self.rounds.state["rounds"] = [{"commit": "one"}]
-        self.assertTrue(self.rounds.nothing_new())
+    def test_a_night_is_skipped_only_when_both_profiles_passed_as_it_is(self) -> None:
+        self.assertFalse(self.rounds.nothing_new(NAMES))
+        self.note(NAMES, "one")
+        self.assertTrue(self.rounds.finish(NAMES, "one"))
+        self.assertFalse(self.rounds.nothing_new(NAMES))
+        self.note(NAMES, "one")
+        self.assertTrue(self.rounds.finish(NAMES, "one"))
+        self.assertTrue(self.rounds.nothing_new(NAMES))
+        self.assertFalse(self.rounds.nothing_new([*NAMES, "new"]))
+        self.rounds.state["failed"] = ["runtime tests"]
+        self.assertFalse(self.rounds.nothing_new(NAMES))
+        self.rounds.state["failed"] = []
         self.changes["one"] = ["rt/src/lib.rs"]
-        self.assertFalse(self.rounds.nothing_new())
+        self.assertFalse(self.rounds.nothing_new(NAMES))
 
 
 class RecordTest(unittest.TestCase):
-    def finish(self, night: Night, statuses: list[dict]) -> tuple[int, list[tuple]]:
+    def finish(
+        self, night: Night, statuses: list[dict], changes: str = ""
+    ) -> tuple[int, list[tuple]]:
         with (
-            patch.object(mac_night, "tree", return_value=("one", "")),
+            patch.object(mac_night, "tree", return_value=("one", changes)),
             patch.object(mac_night, "changes_since", return_value=[]),
             patch.object(mac_night, "github", return_value={"statuses": statuses}),
             patch.object(mac_night, "record") as record,
@@ -92,9 +110,8 @@ class RecordTest(unittest.TestCase):
 
     def test_a_night_never_reads_as_a_pass(self) -> None:
         night = self.night()
-        with patch.object(mac_night, "changes_since", return_value=[]):
-            for name in NAMES:
-                night.note(name, passed=True)
+        for name in NAMES:
+            night.note(name, passed=True)
         self.assertEqual(self.finish(night, []), (0, [("one", "pending")]))
         self.assertIn("Not a full pass: 4 of 4 dev fixtures", night.words())
 
@@ -109,11 +126,58 @@ class RecordTest(unittest.TestCase):
         self.assertEqual(self.finish(night, there), (1, [("one", "failure")]))
         self.assertNotIn("a", night.rounds.passed)
 
-    def test_a_check_out_of_time_neither_passed_nor_failed(self) -> None:
+    def test_a_check_out_of_time_is_named_and_neither_passed_nor_failed(self) -> None:
         night = self.night()
-        night.note("a", passed=None)
-        self.assertEqual((night.passed, night.failed), ([], []))
+        night.note("translator tests, small", passed=None)
+        self.assertEqual(self.finish(night, []), (1, [("one", "pending")]))
+        self.assertIn("no time for translator tests, small", night.words())
         self.assertEqual(night.rounds.passed, {})
+
+    def test_a_night_stopped_for_swap_keeps_its_passes_and_blames_no_one(self) -> None:
+        for there, recorded in (([], [("one", "pending")]), (["success"], [])):
+            night = self.night()
+            night.note("a", passed=True)
+            night.stopped = "stopped because swap grew by more than 4 GiB"
+            statuses = [{"context": mac_checks.CONTEXT, "state": s} for s in there]
+            self.assertEqual(self.finish(night, statuses), (1, recorded))
+            self.assertIn("swap grew", night.words())
+            self.assertEqual(list(Rounds(night.rounds.file).passed), ["a"])
+
+    def test_nothing_counts_when_the_files_changed(self) -> None:
+        night = self.night()
+        night.rounds.passed["b"] = earlier = {"commit": "zero", "at": "then"}
+        for name, passed in (("a", True), ("b", True), ("d", False)):
+            night.note(name, passed=passed)
+        self.assertEqual(self.finish(night, [], " M rt"), (1, [("one", "pending")]))
+        self.assertIn("the files changed", night.words())
+        self.assertEqual(Rounds(night.rounds.file).passed, {"b": earlier})
+
+    def printing(
+        self,
+        lines: list[str],
+        _: list[str],
+        *,
+        code: bool | None,
+        read: Callable,
+        end: datetime,
+    ) -> bool | None:
+        self.assertLess(end, now())
+        read(lines)
+        return code
+
+    def test_a_runner_that_fails_without_a_failed_fixture_is_a_failure(self) -> None:
+        for lines, code, failed in (
+            (["a ok", "b ok"], True, []),
+            (["a ok", "b ok"], False, ["the fixture runner"]),
+            (["a ok"], True, ["the fixture runner"]),
+            (["a run", "b ok"], False, ["a"]),
+            (["a ok"], None, []),
+        ):
+            with self.subTest(lines=lines, code=code):
+                night = self.night()
+                run = partial(self.printing, lines, code=code)
+                night.fixtures(Mock(run=run, end=now()), ["a", "b"])
+                self.assertEqual(night.failed, failed)
 
 
 class RunnerTest(unittest.TestCase):
@@ -131,9 +195,51 @@ class RunnerTest(unittest.TestCase):
     def test_the_time_limit_stops_a_command_and_what_it_started(self) -> None:
         runner = self.runner(0.3, [0])
         started = time.monotonic()
-        self.assertIsNone(runner.run(["bash", "-c", "sleep 60 & sleep 60"], Path("/")))
+        command = ["bash", "-c", "sleep 60 & echo $!; sleep 60"]
+        printed: list[str] = []
+        self.assertIsNone(runner.run(command, Path("/"), read=printed.extend))
+        self.wait_for(int(printed[0]), "")
         self.assertLess(time.monotonic() - started, 30)
         self.assertIsNone(runner.run(["false"], Path("/")))
+
+    def test_a_stop_or_a_kill_of_the_job_reaches_what_its_commands_started(
+        self,
+    ) -> None:
+        program = "import os, time; print(os.getpid(), flush=True); time.sleep(300)"
+        command = ["bash", "-c", '"$@" & wait', "_", sys.executable, "-c", program]
+        script = (
+            "import sys; from datetime import timedelta; from pathlib import Path; "
+            "from mac_night import Runner, now; "
+            "Runner(now() + timedelta(minutes=5), Path('/nowhere'), 'dev')"
+            ".run(sys.argv[1:], Path('/'))"
+        )
+        with subprocess.Popen(
+            [sys.executable, "-B", "-c", script, *command],
+            cwd=mac_checks.REPO / "tools",
+            stdout=subprocess.PIPE,
+            text=True,
+            start_new_session=True,
+        ) as job:
+            try:
+                started = next(int(line) for line in job.stdout if line[0].isdigit())
+                os.killpg(job.pid, signal.SIGSTOP)
+                self.wait_for(started, "T")
+                os.killpg(job.pid, signal.SIGCONT)
+                self.wait_for(started, "S")
+            finally:
+                os.killpg(job.pid, signal.SIGKILL)
+            self.wait_for(started, "")
+
+    def wait_for(self, pid: int, state: str) -> None:
+        command = ["ps", "-o", "stat=", "-p", str(pid)]
+        for _ in range(100):
+            found = subprocess.run(
+                command, check=False, stdout=subprocess.PIPE, text=True
+            ).stdout.strip()
+            if found[:1].replace("Z", "") == state:
+                return
+            time.sleep(0.1)
+        self.fail(f"process {pid} is in state {found!r}, not {state!r}")
 
     def test_growing_swap_stops_the_night(self) -> None:
         runner = self.runner(60, [5, 6 + mac_night.SWAP_LIMIT])

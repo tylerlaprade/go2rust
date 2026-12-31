@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from contextlib import suppress
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -77,10 +78,6 @@ class Rounds:
     def passed(self) -> dict[str, dict[str, str]]:
         return self.state["passed"][self.profile]
 
-    def note_pass(self, name: str, commit: str) -> None:
-        self.passed[name] = {"commit": commit, "at": stamp()}
-        self.save()
-
     def changed(self, names: list[str]) -> set[str]:
         commits = {self.passed[name]["commit"] for name in names if name in self.passed}
         touched = {
@@ -110,12 +107,16 @@ class Rounds:
         failed = self.state["failed"]
         return sorted(first + rest, key=lambda name: name not in failed)
 
-    def nothing_new(self) -> bool:
-        if not self.state["rounds"]:
+    def nothing_new(self, names: list[str]) -> bool:
+        passes = [
+            self.state["passed"][profile].get(name)
+            for profile in PROFILES
+            for name in names
+        ]
+        if self.state["failed"] or not all(passes):
             return False
-        ended = self.state["rounds"][-1]["commit"]
-        last = self.state["nights"][-1]
-        return last["commit"] == ended and not changes_since(ended, *TESTED)
+        commits = {passed["commit"] for passed in passes}
+        return not any(changes_since(commit, *TESTED) for commit in commits)
 
     def finish(self, names: list[str], commit: str) -> bool:
         if self.left(names):
@@ -133,6 +134,20 @@ def swap_used() -> int:
     command = ["sysctl", "-b", "vm.swapusage"]
     raw = subprocess.run(command, check=True, stdout=subprocess.PIPE).stdout
     return struct.unpack_from("QQQ", raw)[2]
+
+
+def in_this_group() -> set[int]:
+    command = ["pgrep", "-g", str(os.getpgrp())]
+    found = subprocess.run(command, check=False, stdout=subprocess.PIPE, text=True)
+    return {int(pid) for pid in found.stdout.split()}
+
+
+def kill_all_but(kept: set[int]) -> None:
+    while started := in_this_group() - kept:
+        for pid in started:
+            with suppress(ProcessLookupError):
+                os.kill(pid, signal.SIGKILL)
+        time.sleep(0.1)
 
 
 class OutOfSwapError(Exception):
@@ -159,12 +174,17 @@ class Runner:
         return self.most - self.before > SWAP_LIMIT
 
     def watch(
-        self, group: subprocess.Popen, end: datetime, done: threading.Event
+        self,
+        kept: set[int],
+        end: datetime,
+        done: threading.Event,
+        cut: threading.Event,
     ) -> None:
         while not done.wait(WATCH_SECONDS):
             self.most = max(self.most, swap_used())
             if self.swapped or now() >= end:
-                os.killpg(group.pid, signal.SIGKILL)
+                cut.set()
+                kill_all_but(kept)
                 return
 
     def run(
@@ -181,7 +201,8 @@ class Runner:
             return None
         started = time.monotonic()
         print(f"== {' '.join(command[:4])}", flush=True)
-        done = threading.Event()
+        done, cut = threading.Event(), threading.Event()
+        kept = in_this_group() | {os.getpid()}
         with subprocess.Popen(
             command,
             cwd=folder,
@@ -190,15 +211,14 @@ class Runner:
             stderr=subprocess.STDOUT,
             encoding="utf-8",
             errors="replace",
-            start_new_session=True,
-        ) as group:
-            watcher = threading.Thread(target=self.watch, args=(group, end, done))
+        ) as process:
+            watcher = threading.Thread(target=self.watch, args=(kept, end, done, cut))
             watcher.start()
             try:
-                read(printed(group.stdout))
-                code = group.wait()
+                read(printed(process.stdout))
+                code = process.wait()
             except BaseException:
-                os.killpg(group.pid, signal.SIGKILL)
+                kill_all_but(kept)
                 raise
             finally:
                 done.set()
@@ -206,9 +226,7 @@ class Runner:
         print(f"   {time.monotonic() - started:.0f} seconds", flush=True)
         if self.swapped:
             raise OutOfSwapError
-        if code == -signal.SIGKILL and now() >= end:
-            return None
-        return code == 0
+        return None if cut.is_set() else code == 0
 
 
 def printed(lines: Iterable[str]) -> Iterator[str]:
@@ -236,21 +254,22 @@ class Night:
         self.names = names
         self.began = stamp()
         self.checks: list[str] = []
-        self.passed: list[str] = []
+        self.passes: dict[str, dict[str, str]] = {}
         self.failed: list[str] = []
+        self.unreached: list[str] = []
+        self.stopped = ""
 
     def note(self, name: str, *, passed: bool | None) -> None:
         if passed is None:
+            self.unreached.append(name)
             return
         if not passed:
             self.failed.append(name)
             return
-        if name in self.names:
-            self.passed.append(name)
-        else:
+        if name not in self.names:
             self.checks.append(name)
         if name in self.names or name == SELF_TRANSLATION:
-            self.rounds.note_pass(name, self.commit)
+            self.passes[name] = {"commit": self.commit, "at": stamp()}
 
     def every_night(self, runner: Runner, work: Path) -> None:
         [(name, folder, command), *_] = commands()
@@ -264,19 +283,20 @@ class Night:
             self.note(f"translator tests, {part}", passed=runner.run([tests, part]))
 
     def fixtures(self, runner: Runner, left: list[str]) -> None:
-        seen = 0
+        seen: list[bool] = []
 
         def read(lines: Iterable[str]) -> None:
-            nonlocal seen
             for name, passed in results(lines, left):
-                seen += 1
+                seen.append(passed)
                 self.note(name, passed=passed)
 
         command = [str(REPO / "tools/rules_fixtures.sh"), *left]
         end = runner.end - TIME_FOR_SHARED_CRATES
         finished = runner.run(command, end=end, read=read)
-        if finished is not None and seen != len(left):
-            self.failed.append("the fixture runner stopped early")
+        if finished is None:
+            return
+        if len(seen) != len(left) or finished != all(seen):
+            self.failed.append("the fixture runner")
 
     def shared_crates(self, runner: Runner, work: Path) -> None:
         if (work / "stdlib").exists():
@@ -300,14 +320,22 @@ class Night:
     def words(self) -> str:
         if self.failed:
             return "Failed in the night run: " + ", ".join(self.failed)
-        return (
-            f"Not a full pass: {len(self.passed)} of {len(self.names)} "
+        fixtures = len(self.passes.keys() & set(self.names))
+        passed = (
+            f"{fixtures} of {len(self.names)} "
             f"{self.rounds.profile} fixtures and {len(self.checks)} other checks passed"
         )
+        if self.stopped:
+            return f"Not a full pass, {self.stopped}: {passed}"
+        if self.unreached:
+            return f"Not a full pass, no time for {', '.join(self.unreached)}: {passed}"
+        return f"Not a full pass: {passed}"
 
     def finish(self, swap_growth: int) -> int:
         if tree() != (self.commit, ""):
-            self.failed.append("the files changed while the checks ran")
+            self.stopped = "the files changed while the checks ran"
+            self.passes, self.checks, self.failed = {}, [], []
+        self.rounds.passed.update(self.passes)
         self.rounds.state["failed"] = self.failed
         self.rounds.state["nights"].append(
             {
@@ -316,8 +344,10 @@ class Night:
                 "ended": stamp(),
                 "profile": self.rounds.profile,
                 "checks": self.checks,
-                "fixtures": len(self.passed),
+                "fixtures": len(self.passes.keys() & set(self.names)),
                 "failed": self.failed,
+                "unreached": self.unreached,
+                "stopped": self.stopped,
                 "swap growth": swap_growth,
             }
         )
@@ -327,12 +357,14 @@ class Night:
             return 1
         statuses = github(f"commits/{self.commit}/status")["statuses"]
         judged = [s for s in statuses if s["context"] == CONTEXT]
-        if not any(s["state"] in ("success", "failure", "error") for s in judged):
+        if any(s["state"] in ("success", "failure", "error") for s in judged):
+            print(self.words())
+        else:
             record(self.commit, "pending", self.words())
         profile = self.rounds.profile
         if self.rounds.finish([SELF_TRANSLATION, *self.names], self.commit):
             print(f"Round finished: every {profile} fixture has passed")
-        return 0
+        return 1 if self.stopped or self.unreached else 0
 
 
 def main(file: Path, end: datetime) -> int:
@@ -340,17 +372,18 @@ def main(file: Path, end: datetime) -> int:
         sys.exit(f"It is past {end}, so nothing ran")
     commit = committed()
     rounds = Rounds(file)
-    if rounds.nothing_new():
-        print("Nothing these checks test has changed since", commit)
+    names = fixtures(heavy=False)
+    if rounds.nothing_new([SELF_TRANSLATION, *names]):
+        print("Everything has passed in both profiles as it is in", commit)
         return 0
-    night = Night(rounds, commit, fixtures(heavy=False))
+    night = Night(rounds, commit, names)
     with tempfile.TemporaryDirectory(prefix="go2rust-night-") as folder:
         work = Path(folder)
         runner = Runner(end, work, rounds.profile)
         try:
             night.run(runner, work)
         except OutOfSwapError:
-            night.failed.append("stopped, because swap grew by more than 4 GiB")
+            night.stopped = "stopped because swap grew by more than 4 GiB"
         return night.finish(runner.most - runner.before)
 
 
