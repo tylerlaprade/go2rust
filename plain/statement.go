@@ -324,22 +324,22 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = e.sliceLoop(v, s, t.(*types.Slice))
 			obj := e.object(v.Value)
 			if mode := e.borrows[obj]; mode != owned {
-				a = strings.TrimPrefix(a, "mut ")
+				a = unchanging(a)
 				if e.changesWhatItReads(v, obj) {
 					copy := ".clone()"
 					if mode == textLiteral {
 						copy = ".to_string()"
 					}
-					initial = "let mut " + a + " = " + a + copy + ";\n"
+					initial = "let mut mut " + a + " = " + a + copy + ";\n"
 					e.borrows[obj] = owned
 				}
 			}
 		}
 		pattern = a
 		if k != "_" {
-			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.assigns(v.Body, e.object(v.Value)) {
+			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.changesWhatItReads(v, e.object(v.Value)) {
 				over = strings.TrimSuffix(over, ".copied()")
-				a = "&" + strings.TrimPrefix(a, "mut ")
+				a = "&" + unchanging(a)
 			}
 			pattern = tuple([]string{k, a})
 			if e.unsigned[e.object(v.Key)] {
@@ -360,12 +360,16 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if part == "_" {
 				return part
 			}
+			name := unchanging(part)
 			if !e.needsClone(typ) {
-				return "&" + part
+				if e.changesWhatItReads(v, e.object(x)) {
+					initial += "let mut mut " + name + " = *" + name + ";\n"
+					return name
+				}
+				return "&" + name
 			}
-			name := strings.TrimPrefix(part, "mut ")
 			if e.changesWhatItReads(v, e.object(x)) {
-				initial += "let mut " + name + " = " + name + ".clone();\n"
+				initial += "let mut mut " + name + " = " + name + ".clone();\n"
 			} else {
 				e.borrows[e.object(x)] = byRef
 			}
@@ -392,6 +396,8 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 	}
 	return label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
+
+func unchanging(name string) string { return strings.ReplaceAll(name, "mut ", "") }
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
 	var pre, chain strings.Builder

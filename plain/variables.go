@@ -26,23 +26,28 @@ func isAssignment(text string) bool {
 
 func (s *scope) declare(pattern []*node) {
 	var mut *node
+	certain := false
 	for i, n := range pattern {
 		switch {
 		case n.text == ":":
 			return
+		case n.text == "mut" && mut != nil:
+			certain = true
+			n.space, n.text = "", ""
+			continue
 		case n.text == "mut":
-			mut = n
+			mut, certain = n, i > 0 && pattern[i-1].text == "&" && matches(pattern[i+1:], "self")
 			continue
 		case isGroup(n):
 			s.declare(n.kids)
 		case matches(pattern[i+1:], "("):
 			continue
 		case word.MatchString(n.text) && n.text != "_" && !slices.Contains(keywords, n.text):
-			v := &variable{name: n.text, mut: mut, at: n, loops: s.loops}
+			v := &variable{name: n.text, mut: mut, at: n, loops: s.loops, changed: certain}
 			s.all = append(s.all, v)
 			s.open = append(s.open, v)
 		}
-		mut = nil
+		mut, certain = nil, false
 	}
 }
 
