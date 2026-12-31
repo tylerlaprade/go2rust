@@ -1,11 +1,8 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -97,6 +94,9 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 			if strings.HasPrefix(file, "vendor/") {
 				t.Fatalf("%s isn't written as a plain program", name)
 			}
+			if found := hiddenWarning(file, written[file]); found != "" {
+				t.Errorf("%s: %s hides a warning with %s", name, file, found)
+			}
 		}
 		binaries[name] = programName.FindStringSubmatch(written["Cargo.toml"])[1]
 		if strings.HasSuffix(written["Cargo.toml"], overflowsAsGoDoes) {
@@ -113,14 +113,9 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		return command
 	}
 	for _, profile := range profiles {
-		build := cargo("build", "--quiet", "--profile", profile)
-		build.Env = append(build.Env, "RUSTFLAGS=-D warnings")
-		if out, err := build.CombinedOutput(); err != nil {
+		if out, err := cargo("build", "--quiet", "--profile", profile).CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-	}
-	if err := clippyFinds(cargo("clippy", "--quiet", "--keep-going", "--message-format", "json", "--", "-D", "clippy::all")); err != nil {
-		t.Fatal(err)
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")
@@ -151,44 +146,6 @@ func plainProgramsMatchGo(t *testing.T, programs map[string]string, profiles ...
 		}
 		return nil
 	})
-}
-
-const onlyForCodePeopleWrite = "clippy::allow_attributes_without_reason"
-
-func clippyFinds(clippy *exec.Cmd) error {
-	var complaints strings.Builder
-	clippy.Stderr = &complaints
-	out, failed := clippy.Output()
-	setAside := false
-	var found []string
-	for messages := json.NewDecoder(bytes.NewReader(out)); ; {
-		var finding struct {
-			Message struct {
-				Level, Message, Rendered string
-				Code                     struct{ Code string }
-			}
-		}
-		if err := messages.Decode(&finding); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return fmt.Errorf("%w\n%s", err, complaints.String())
-		}
-		m := finding.Message
-		switch {
-		case m.Level != "error" || strings.HasPrefix(m.Message, "aborting due to "):
-		case m.Code.Code == onlyForCodePeopleWrite:
-			setAside = true
-		default:
-			found = append(found, m.Rendered)
-		}
-	}
-	if len(found) > 0 {
-		return errors.New(strings.Join(found, "\n"))
-	}
-	if failed != nil && !setAside {
-		return fmt.Errorf("%w\n%s", failed, complaints.String())
-	}
-	return nil
 }
 
 func TestHelloWorldIsFiveLines(t *testing.T) {

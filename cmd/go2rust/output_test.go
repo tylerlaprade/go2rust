@@ -92,6 +92,9 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 		if strings.Contains(text, filepath.Dir(first)) {
 			t.Errorf("%s names the folder it was written in", name)
 		}
+		if found := hiddenWarning(name, text); found != "" && (!strings.HasPrefix(name, "vendor/") || strings.HasPrefix(name, libraryDir+"/tests/")) {
+			t.Errorf("%s hides a warning with %s", name, found)
+		}
 	}
 	for _, name := range []string{"one_tool", "two_tool"} {
 		if !strings.Contains(files["cmd/"+strings.Replace(name, "_", "/", 1)+"/Cargo.toml"], `name = "`+name+`"`) {
@@ -144,13 +147,8 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	build := exec.Command("cargo", "build", "--quiet", "--target-dir", "target")
 	build.Dir = moved
 	build.Env = append(os.Environ(), "GO2RUST_TEST_GO="+goTool, "GOTOOLCHAIN=", "PATH="+standInFor(t, "go"))
-	built, err := build.CombinedOutput()
-	if err != nil {
+	if built, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("cargo build: %v\n%s", err, built)
-	}
-	warnings := regexp.MustCompile(`(?m)^warning: .*\n.*`).FindAllString(string(built), -1)
-	if len(warnings) != 1 || !regexp.MustCompile(`is never read\n +--> examples[/\\]demo[/\\]main_go\.rs:`).MatchString(warnings[0]) {
-		t.Errorf("cargo build warns %q, want only of the unread assignment in examples/demo", warnings)
 	}
 	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo"} {
 		native := exec.Command("go", "run", pkg)

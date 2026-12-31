@@ -410,7 +410,7 @@ func Swap(files []File, names map[string]bool) (overflows bool, left string) {
 			modules.WriteString("mod " + f.Module + ";\nuse " + f.Module + "::*;\n")
 		}
 	}
-	p := &program{}
+	lists := make([][]*node, len(files))
 	ends := make([]string, len(files))
 	uses := make([]string, len(files))
 	for i, f := range files {
@@ -423,30 +423,21 @@ func Swap(files []File, names map[string]bool) (overflows bool, left string) {
 		if s.maps {
 			uses[i] = "use std::collections::HashMap;\n"
 		}
-		list = tidied(list)
-		list, variables := settled(list)
-		p.files = append(p.files, list)
-		p.variables = append(p.variables, variables...)
+		lists[i] = settled(tidied(list))
+		overflows = overflows || calculates(lists[i])
 		ends[i] = end
 	}
 	for i, f := range files {
 		start := uses[i] + "\n"
 		if f.Main {
-			start = allowed(p.named()) + start + modules.String() + "\n"
-			startsHere(p.files[i])
+			start += modules.String() + "\n"
+			startsHere(lists[i])
 		}
 		var b strings.Builder
-		write(&b, p.files[i])
+		write(&b, lists[i])
 		files[i].Rust = strings.Replace(b.String()+ends[i], fileStart, fileStart+strings.TrimLeft(start, "\n"), 1)
 	}
-	return p.calculates(), ""
-}
-
-func allowed(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	return "#![allow(" + strings.Join(names, ", ") + ")]\n\n"
+	return overflows, ""
 }
 
 const fileStart = "// Translated from Go by go2rust.\n\n"

@@ -6,15 +6,13 @@ import (
 )
 
 type variable struct {
-	name                            string
-	mut, at                         *node
-	loops                           int
-	read, changed, partly, mayWaste bool
+	name          string
+	mut, at       *node
+	read, changed bool
 }
 
 type scope struct {
 	all, open []*variable
-	loops     int
 }
 
 var changers = strings.Fields("push extend insert remove")
@@ -35,7 +33,7 @@ func (s *scope) declare(pattern []*node) {
 		case isGroup(n):
 			s.declare(n.kids)
 		case word.MatchString(n.text) && n.text != "_" && !slices.Contains(keywords, n.text):
-			v := &variable{name: n.text, mut: mut, at: n, loops: s.loops}
+			v := &variable{name: n.text, mut: mut, at: n}
 			s.all = append(s.all, v)
 			s.open = append(s.open, v)
 		}
@@ -47,12 +45,6 @@ func (s *scope) inside(list []*node) {
 	open := len(s.open)
 	s.walk(list)
 	s.open = s.open[:open]
-}
-
-func (s *scope) repeated(list []*node) {
-	s.loops++
-	s.inside(list)
-	s.loops--
 }
 
 func (s *scope) walk(list []*node) {
@@ -80,11 +72,11 @@ func (s *scope) walk(list []*node) {
 			s.walk(list[in+1 : block])
 			open := len(s.open)
 			s.declare(list[i+1 : in])
-			s.repeated(list[block].kids)
+			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1
 		case n.text == "while" || n.text == "loop":
-			s.repeated(list[i+1 : block+1])
+			s.inside(list[i+1 : block+1])
 			i = block + 1
 		case n.text == "|" && (i == 0 || list[i-1].text == ","):
 			end := i + 1 + slices.IndexFunc(list[i+1:], func(n *node) bool { return n.text == "|" })
@@ -94,7 +86,7 @@ func (s *scope) walk(list []*node) {
 			end := i + len(statements(list[i:])[0])
 			s.walk(list[i+2 : end])
 			for _, place := range split(n.kids) {
-				s.place(place, "=")
+				s.place(place, true)
 			}
 			i = end
 		case isGroup(n):
@@ -105,11 +97,11 @@ func (s *scope) walk(list []*node) {
 			if end < len(list) && isAssignment(list[end].text) {
 				last := i + len(statements(list[i:])[0])
 				s.walk(list[end+1 : last])
-				s.place(list[i:end], list[end].text)
+				s.place(list[i:end], true)
 				i = last
 				continue
 			}
-			s.place(list[i:end], "")
+			s.place(list[i:end], false)
 			i = end
 		default:
 			i++
@@ -140,7 +132,7 @@ func (s *scope) named(list []*node, i int) *variable {
 	return nil
 }
 
-func (s *scope) place(chain []*node, assigned string) {
+func (s *scope) place(chain []*node, assigned bool) {
 	v := s.named(chain, 0)
 	for i, n := range chain {
 		if isGroup(n) {
@@ -153,17 +145,14 @@ func (s *scope) place(chain []*node, assigned string) {
 	if v == nil {
 		return
 	}
-	if assigned == "" {
+	if !assigned {
 		v.read = true
 		return
 	}
 	v.changed = true
-	whole := assigned == "=" && len(chain) == 1
-	v.mayWaste = v.mayWaste || whole || s.loops == v.loops
-	v.partly = v.partly || !whole && assigned == "="
 }
 
-func settled(list []*node) ([]*node, []*variable) {
+func settled(list []*node) []*node {
 	s := &scope{}
 	s.walk(list)
 	unread := map[*node]bool{}
@@ -174,8 +163,7 @@ func settled(list []*node) ([]*node, []*variable) {
 		}
 		unread[v.at] = !v.read && !v.changed
 	}
-	list = withoutCounters(list, unread)
-	return list, slices.DeleteFunc(s.all, func(v *variable) bool { return v.at.text == "_" })
+	return withoutCounters(list, unread)
 }
 
 func withoutCounters(list []*node, unread map[*node]bool) []*node {

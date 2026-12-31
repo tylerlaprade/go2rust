@@ -19,6 +19,7 @@ import (
 type plainOutcome struct {
 	files     map[string]string
 	overflows bool
+	panics    bool
 	changed   bool
 }
 
@@ -52,6 +53,7 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 	}
 	written := make([]map[string]string, len(translators))
 	overflows := make([]bool, len(translators))
+	panics := slices.ContainsFunc(programs, plain.DividesOrIndexes)
 	if err := forEach(targets, func(i int, _ string) (err error) {
 		written[i], overflows[i], err = translators[i].plainFiles(programs[i])
 		return err
@@ -63,7 +65,7 @@ func plainProgram(translators []*translator, tree *outputTree) (plainOutcome, er
 			return plainOutcome{changed: true}, nil
 		}
 	}
-	return plainOutcome{files: written[0], overflows: slices.Contains(overflows, true)}, nil
+	return plainOutcome{files: written[0], overflows: slices.Contains(overflows, true), panics: panics}, nil
 }
 
 func (t *translator) plainCheck() (*packages.Package, []string) {
@@ -134,10 +136,13 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 		"Cargo.toml": fmt.Sprintf(plainManifest, name),
 		".gitignore": "/target/\n",
 	}
-	if o.overflows {
+	if lints := loweredLints(o.plain.overflows, o.plain.panics); lints != "" {
+		written["Cargo.toml"] += "\n" + strings.TrimSuffix(lints, "\n")
+	}
+	if o.plain.overflows {
 		written["Cargo.toml"] += overflowsAsGoDoes
 	}
-	for file, text := range o.plain {
+	for file, text := range o.plain.files {
 		if formatter.path != "" {
 			formatted, err := formatText(formatter.path, filepath.Dir(o.top), text, []string{"--edition", "2024", "--config", "newline_style=Unix"})
 			if err != nil {

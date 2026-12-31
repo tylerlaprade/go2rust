@@ -591,7 +591,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string
-	c := &crate{fset: p.Fset, files: map[string]rustFile{}, key: t.read[p.PkgPath]}
+	c := &crate{own: outDir != "" || t.owns(p), fset: p.Fset, files: map[string]rustFile{}, key: t.read[p.PkgPath]}
 	symbols := p.PkgPath
 	if isCommand(p) {
 		// gc names a command's functions main.f, whatever its path.
@@ -666,6 +666,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
 	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, hook, shapes, shapesOf)
+	if !c.own {
+		root = rules.LibraryRoot(root)
+	}
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		godebug, err := t.godebugOf(p)
@@ -1150,7 +1153,9 @@ func (t *translator) manifest(dir string, versions []*crate, targets, all []stri
 		}
 		tables[cfgFor(users[path], all)] += fmt.Sprintf("%s = { %spath = %q }\n", rules.CrateName(path), renamed, t.rel(dir, dirs[path]))
 	}
-	if t.tree.vendors(dir) {
+	if versions[0].own {
+		b.WriteString(loweredLints(true, false))
+	} else if t.tree.vendors(dir) {
 		b.WriteString("[lints.rust]\nunused_assignments = \"allow\"\n")
 		if lint, ok := lintsOfGoPackages[t.tree.libraryPath(dir)]; ok {
 			fmt.Fprintf(&b, "%s = \"allow\"\n", lint)

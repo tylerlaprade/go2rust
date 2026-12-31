@@ -2,7 +2,6 @@ package main
 
 import (
 	"maps"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -78,11 +77,9 @@ func TestLibraryPackagesStartTheirOwnMaps(t *testing.T) {
 	if strings.Contains(readTree(t, out)["main.rs"], startOfMaps) {
 		t.Fatal("the program starts maps, so this shows nothing about the library")
 	}
-	run := exec.Command("cargo", "run", "--quiet")
-	run.Dir = out
 	const want = "text/html; charset=utf-8\ntext/css; charset=utf-8\n"
-	if printed, err := run.CombinedOutput(); err != nil || string(printed) != want {
-		t.Errorf("cargo run gives %v and prints:\n%s\nwant:\n%s", err, printed, want)
+	if printed, err := builtAndRun(out, filepath.Join(out, "target"), "program"); err != nil || printed != want {
+		t.Errorf("the program gives %v and prints:\n%s\nwant:\n%s", err, printed, want)
 	}
 }
 
@@ -140,10 +137,8 @@ func TestAPackageWithNothingButMapsToStartIsStarted(t *testing.T) {
 			if !slices.Equal(started, test.starts) {
 				t.Errorf("the program starts %v, want %v", started, test.starts)
 			}
-			run := exec.Command("cargo", "run", "--quiet")
-			run.Dir = out
-			if printed, err := run.CombinedOutput(); err != nil || string(printed) != test.want {
-				t.Errorf("cargo run gives %v and prints:\n%s\nwant:\n%s", err, printed, test.want)
+			if printed, err := builtAndRun(out, filepath.Join(out, "target"), "program"); err != nil || printed != test.want {
+				t.Errorf("the program gives %v and prints:\n%s\nwant:\n%s", err, printed, test.want)
 			}
 		})
 	}

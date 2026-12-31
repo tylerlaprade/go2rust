@@ -122,8 +122,7 @@ type outputTree struct {
 	inGoModule bool
 	others     map[string]*packages.Package
 	built      map[string][]string
-	plain      map[string]string
-	overflows  bool
+	plain      plainOutcome
 	formatter  formatterProgram
 	tests      *goTests
 }
@@ -348,7 +347,7 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err != nil {
 		return err
 	}
-	if tree.plain != nil {
+	if tree.plain.files != nil {
 		if err := tree.finishPlain(tree.formatter); err != nil {
 			return err
 		}
@@ -373,7 +372,7 @@ func runWhole(srcDir, outDir, savedDir string, named []string, force bool) error
 	if err := tree.reportNotBuilt(srcDir); err != nil {
 		return err
 	}
-	if tree.plain != nil {
+	if tree.plain.files != nil {
 		tree.reportPlain(shown)
 	} else {
 		tree.report(shown)
@@ -396,7 +395,7 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 			return nil, formatter, err
 		}
 		if outcome.files != nil {
-			tree.plain, tree.overflows, tree.formatter = outcome.files, outcome.overflows, formatter
+			tree.plain, tree.formatter = outcome, formatter
 			return made, formatter, nil
 		}
 		if outcome.changed {
