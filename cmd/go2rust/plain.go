@@ -18,6 +18,7 @@ import (
 type plainOutcome struct {
 	files     map[string]string
 	overflows bool
+	panics    bool
 	random    bool
 	goNotice  bool
 	goInput   bool
@@ -51,6 +52,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 			return plainOutcome{changed: true, reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
+		first.panics = first.panics || out.panics
 	}
 	return first, nil
 }
@@ -111,7 +113,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice}, nil
 }
 
 const plainManifest = `[package]
@@ -124,6 +126,20 @@ const overflowsAsGoDoes = `
 [profile.dev]
 overflow-checks = false
 `
+
+func loweredLints(overflows, panics bool) string {
+	var lints string
+	if overflows {
+		lints += "arithmetic_overflow = \"warn\"\n"
+	}
+	if panics {
+		lints += "unconditional_panic = \"warn\"\n"
+	}
+	if lints == "" {
+		return ""
+	}
+	return "\n[lints.rust]\n" + lints
+}
 
 func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if err := os.RemoveAll(o.top); err != nil {
@@ -149,6 +165,7 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if crates != "" {
 		written["Cargo.toml"] += "\n[dependencies]\n" + crates
 	}
+	written["Cargo.toml"] += loweredLints(o.plain.overflows, o.plain.panics)
 	if o.plain.overflows {
 		written["Cargo.toml"] += overflowsAsGoDoes
 	}
