@@ -140,9 +140,12 @@ func (e *writer) countUse(id *ast.Ident) bool {
 		if !slices.Contains([]token.Token{token.EQL, token.NEQ, token.LEQ, token.LSS, token.GEQ, token.GTR}, p.Op) {
 			return false
 		}
-		other := p.X
+		other, signs := p.X, []token.Token{token.GTR, token.GEQ, token.LEQ}
 		if p.X == id {
-			other = p.Y
+			other, signs = p.Y, []token.Token{token.LSS, token.LEQ, token.GEQ}
+		}
+		if e.between(other, 0, 0) && slices.Contains(signs, p.Op) {
+			return false
 		}
 		if e.positiveBound(other) {
 			return true
