@@ -2,7 +2,7 @@ use std::ffi::c_void;
 use std::fs::{File, OpenOptions};
 use std::os::windows::io::AsRawHandle;
 use std::process::Stdio;
-use std::sync::Once;
+use std::sync::{Mutex, MutexGuard, Once, PoisonError};
 
 pub const END_OF_INPUT: &str = "\u{1a}\r";
 pub const ENTER: &str = "\r";
@@ -35,11 +35,16 @@ unsafe extern "system" {
 }
 
 static CONSOLE: Once = Once::new();
+static TURN: Mutex<()> = Mutex::new(());
 
-pub struct Terminal(File);
+pub struct Terminal {
+    keyboard: File,
+    _turn: MutexGuard<'static, ()>,
+}
 
 impl Terminal {
     pub fn open() -> Self {
+        let turn = TURN.lock().unwrap_or_else(PoisonError::into_inner);
         CONSOLE.call_once(|| unsafe {
             FreeConsole();
             assert_ne!(AllocConsole(), 0);
@@ -53,16 +58,24 @@ impl Terminal {
             unsafe { FlushConsoleInputBuffer(keyboard.as_raw_handle()) },
             0
         );
-        Self(keyboard)
+        Self {
+            keyboard,
+            _turn: turn,
+        }
     }
 
     pub fn stdin(&self) -> Stdio {
-        self.0.try_clone().expect("a second handle").into()
+        self.keyboard.try_clone().expect("a second handle").into()
     }
 
     pub fn press(&self, keys: &str) {
-        let events: Vec<KeyEvent> = keys
-            .encode_utf16()
+        self.press_units(&keys.encode_utf16().collect::<Vec<_>>());
+    }
+
+    pub fn press_units(&self, units: &[u16]) {
+        let events: Vec<KeyEvent> = units
+            .iter()
+            .copied()
             .flat_map(|character| {
                 [1, 0].map(|down| KeyEvent {
                     kind: KEY_EVENT,
@@ -79,7 +92,7 @@ impl Terminal {
         let mut written = 0;
         let succeeded = unsafe {
             WriteConsoleInputW(
-                self.0.as_raw_handle(),
+                self.keyboard.as_raw_handle(),
                 events.as_ptr(),
                 length,
                 &raw mut written,

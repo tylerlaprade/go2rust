@@ -4,6 +4,7 @@ use std::fs::File;
 use std::io::{self, Read};
 use std::os::windows::io::{AsHandle, AsRawHandle, OwnedHandle};
 use std::ptr;
+use std::sync::{Mutex, PoisonError};
 
 const CTRL_Z: u8 = 0x1A;
 
@@ -30,10 +31,7 @@ impl Stdin {
         let mut mode = 0;
         let is_console = unsafe { GetConsoleMode(handle.as_raw_handle(), &raw mut mode) } != 0;
         Ok(if is_console {
-            Self::Console(Console {
-                handle,
-                bytes: VecDeque::new(),
-            })
+            Self::Console(Console { handle })
         } else {
             Self::File(File::from(handle))
         })
@@ -53,20 +51,55 @@ impl Stdin {
 
 pub struct Console {
     handle: OwnedHandle,
+}
+
+struct Unread {
+    half_pair: Option<u16>,
     bytes: VecDeque<u8>,
 }
 
-impl Console {
-    fn read_byte(&mut self) -> io::Result<Option<u8>> {
-        if self.bytes.is_empty() {
-            let mut units = Vec::new();
-            units.extend(self.read_unit()?);
-            if units.iter().any(|unit| (0xD800..0xE000).contains(unit)) {
-                units.extend(self.read_unit()?);
-            }
-            self.bytes.extend(String::from_utf16_lossy(&units).bytes());
+static UNREAD: Mutex<Unread> = Mutex::new(Unread {
+    half_pair: None,
+    bytes: VecDeque::new(),
+});
+
+impl Unread {
+    fn push(&mut self, c: char) {
+        self.bytes.extend(c.encode_utf8(&mut [0; 4]).bytes());
+    }
+
+    fn add(&mut self, unit: Option<u16>) {
+        let half = self.half_pair.take();
+        let pair = half
+            .zip(unit)
+            .and_then(|(half, unit)| char::decode_utf16([half, unit]).next()?.ok());
+        if let Some(c) = pair {
+            self.push(c);
+            return;
         }
-        Ok(self.bytes.pop_front().filter(|byte| *byte != CTRL_Z))
+        if half.is_some() {
+            self.push(char::REPLACEMENT_CHARACTER);
+        }
+        if let Some(unit) = unit {
+            match char::from_u32(u32::from(unit)) {
+                Some(c) => self.push(c),
+                None => self.half_pair = Some(unit),
+            }
+        }
+    }
+}
+
+impl Console {
+    fn read_byte(&self) -> io::Result<Option<u8>> {
+        let mut unread = UNREAD.lock().unwrap_or_else(PoisonError::into_inner);
+        while unread.bytes.is_empty() {
+            let unit = self.read_unit()?;
+            unread.add(unit);
+            if unit.is_none() {
+                break;
+            }
+        }
+        Ok(unread.bytes.pop_front().filter(|byte| *byte != CTRL_Z))
     }
 
     fn read_unit(&self) -> io::Result<Option<u16>> {
