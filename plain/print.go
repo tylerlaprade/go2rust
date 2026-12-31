@@ -108,7 +108,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 	}
 	if id, ok := x.(*ast.Ident); ok && !strings.HasPrefix(s, "r#") && s != "_" {
 		if v, ok := e.TypesInfo.Uses[id].(*types.Var); ok && s == e.rustName(v) {
-			d.WriteString("{" + s + form[1:])
+			d.WriteString("{" + unmarked(s) + form[1:])
 			return
 		}
 	}

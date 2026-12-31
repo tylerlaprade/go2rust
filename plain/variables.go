@@ -64,7 +64,7 @@ func (s *scope) walk(list []*node) {
 		switch n := list[i]; {
 		case strings.HasPrefix(n.text, `"`):
 			for _, v := range s.open {
-				if strings.Contains(n.text, "{"+v.name+"}") || strings.Contains(n.text, "{"+v.name+":") {
+				if strings.Contains(n.text, "{"+unmarked(v.name)+"}") || strings.Contains(n.text, "{"+unmarked(v.name)+":") {
 					v.read = true
 				}
 			}

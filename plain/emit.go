@@ -104,9 +104,10 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
+		taken := e.itemNames()
 		for k, f := range p.Syntax {
 			var b strings.Builder
-			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f}
+			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f, taken: taken}
 			if k == 0 {
 				file.start = fileStart + file.start
 			}
@@ -138,6 +139,14 @@ func Emit(pkgs ...*packages.Package) Translation {
 		return Translation{Refusals: reasons}
 	}
 	overflows := finish(files)
+	for _, f := range files {
+		for _, name := range f.confused {
+			reasons = append(reasons, Refusal{Reason: "Rust would read its own name " + name + " as the program's"})
+		}
+	}
+	if len(reasons) > 0 {
+		return Translation{Refusals: reasons}
+	}
 	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
 }
 
@@ -198,7 +207,12 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		slices.Sort(first.helperItems)
 
 	}
-	first.imports = imports
+	first.imports = nil
+	for _, use := range imports {
+		if use = first.importOf(use); use != "" {
+			first.imports = append(first.imports, use)
+		}
+	}
 }
 
 func finish(files []File) bool {
@@ -217,14 +231,16 @@ func finish(files []File) bool {
 			var used []string
 			for _, key := range f.helperItems {
 				for k, source := range files {
-					if source.Package == f.Package && names(p.files[k], key) {
+					if source.Package == f.Package && !f.taken[key] && names(p.files[k], key) {
 						used = append(used, key)
 						break
 					}
 				}
 			}
 			f.mods = append(f.mods, f.helperModule)
-			f.imports = append(f.imports, "use "+f.helperModule+"::{"+strings.Join(used, ", ")+"};")
+			if len(used) > 0 {
+				f.imports = append(f.imports, "use "+f.helperModule+"::{"+strings.Join(used, ", ")+"};")
+			}
 		}
 		var head strings.Builder
 		for _, name := range f.mods {
@@ -237,15 +253,17 @@ func finish(files []File) bool {
 		}
 		p.files[i] = append(top, p.files[i]...)
 	}
-	for i, f := range files {
+	attributes := allowed(p.named())
+	if p.matchesOnNames() {
+		attributes = "#![deny(unreachable_patterns)]\n" + cmp.Or(attributes, "\n")
+	}
+	for i := range files {
+		files[i].writePaths(p.files[i])
+		f := files[i]
 		var b strings.Builder
 		write(&b, p.files[i])
-		files[i].Rust = b.String() + ends[i]
+		files[i].Rust = unmarked(b.String()) + ends[i]
 		if f.Main {
-			attributes := allowed(p.named())
-			if p.matchesOnNames() {
-				attributes = "#![deny(unreachable_patterns)]\n" + cmp.Or(attributes, "\n")
-			}
 			files[i].Rust = attributes + files[i].Rust
 		}
 		files[i].Rust = f.start + files[i].Rust
@@ -566,6 +584,8 @@ type File struct {
 	Module, Rust string
 	helperModule string
 	helperItems  []string
+	taken        map[string]bool
+	confused     []string
 	start        string
 	mods         []string
 	imports      []string
@@ -589,10 +609,6 @@ func names(list []*node, name string) bool {
 }
 
 var (
-	written = strings.Fields(`self Self super std derive Clone Copy Default PartialEq PartialOrd String str Vec HashMap HashSet
-		bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go`)
-	writtenAfterDot = strings.Fields(`len push extend insert remove iter into_iter enumerate cloned copied clone zip chars char_indices map get unwrap_or_default map_or_else
-		wrapping_div wrapping_rem wrapping_neg contains starts_with ends_with trim to_string as_str sqrt abs floor ceil trunc`)
-	readNames   = strings.Fields("gort Zero args Variadic lit fmt math strings strconv go_index go_div go_rem go_shl go_shr")
-	readMethods = strings.Fields("runes get_ok range")
+	written      = strings.Fields("self Self super std io str bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go")
+	closureNames = strings.Fields("v c i")
 )

@@ -39,7 +39,7 @@ func (j *judge) rustName(obj types.Object) string {
 	case *types.Const:
 		spell = upperCase
 	}
-	return identifier(name[:len(name)-len(bare)] + spell(bare) + strings.Repeat("_", j.underscores[obj]))
+	return identifier(name[:len(name)-len(bare)]+spell(bare)+strings.Repeat("_", j.underscores[obj])) + nameMark
 }
 
 func (e *writer) labelName(label string) string {

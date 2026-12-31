@@ -213,22 +213,11 @@ func (j *judge) file(f *ast.File) {
 }
 func (j *judge) nameStands(id *ast.Ident) bool {
 	obj := j.TypesInfo.Defs[id]
-	name := j.rustName(obj)
-	if len(j.views) > 0 && slices.Contains([]string{"IntSlice", "Cell", "Rc", "Element", "grown_capacity"}, name) {
-		return false
-	}
 	if strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
-	switch obj := obj.(type) {
-	case *types.Func:
-		if obj.Signature().Recv() != nil {
-			return !slices.Contains(writtenAfterDot, name) && !slices.Contains(readMethods, name)
-		}
-	case *types.Var, *types.Label:
-		return true
-	}
-	return id.Name == "main" || !slices.Contains(written, name) && !slices.Contains(readNames, name)
+	f, ok := obj.(*types.Func)
+	return !ok || f.Signature().Recv() != nil || !slices.Contains(closureNames, unmarked(j.rustName(f)))
 }
 
 func (j *judge) simple(t types.Type) bool {

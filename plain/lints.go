@@ -85,7 +85,7 @@ var lints = []struct {
 		return rangeLoop(list, i) && has(list[i:blockIn(list, i)], "cloned")
 	})},
 	{"clippy::upper_case_acronyms", somewhere(func(list []*node, i int) bool {
-		return matches(list[i:], "struct", "") && (i == 0 || list[i-1].text != "pub") && len(list[i+1].text) > 2 && strings.IndexFunc(list[i+1].text, func(r rune) bool { return !unicode.IsUpper(r) }) < 0
+		return matches(list[i:], "struct", "") && (i == 0 || list[i-1].text != "pub") && len(unmarked(list[i+1].text)) > 2 && strings.IndexFunc(unmarked(list[i+1].text), func(r rune) bool { return !unicode.IsUpper(r) }) < 0
 	})},
 	{"clippy::useless_format", somewhere(func(list []*node, i int) bool {
 		return matches(list[i:], "format", "!", "(") && (len(list[i+2].kids) == 1 || list[i+2].kids[0].text == `"{}"`)
@@ -447,7 +447,7 @@ func takesAName(taken func(string) bool) func([]*node, int) bool {
 	return func(list []*node, i int) bool {
 		return list[i].text == "impl" && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), func(method []*node) bool {
 			at := slices.IndexFunc(method, func(n *node) bool { return n.text == "fn" })
-			return taken(method[at+1].text)
+			return taken(unmarked(method[at+1].text))
 		})
 	}
 }
