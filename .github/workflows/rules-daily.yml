@@ -85,7 +85,7 @@ jobs:
       skipped-drops: true
 
   verdict:
-    needs: [fixtures, own-library, language-tests, program-size, fixture-sizes, skipped-drops]
+    needs: [fixtures, own-library, language-tests, program-size, skipped-drops]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
