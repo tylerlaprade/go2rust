@@ -21,6 +21,7 @@ type Translation struct {
 	Files     []File
 	Helpers   map[string]string
 	Overflows bool
+	Panics    bool
 	Random    bool
 	GoInput   bool
 	GoNotice  bool
@@ -150,7 +151,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -547,7 +548,7 @@ func representable(c *types.Const) bool {
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
-	prefix := e.loweredLints(d) + e.visibility(e.TypesInfo.Defs[d.Name])
+	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		args = append(args, "mut self")
