@@ -44,7 +44,7 @@ jobs:
           rustup default stable
           rustup component add clippy rustfmt
       - name: The crate reads what Go reads
-        run: cargo test -j 2 -- --test-threads=2
+        run: cargo test -j 2 --no-fail-fast -- --test-threads=2
       - name: Clippy and rustfmt find nothing
         run: |
           cargo clippy -j 2 --all-targets -- -D warnings
