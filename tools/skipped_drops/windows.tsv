@@ -23,6 +23,8 @@ platform::windows::<impl at src/platform/windows.rs>::wait::{closure#0}	std::os:
 platform::windows::owned	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::spawn	std::io::Error	is made only as the program ends
 platform::windows::spawn	std::string::String	is made only as the program ends
+platform::windows::symbols::add_to_search_path	std::vec::Vec<u16>	text, which the collector frees, held only while dbghelp is called, which runs no Go code
+platform::windows::symbols::look_for_symbols_beside_the_program::{closure#0}	std::option::Option<std::path::PathBuf>	a path, which the collector frees, held only while dbghelp is called, which runs no Go code
 platform::windows::threads::thread_registered	std::io::Error	is made only for a Rust panic, which unwinds
 platform::windows::walk::collect	std::vec::Vec<usize>	numbers, which the collector frees, held while the stack is read
 platform::windows::write_console	std::sync::MutexGuard<'_, std::vec::Vec<u8>>	is held only while text is converted and given to the console, by one goroutine at a time, with no Go code run

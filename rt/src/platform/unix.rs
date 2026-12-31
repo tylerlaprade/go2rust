@@ -6,6 +6,9 @@ use std::io::{PipeReader, PipeWriter, Read, Write};
 use std::mem::ManuallyDrop;
 use std::os::fd::{AsRawFd, FromRawFd, RawFd};
 
+#[cfg(go_debug)]
+pub(crate) fn look_for_symbols_beside_the_program() {}
+
 /// Writes `b` to file descriptor `fd` with no buffering, as Go's os
 /// package and print builtins do.
 pub fn write_fd(fd: i32, b: &[u8]) -> isize {
