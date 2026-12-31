@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -239,10 +240,11 @@ func finish(files []File) bool {
 		write(&b, p.files[i])
 		files[i].Rust = b.String() + ends[i]
 		if f.Main {
-			files[i].Rust = allowed(p.named()) + files[i].Rust
+			attributes := allowed(p.named())
 			if p.matchesOnNames() {
-				files[i].Rust = "#![deny(unreachable_patterns)]\n" + files[i].Rust
+				attributes = "#![deny(unreachable_patterns)]\n" + cmp.Or(attributes, "\n")
 			}
+			files[i].Rust = attributes + files[i].Rust
 		}
 		files[i].Rust = f.start + files[i].Rust
 	}

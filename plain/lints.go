@@ -51,7 +51,13 @@ var lints = []struct {
 	{"clippy::modulo_one", somewhere(calculatesWith("1", "%"))},
 	{"clippy::needless_bool", somewhere(ifHolding(onlyTrueOrFalse))},
 	{"clippy::needless_else", somewhere(startsWithNothing("else"))},
-	{"clippy::needless_ifs", somewhere(ifHolding(nothing))},
+	{"clippy::needless_ifs", somewhere(func(list []*node, i int) bool {
+		if list[i].text != "if" {
+			return false
+		}
+		blocks, always := branches(statements(list[i:])[0])
+		return len(blocks) == 1 && !always && nothing(blocks[0])
+	})},
 	{"clippy::needless_return", (*program).keepsAReturn},
 	{"clippy::neg_multiply", somewhere(func(list []*node, i int) bool {
 		if strength(list, i) != product || list[i].text != "*" {
@@ -381,9 +387,13 @@ func arms(list []*node, i int) []arm {
 func (p *program) matchesOnNames() bool {
 	return somewhere(func(list []*node, i int) bool {
 		return slices.ContainsFunc(arms(list, i), func(a arm) bool {
-			return slices.ContainsFunc(a.pattern, func(n *node) bool { return isOperand(n) && word.MatchString(n.text) && n.text != "_" })
+			return slices.ContainsFunc(a.pattern, func(n *node) bool { return isConstantName(n.text) })
 		})
 	})(p)
+}
+
+func isConstantName(text string) bool {
+	return word.MatchString(text) && strings.ContainsFunc(text, unicode.IsUpper) && !strings.ContainsFunc(text, unicode.IsLower)
 }
 
 func nothing(block *node) bool { return len(block.kids) == 0 }
