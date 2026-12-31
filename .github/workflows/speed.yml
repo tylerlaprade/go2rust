@@ -1,21 +1,6 @@
 name: Speed
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - "cmd/go2rust/**"
-      - "!cmd/go2rust/testdata/**"
-      - "rules/**"
-      - "facts/**"
-      - "order/**"
-      - "plain/**"
-      - "prints/**"
-      - "rt/**"
-      - "tools/speed/**"
-      - "tools/internal/host/**"
-      - "go.mod"
-      - ".github/workflows/speed.yml"
   pull_request:
     branches: [master]
     paths:
