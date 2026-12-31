@@ -58,15 +58,19 @@ def commands() -> list[tuple[str, Path, list[str]]]:
     ]
 
 
-def run() -> int:
+def committed() -> str:
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         sys.exit("These checks need a Mac with Apple silicon")
     os.environ.setdefault("GITHUB_REPOSITORY", REPOSITORY)
-    before = tree()
-    commit, changes = before
+    commit, changes = tree()
     if changes:
         sys.exit(f"Commit these first, so the result belongs to one commit:\n{changes}")
     github(f"commits/{commit}")
+    return commit
+
+
+def run() -> int:
+    commit = committed()
     record(commit, "pending", "Running on a Mac here")
     jobs = str(max(1, (os.cpu_count() or 2) // 2))
     work = Path(tempfile.gettempdir()) / f"go2rust-apple-silicon-{REPO.name}"
@@ -83,7 +87,7 @@ def run() -> int:
         print(f"== {name}", flush=True)
         if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
             failed.append(name)
-    if tree() != before:
+    if tree() != (commit, ""):
         record(commit, "error", "The files changed while the checks ran")
         return 1
     if failed:
