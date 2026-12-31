@@ -34,10 +34,10 @@ func TestSystemErrorsReadAsInGo(t *testing.T) {
 	got := strings.Split(runRust(t, fmt.Sprintf(`%s
 fn main() {
     for code in 1..=%d {
-        println!("{}", message(&std::io::Error::from_raw_os_error(code)));
+        print!("{}\0", message(&std::io::Error::from_raw_os_error(code)));
     }
 }
-`, errorMessage, last)), "\n")
+`, errorMessage, last)), "\x00")
 	named := 0
 	for code := 1; code <= last; code++ {
 		want := syscall.Errno(code).Error()

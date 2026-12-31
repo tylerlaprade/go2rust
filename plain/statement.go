@@ -260,6 +260,11 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
 			return "return " + e.expr(v.Results[0]) + ";\n"
 		}
+		if d, ok := e.fn.Node.(*ast.FuncDecl); ok {
+			if fn, ok := e.TypesInfo.Defs[d.Name].(*types.Func); ok && e.fixed[fn] {
+				return "return " + e.expr(v.Results[0]) + ";\n"
+			}
+		}
 		values := e.values(v.Results)
 		if len(values) == 0 {
 			for r := range e.fn.Sig.Results().Variables() {
@@ -389,11 +394,11 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if mode := e.borrows[obj]; mode != owned {
 				a = strings.TrimPrefix(a, "mut ")
 				if e.changesWhatItReads(v, obj) {
-					copy := ".clone()"
+					copy := e.cloned(obj.Type(), a, a)
 					if mode == textLiteral {
-						copy = ".to_string()"
+						copy = a + ".to_string()"
 					}
-					initial = "let mut " + a + " = " + a + copy + ";\n"
+					initial = "let mut " + a + " = " + copy + ";\n"
 					e.borrows[obj] = owned
 				}
 			}
@@ -606,6 +611,9 @@ const (
 func (e *writer) borrowed(x ast.Expr) borrow {
 	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
 		return byRef
+	}
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" || e.givesFixedText(e.looks, x) {
+		return textLiteral
 	}
 	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
 		return e.borrows[e.TypesInfo.ObjectOf(id)]

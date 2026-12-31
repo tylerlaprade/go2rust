@@ -71,9 +71,9 @@ func (j *judge) planReader(f *ast.File) {
 			s, b := j.checkedFirst(c)
 			test, value := j.readInHeader(c)
 			switch {
-			case test != nil && !j.lent(value):
+			case test != nil && !j.addressTaken(value):
 				j.ifs[test] = value
-			case s != nil && !b.used && !j.lent(b.value):
+			case s != nil && !b.used && !j.addressTaken(b.value):
 				j.reads[s] = b
 			default:
 				continue
@@ -126,7 +126,7 @@ func (j *judge) readInHeader(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	return test, value
 }
 
-func (j *judge) lent(v *types.Var) bool {
+func (j *judge) addressTaken(v *types.Var) bool {
 	for id, used := range j.TypesInfo.Uses {
 		if used != v {
 			continue

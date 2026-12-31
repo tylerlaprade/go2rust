@@ -1,1 +1,1 @@
-main.go:5: Rust would read the name strings as something else
+main.go:11: a method needs a receiver other than a record

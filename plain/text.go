@@ -10,6 +10,9 @@ import (
 )
 
 func (e *writer) sum(x *ast.BinaryExpr) string {
+	if parts := e.parts(x); e.numbered(parts) {
+		return e.format(parts)
+	}
 	var terms []ast.Expr
 	var left ast.Expr = x
 	for {
@@ -155,4 +158,124 @@ func (e *writer) fieldReadsOnly(t types.Type) bool {
 		}
 	}
 	return true
+}
+
+func (e *writer) parts(x ast.Expr) []ast.Expr {
+	x = ast.Unparen(x)
+	if add, ok := x.(*ast.BinaryExpr); ok && add.Op == token.ADD && e.TypesInfo.Types[x].Value == nil {
+		return append(e.parts(add.X), e.parts(add.Y)...)
+	}
+	return []ast.Expr{x}
+}
+
+func (e *writer) number(x ast.Expr) ast.Expr {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strconv.Itoa" {
+		return c.Args[0]
+	}
+	return nil
+}
+
+func (e *writer) numbered(parts []ast.Expr) bool {
+	numbers, calls, places := 0, false, false
+	for _, part := range parts {
+		if _, unnamed := types.Unalias(e.typ(part)).(*types.Basic); !unnamed || e.byteValue(part) {
+			return false
+		}
+		if n := e.number(part); n != nil {
+			numbers++
+			part = n
+		}
+		calls = calls || e.callsFunction(part)
+		places = places || e.TypesInfo.Types[part].Value == nil && e.object(part) == nil && !e.callsFunction(part)
+	}
+	return len(parts) > 1 && numbers > 0 && !(calls && places)
+}
+
+func (e *writer) callsFunction(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		if c, ok := n.(*ast.CallExpr); ok && e.builtin(c) == "" && !e.TypesInfo.Types[c.Fun].IsType() && e.TypesInfo.Types[c].Value == nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *writer) format(parts []ast.Expr) string {
+	var d display
+	for _, part := range parts {
+		d.show(e, part, "{}")
+	}
+	return d.write("format")
+}
+
+func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
+	if op != token.ADD_ASSIGN && op != token.ASSIGN || !is(e.typ(x), types.IsString) || e.borrowed(x) != owned || e.byteValue(x) || e.byteValue(operand) {
+		return ""
+	}
+	var field types.Object
+	base := ast.Unparen(x)
+	switch place := base.(type) {
+	case *ast.SelectorExpr:
+		field, base = e.TypesInfo.Uses[place.Sel], ast.Unparen(place.X)
+	case *ast.IndexExpr:
+		base = ast.Unparen(place.X)
+		if e.isMap(base) || op != token.ADD_ASSIGN {
+			return ""
+		}
+	}
+	v, ok := e.object(base).(*types.Var)
+	if !ok || e.owners[v] {
+		return ""
+	}
+	parts := e.parts(operand)
+	if op == token.ASSIGN {
+		if len(parts) == 1 || !e.samePlace(x, parts[0]) {
+			return ""
+		}
+		parts = parts[1:]
+	}
+	_, element := ast.Unparen(x).(*ast.IndexExpr)
+	for _, part := range parts {
+		if element && e.TypesInfo.Types[part].Value == nil && e.object(part) == nil || e.mentions(part, v, field) {
+			return ""
+		}
+	}
+	place := e.expr(x)
+	switch {
+	case len(parts) == 1:
+		return place + " += " + e.ref(parts[0]) + ";\n"
+	case e.numbered(parts):
+		return place + " += &" + e.format(parts) + ";\n"
+	case op == token.ASSIGN:
+		return ""
+	case ast.Unparen(x) == base:
+		for _, part := range parts {
+			place += " + " + e.ref(part)
+		}
+		return e.expr(x) + " = " + place + ";\n"
+	}
+	return place + " += " + e.ref(operand) + ";\n"
+}
+
+func (e *writer) samePlace(a, b ast.Expr) bool {
+	a, b = ast.Unparen(a), ast.Unparen(b)
+	if s, ok := a.(*ast.SelectorExpr); ok {
+		other, ok := b.(*ast.SelectorExpr)
+		return ok && e.TypesInfo.Uses[s.Sel] == e.TypesInfo.Uses[other.Sel] && e.samePlace(s.X, other.X)
+	}
+	return e.object(a) != nil && e.object(a) == e.object(b)
+}
+
+func (e *writer) mentions(x ast.Expr, v *types.Var, except types.Object) bool {
+	apart := map[ast.Expr]bool{}
+	for n := range ast.Preorder(x) {
+		if s, ok := n.(*ast.SelectorExpr); ok && except != nil && !e.callsFunction(x) {
+			sel := e.TypesInfo.Selections[s]
+			apart[s.X] = sel != nil && sel.Kind() == types.FieldVal && len(sel.Index()) == 1 && sel.Obj() != except
+		}
+		if id, ok := n.(*ast.Ident); ok && e.TypesInfo.Uses[id] == v && !apart[id] {
+			return true
+		}
+	}
+	return false
 }
