@@ -45,6 +45,62 @@ func TestASmallProgramIsTidy(t *testing.T) {
 	}
 }
 
+func TestParenthesesThatGroupNothingGo(t *testing.T) {
+	for from, to := range map[string]string{
+		`(a + b) + c`:                       `a + b + c`,
+		`a + (b + c)`:                       `a + (b + c)`,
+		`a + (b * c)`:                       `a + b * c`,
+		`(a + b) * c`:                       `(a + b) * c`,
+		`a - (b - c)`:                       `a - (b - c)`,
+		`((a * b)) + c`:                     `(a * b) + c`,
+		`((a)) + c`:                         `a + c`,
+		`((a + b))`:                         `a + b`,
+		`(a << 1u32) + b`:                   `(a << 1) + b`,
+		`a << (1u32 + b)`:                   `a << (1u32 + b)`,
+		`a | (b << 2u32)`:                   `a | b << 2`,
+		`(a & b) | c`:                       `a & b | c`,
+		`(a & b) == c`:                      `a & b == c`,
+		`(a == b) == c`:                     `(a == b) == c`,
+		`((a > b) && (b > c)) || d`:         `a > b && b > c || d`,
+		`(a || b) && c`:                     `(a || b) && c`,
+		`!(a && b)`:                         `!(a && b)`,
+		`!(a)`:                              `!a`,
+		`-(a + b)`:                          `-(a + b)`,
+		`a - (-b)`:                          `a - -b`,
+		`(-a) * b`:                          `-a * b`,
+		`(-a).abs()`:                        `(-a).abs()`,
+		`(a.b).c`:                           `a.b.c`,
+		`(a.b)(c)`:                          `(a.b)(c)`,
+		`(*a).b`:                            `(*a).b`,
+		`(a as usize) < b`:                  `(a as usize) < b`,
+		`(a + (b as usize)) < c`:            `(a + b as usize) < c`,
+		`(a as usize) << 1u32`:              `(a as usize) << 1`,
+		`a < (b as usize)`:                  `a < b as usize`,
+		`(a as usize) > b`:                  `a as usize > b`,
+		`(a + b) as usize`:                  `(a + b) as usize`,
+		`(a as u8) as usize`:                `a as u8 as usize`,
+		`(P { x: a }) == b`:                 `(P { x: a }) == b`,
+		`l.iter().map(|x| (x + a))`:         `l.iter().map(|x| x + a)`,
+		`(0isize..).zip(l)`:                 `(0isize..).zip(l)`,
+		`a > (b)`:                           `a > b`,
+		`g::<T>((a + b))`:                   `g::<T>(a + b)`,
+		`(1isize << a) == 4isize`:           `1isize << a == 4`,
+		`a == (5isize.pow(b))`:              `a == 5isize.pow(b)`,
+		`a == (-1isize)`:                    `a == -1`,
+		`Vec::<Vec<T>>::new()`:              `Vec::<Vec<T>>::new()`,
+		`a + (match b { c => d })`:          `a + (match b { c => d })`,
+		`(a.wrapping_div(b)) + (c.d(e, f))`: `a.wrapping_div(b) + c.d(e, f)`,
+		`println!("{}", (a + (b * c)))`:     `println!("{}", a + b * c)`,
+		`(a + &(b + c)) + &d`:               `a + &(b + c) + &d`,
+		`(a, (b + c))`:                      `(a, b + c)`,
+	} {
+		got, _, _, _ := translatedFrom("fn main() { f(" + from + "); }")
+		if want := "fn main() { f(" + to + "); }"; strings.Join(strings.Fields(got), " ") != want {
+			t.Errorf("%s becomes\n%s\nand not\n%s", from, got, want)
+		}
+	}
+}
+
 func TestAFunctionEndsInItsResult(t *testing.T) {
 	for from, to := range map[string]string{
 		`let x = a * 2; return x;`:     `a * 2`,
@@ -65,6 +121,21 @@ func TestAFunctionEndsInItsResult(t *testing.T) {
 }
 
 func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
+	quiet := map[string]string{
+		"arithmetic_overflow":                `f(a + b * 2isize, 1isize + 2isize * a);`,
+		"clippy::absurd_extreme_comparisons": `f(a + 0u8 >= b);`,
+		"clippy::assign_op_pattern":          `a = a + b == c;`,
+		"clippy::manual_range_contains":      `f(a > b, c && d < b);`,
+		"clippy::eq_op":                      `f(a + b == b, a - b * a, a == a + b);`,
+		"clippy::identity_op":                `f(a * 0isize + b, a / 1isize.pow(b));`,
+	}
+	for lint, statements := range quiet {
+		list, _ := parse("fn main() { " + statements + " }")
+		list, variables := settled(list)
+		if p := (&program{files: [][]*node{list}, variables: variables}); slices.Contains(p.named(), lint) {
+			t.Errorf("%s is named for\n%s", lint, statements)
+		}
+	}
 	fires := map[string]string{
 		"arithmetic_overflow":                 `let a: i8 = 120; f(a * 2);`,
 		"clippy::absurd_extreme_comparisons":  `f(a <= 0u8);`,

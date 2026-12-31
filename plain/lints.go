@@ -54,7 +54,11 @@ var lints = []struct {
 	{"clippy::needless_ifs", somewhere(ifHolding(nothing))},
 	{"clippy::needless_return", (*program).keepsAReturn},
 	{"clippy::neg_multiply", somewhere(func(list []*node, i int) bool {
-		return list[i].text == "*" && joinsTwo(list, i) && negativeOne(list[i+1:])
+		if strength(list, i) != product || list[i].text != "*" {
+			return false
+		}
+		_, right := sides(list, i)
+		return negativeOne(right)
 	})},
 	{"clippy::never_loop", somewhere(func(list []*node, i int) bool {
 		return isLoop(list, i) && slices.ContainsFunc(statements(list[blockIn(list, i)].kids), diverges)
@@ -176,12 +180,17 @@ func joinsTwo(list []*node, i int) bool {
 
 func comparesWith(values ...string) func([]*node, int) bool {
 	return func(list []*node, i int) bool {
-		return isEquality(list[i].text) && joinsTwo(list, i) && (slices.Contains(values, list[i-1].text) || slices.Contains(values, list[i+1].text))
+		if !isEquality(list[i].text) || !joinsTwo(list, i) {
+			return false
+		}
+		left, right := sides(list, i)
+		return slices.Contains(values, joined(left)) || slices.Contains(values, joined(right))
 	}
 }
 
 func sidesOf(list []*node, i int) string {
-	return joined(list[chainStart(list[:i]):i]) + " " + joined(list[i+1:min(operandEnd(list, i+1), len(list))])
+	left, right := sides(list, i)
+	return joined(left) + " " + joined(right)
 }
 
 func comparesBits(list []*node, i int) bool {
@@ -202,8 +211,8 @@ func comparesALength(list []*node, i int) bool {
 	if !isComparison(list[i].text) || !joinsTwo(list, i) {
 		return false
 	}
-	sides := sidesOf(list, i)
-	return strings.Contains(sides, ".len()") && (strings.Contains(sides, "0isize") || strings.Contains(sides, "1isize"))
+	text := sidesOf(list, i)
+	return strings.Contains(text, ".len()") && (strings.Contains(text, "0isize") || strings.Contains(text, "1isize"))
 }
 
 var number = regexp.MustCompile(`^([0-9]+)([iu])(8|16|32|64|size)$`)
@@ -221,12 +230,19 @@ func negativeOne(value []*node) bool {
 }
 
 func calculatesWith(value string, operators ...string) func([]*node, int) bool {
-	is := func(n *node) bool {
-		m := number.FindStringSubmatch(n.text)
-		return n.text == value || m != nil && m[1] == value
+	is := func(side []*node) bool {
+		if len(side) != 1 {
+			return false
+		}
+		m := number.FindStringSubmatch(side[0].text)
+		return side[0].text == value || m != nil && m[1] == value
 	}
 	return func(list []*node, i int) bool {
-		return slices.Contains(operators, list[i].text) && joinsTwo(list, i) && (is(list[i-1]) || is(list[i+1]))
+		if !slices.Contains(operators, list[i].text) || strength(list, i) == ungroupable {
+			return false
+		}
+		left, right := sides(list, i)
+		return is(left) || is(right)
 	}
 }
 
@@ -237,11 +253,12 @@ func comparesAtAnExtreme(list []*node, i int) bool {
 	if !isComparison(list[i].text) || !joinsTwo(list, i) {
 		return false
 	}
+	left, right := sides(list, i)
 	switch list[i].text {
 	case "<=":
-		return isLimit(list[i-1], true) || isLimit(list[i+1], false)
+		return isLimit(left, true) || isLimit(right, false)
 	case ">=":
-		return isLimit(list[i+1], true) || isLimit(list[i-1], false)
+		return isLimit(right, true) || isLimit(left, false)
 	}
 	return false
 }
@@ -251,19 +268,22 @@ func comparesWithALimit(list []*node, i int) bool {
 	if !isComparison(op) || isEquality(op) || !joinsTwo(list, i) || isGroup(list[i]) {
 		return false
 	}
-	left, right := list[i-1], list[i+1]
+	left, right := sides(list, i)
 	if op == ">" || op == ">=" {
 		left, right = right, left
 	}
 	return isLimit(left, op == "<" || op == ">") || isLimit(right, op == "<=" || op == ">=")
 }
 
-func isLimit(last *node, high bool) bool {
-	negative := false
-	if last.text == "(" && len(last.kids) == 2 && last.kids[0].text == "-" {
-		negative = true
-		last = last.kids[1]
+func isLimit(side []*node, high bool) bool {
+	if len(side) == 1 && side[0].text == "(" {
+		side = side[0].kids
 	}
+	negative := len(side) == 2 && side[0].text == "-"
+	if !negative && len(side) != 1 && !(len(side) == 3 && side[1].text == "::") {
+		return false
+	}
+	last := side[len(side)-1]
 	if last.text == "MIN" || last.text == "MAX" {
 		return high == (last.text == "MAX")
 	}
@@ -310,19 +330,21 @@ func comparesTwice(list []*node, i int) bool {
 	if list[i].text != "&&" && list[i].text != "||" || !joinsTwo(list, i) {
 		return false
 	}
-	right := compared(list[i+1:])
-	return slices.ContainsFunc(compared(list[:i]), func(side string) bool { return slices.Contains(right, side) })
+	left, right := sides(list, i)
+	other := compared(right)
+	return slices.ContainsFunc(compared(left), func(side string) bool { return slices.Contains(other, side) })
 }
 
 func compared(list []*node) []string {
-	var sides []string
+	var found []string
 	for i, n := range list {
 		if isComparison(n.text) && !isEquality(n.text) && joinsTwo(list, i) {
-			sides = append(sides, joined(list[chainStart(list[:i]):i]), joined(list[i+1:min(operandEnd(list, i+1), len(list))]))
+			left, right := sides(list, i)
+			found = append(found, joined(left), joined(right))
 		}
-		sides = append(sides, compared(n.kids)...)
+		found = append(found, compared(n.kids)...)
 	}
-	return sides
+	return found
 }
 
 func ifHolding(holds func(block *node) bool) func([]*node, int) bool {
@@ -405,15 +427,18 @@ func (p *program) constantArithmetic() bool {
 			if i+1 >= len(list) {
 				return false
 			}
-			right := list[i+1]
 			if !joinsTwo(list, i) {
-				return list[i].text == "-" && right.literal
+				return list[i].text == "-" && list[i+1].literal
 			}
-			left := list[i-1]
-			return (left.literal || unicode.IsDigit(firstLetter(left.text))) && (right.literal || unicode.IsDigit(firstLetter(right.text)))
+			left, right := sides(list, i)
+			return isKnown(left) && isKnown(right)
 		}
 		return false
 	})(p)
+}
+
+func isKnown(side []*node) bool {
+	return len(side) == 1 && (side[0].literal || unicode.IsDigit(firstLetter(side[0].text)))
 }
 
 func (p *program) constantPanic() bool {
@@ -450,19 +475,24 @@ func assignsWhatItReads(list []*node, i int) bool {
 		value = value[:len(value)-1]
 	}
 	place := joined(list[chainStart(list[:i]):i])
-	first, last := operandEnd(value, 0), chainStart(value)
-	return first < len(value) && slices.Contains(operators, value[first].text) && operandEnd(value, first+1) == len(value) && (joined(value[:first]) == place || joined(value[last:]) == place)
+	loosest := weakest(value)
+	if loosest <= comparison || loosest >= cast {
+		return false
+	}
+	for j := len(value) - 1; j > 0; j-- {
+		if strength(value, j) == loosest {
+			return joined(value[:j]) == place || joined(value[j+1:]) == place
+		}
+	}
+	return false
 }
 
 func comparesWithItself(list []*node, i int) bool {
 	if isGroup(list[i]) || !slices.Contains([]string{"==", "!=", "<", "<=", ">", ">=", "&&", "||", "-", "/", "%", "&", "|", "^"}, list[i].text) || !joinsTwo(list, i) {
 		return false
 	}
-	end := min(operandEnd(list, i+1), len(list))
-	if matches(list[end:], "{") && list[i-1].text == "{" {
-		end++
-	}
-	return joined(list[chainStart(list[:i]):i]) == joined(list[i+1:end])
+	left, right := sides(list, i)
+	return joined(left) == joined(right)
 }
 
 func mayPanic(list []*node, i int) bool {

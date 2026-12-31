@@ -31,6 +31,10 @@ func parse(rust string) ([]*node, string) {
 		}
 		t := lexeme.FindString(rust)
 		rust = rust[len(t):]
+		if (t == "<" || t == ">" && in.text != "<") && space != "" && strings.HasPrefix(rust, t+" ") {
+			rust = rust[1:]
+			t += t
+		}
 		angle := t == "<" && space == "" && len(in.kids) > 0 && slices.Contains(genericTypes, in.kids[len(in.kids)-1].text)
 		switch {
 		case t == "(" || t == "[" || t == "{" || angle:
@@ -56,7 +60,7 @@ func write(b *strings.Builder, list []*node) {
 	for i, n := range list {
 		b.WriteString(n.space)
 		text := n.text
-		if i > 0 && isComparison(list[i-1].text) || i+1 < len(list) && isComparison(list[i+1].text) {
+		if isWholeSide(list, i) || isShiftCount(list, i) {
 			if parts := number.FindStringSubmatch(text); parts != nil {
 				text = parts[1]
 			}

@@ -131,7 +131,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		return e.name(obj)
 	case *ast.ParenExpr:
-		return e.expr(v.X)
+		return "(" + e.expr(v.X) + ")"
 	case *ast.SliceExpr:
 		return e.sliced(v)
 	case *ast.IndexExpr:

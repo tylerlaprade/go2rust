@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-var operators = strings.Fields("= == != < > <= >= && || + - * / % & | ^ ! += -= *= /= %= &= |= ^= in")
+var operators = strings.Fields("= == != < > <= >= && || << >> + - * / % & | ^ ! += -= *= /= %= &= |= ^= in")
 
 func blockIn(list []*node, from int) int {
 	function := matches(list[from:], "fn") || matches(list[from:], "pub", "fn")
@@ -123,6 +123,7 @@ func returnsAtItsEnd(body *node) {
 func tidied(list []*node) []*node {
 	var out []*node
 	for i, n := range list {
+		written := isWrittenGroup(list, i)
 		n.kids = tidied(n.kids)
 		switch {
 		case n.text == "fn":
@@ -144,7 +145,7 @@ func tidied(list []*node) []*node {
 			}
 			out = append(out, made...)
 			continue
-		case isSpare(list, i):
+		case isSpare(list, i) || groupsNothing(list, i) && (!written || weakest(n.kids) == whole):
 			n.kids[0].space = n.space + n.kids[0].space
 			out = append(out, n.kids...)
 			continue
@@ -180,7 +181,7 @@ func isSpare(list []*node, i int) bool {
 }
 
 func standsAlone(list []*node, i int) bool {
-	before := i == 0 || list[i-1].text == "{" || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while"}, list[i-1].text)
+	before := i == 0 || list[i-1].text == "{" || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while", "in"}, list[i-1].text)
 	after := i == len(list)-1 || slices.Contains([]string{";", ",", "{"}, list[i+1].text)
 	return before && after
 }
