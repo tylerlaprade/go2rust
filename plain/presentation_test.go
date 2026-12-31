@@ -12,7 +12,7 @@ func TestProgramReads(t *testing.T) {
 		body        string
 		want, avoid []string
 	}{
-		{"input/questions", []string{"print!(", ".flush()", "if let Err(problem) = scan_line(", "if scan_uint(&mut n).is_err()"}, []string{"pub fn", "Failure", "Context", "write_bytes", "out_of_range", "expected integer", "n: usize", "count:", "text.clone()", "let (_,", ".err();"}},
+		{"input/questions", []string{"print!(", ".flush()", "if let Err(problem) = go_input::scan_line_like_go(&mut [&mut text]) {", "if go_input::scan_like_go(&mut [&mut n]).is_err()"}, []string{"pub fn", "Failure", "Context", "write_bytes", "out_of_range", "expected integer", "n: usize", "count:", "text.clone()", "let (_,", ".err();"}},
 		{"collections/positions", []string{"for i in 0..size", "if seen.insert(", "positions.push(0)", "let first = &items[0]"}, []string{"pub fn", "key1", "value2", "as_str()", "map_or_else", "while i"}},
 	} {
 		data, err := os.ReadFile(filepath.Join("../cmd/go2rust/testdata/plain", tc.body, "main.go"))
@@ -56,7 +56,7 @@ func main(){
 		t.Fatal(out.Refusals)
 	}
 	s := rendered(out)
-	if !strings.Contains(s, "let found = m.contains_key(") || !strings.Contains(s, "let err = scan_uint(") {
+	if !strings.Contains(s, "let found = m.contains_key(") || !strings.Contains(s, "let err = go_input::scan_like_go(") {
 		t.Fatal(s)
 	}
 }

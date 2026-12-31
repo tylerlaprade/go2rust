@@ -52,6 +52,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 				j.no(p.Syntax[0], "Rust already uses the module name "+name)
 			}
 		}
+	}
+	forbidScanComparisons(judges)
+	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
 	}
 	if len(pkgs) > 0 && !slices.Contains(names, "main") {
@@ -95,7 +98,6 @@ func Emit(pkgs ...*packages.Package) Translation {
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
 		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
-		e.planScans()
 		e.countParameters()
 		e.planSets()
 		e.indexDraws()
@@ -154,13 +156,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			delete(e.helpers, key)
 		}
 	}
-	onlyScans := len(e.helpers) == 0
-	e.finishScans()
 	if len(e.helpers) > 0 {
 		name := "helpers"
-		if onlyScans {
-			name = "input"
-		}
 		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
 			name += "_"
 		}
@@ -252,11 +249,9 @@ type writer struct {
 	listDraws  map[types.Object]bool
 	dimensions map[types.Object]bool
 	counting
-	scanModes map[string]scanMode
-	scanned   map[types.Object]bool
-	visible   map[types.Object]bool
-	methods   sliceMethods
-	results   results
+	visible map[types.Object]bool
+	methods sliceMethods
+	results results
 	*judge
 	*facts.Facts
 	fn            *facts.Func

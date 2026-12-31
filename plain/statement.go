@@ -100,8 +100,7 @@ func (e *writer) testResult(set *ast.AssignStmt, test *ast.IfStmt) string {
 		}
 		condition += e.membership(rhs)
 	case *ast.CallExpr:
-		name := e.scanName(rhs)
-		if name == "" || e.scanModes[name] == scanFull {
+		if !e.typedInput(rhs) || e.scanUse(rhs) != scanTested {
 			return ""
 		}
 		check, ok := test.Cond.(*ast.BinaryExpr)
