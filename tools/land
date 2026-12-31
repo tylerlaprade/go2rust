@@ -27,16 +27,25 @@ commit=$(git rev-parse HEAD)
 workspace=$(basename "${CW_WORKSPACE:?}")
 branch="landing/$workspace-$$"
 repo=repos/tylerlaprade/go2rust
-git push --quiet origin "$commit:refs/heads/$branch"
-unset id state
-cleanup() {
-    if [[ ${id:-} =~ ^[0-9]+$ && ${state:-} != completed ]]; then
-        gh api --method POST "$repo/actions/runs/$id/force-cancel" || echo "Could not cancel Gate $id" >&2
-    fi
-    git push --quiet origin --delete "$branch"
-}
-trap cleanup EXIT
-id=$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "$repo/actions/workflows/gate.yml/dispatches" -f ref="$base" -f "inputs[commit]=$commit" --jq .workflow_run_id)
+gate_status='.statuses[] | select(.context == "gate") | .state + " " + .target_url'
+posted=$(gh api "$repo/commits/$commit/status" --jq "$gate_status" 2>/dev/null) || posted=
+id=
+if [[ "$posted" =~ ^(success|pending)\ https://github.com/tylerlaprade/go2rust/actions/runs/[0-9]+$ ]]; then
+    id=${posted##*/}
+    judged=$(gh api "$repo/actions/runs/$id" --jq .head_sha)
+    [[ "$judged" == "$CW_LAND_BASE" ]] || id=
+fi
+if [[ -z "$id" ]]; then
+    git push --quiet origin "$commit:refs/heads/$branch"
+    cleanup() {
+        if [[ ${id:-} =~ ^[0-9]+$ && ${state:-} != completed ]]; then
+            gh api --method POST "$repo/actions/runs/$id/force-cancel" || echo "Could not cancel Gate $id" >&2
+        fi
+        git push --quiet origin --delete "$branch"
+    }
+    trap cleanup EXIT
+    id=$(gh api -H "X-GitHub-Api-Version: 2026-03-10" "$repo/actions/workflows/gate.yml/dispatches" -f ref="$base" -f "inputs[commit]=$commit" --jq .workflow_run_id)
+fi
 [[ "$id" =~ ^[0-9]+$ ]] || { echo "No Gate run ID returned" >&2; exit 1; }
 echo "https://github.com/tylerlaprade/go2rust/actions/runs/$id"
 for (( failures=0; SECONDS < 14400; )); do
@@ -58,7 +67,17 @@ for (( failures=0; SECONDS < 14400; )); do
         result=$(jq -r .conclusion <<<"$run")
         echo "Gate $commit on $CW_LAND_BASE: $result"
         [[ "$result" == success ]] || exit 1
-        exit 0
+        posted=$(gh api "$repo/commits/$commit/status" --jq "$gate_status")
+        [[ "$posted" != success\ * ]] || exit 0
+        [[ "$posted" == pending\ * ]] || { echo "Gate passed but its status is: ${posted:-missing}" >&2; exit 1; }
+        cat >&2 <<EOF
+This changes the gate, so it waits for a yes from a session that did not write it. That session runs:
+  gh workflow run approve.yml -R tylerlaprade/go2rust --ref $base -f commit=$commit -f session=<its full session ID>
+Then land the same commit again:
+  cw -C $CW_WORKSPACE land
+If $base moves first, the commit changes and needs a new yes.
+EOF
+        exit 1
     fi
     sleep 20
 done

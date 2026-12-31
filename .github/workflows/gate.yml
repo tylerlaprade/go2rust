@@ -127,7 +127,7 @@ jobs:
             *) "${gate[@]}" -shard "$PART/12" | tee -a "$GITHUB_STEP_SUMMARY" ;;
           esac
 
-  gate:
+  verdict:
     needs: [plan, check]
     if: always()
     runs-on: ubuntu-latest
@@ -143,15 +143,20 @@ jobs:
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
           REUSED: ${{ needs.plan.outputs.reused }}
+          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' }}
         run: |
-          state=failure
+          state=failure description="Refused"
           if [[ "$PLAN" == success ]]; then
             case "$SCOPE/$RESULT/$REUSED" in
-              docs/skipped/|code/success/|judge/success/|code/skipped/true|judge/skipped/true) state=success ;;
+              docs/skipped/|code/success/|judge/success/|code/skipped/true|judge/skipped/true) state=success description="Passed" ;;
             esac
           fi
           if [[ "$POST" == true && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=gate -f state="$state" \
+            posted=$state
+            if [[ "$state/$APPROVAL" == success/true ]]; then
+              posted=pending description="Passed, and waits for a yes from someone who did not write it"
+            fi
+            gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=gate -f state="$posted" -f description="$description" \
               -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           fi
           [[ "$state" == success ]]

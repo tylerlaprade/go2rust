@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -85,7 +87,12 @@ case "$*" in
     printf B >> "$MARK.log"
     if [ "$FAIL" = base ] && [ -f "$MARK.done" ] && [ ! -f "$MARK.retry" ]; then touch "$MARK.retry"; echo 'gh: failure (HTTP 503)' >&2; exit 1; fi
     printf '{"object":{"sha":"%s"}}\n' "${TIP:-base}" ;;
+  *commits/abc/status*)
+    printf V >> "$MARK.log"
+    if [ -f "$MARK.asked" ]; then echo "${AFTER:-success} https://github.com/tylerlaprade/go2rust/actions/runs/42"
+    else touch "$MARK.asked"; [ -z "$BEFORE" ] || { touch "$MARK"; echo "$BEFORE https://github.com/tylerlaprade/go2rust/actions/runs/42"; }; fi ;;
   *actions/runs/42/force-cancel) printf C >> "$MARK.log"; echo cancelled-stale ;;
+  *actions/runs/42\ --jq*) printf R >> "$MARK.log"; echo base ;;
   *)
     printf R >> "$MARK.log"
     case "$FAIL" in
@@ -103,13 +110,13 @@ esac
 		}
 	}
 	receipt := `{"id":42,"event":"workflow_dispatch","head_sha":"base","head_branch":"master","path":".github/workflows/gate.yml","status":"completed","conclusion":"success","display_title":"Gate abc"}`
-	calls := map[string]string{"stale": "DRBC", "advanced": "DRBC", "first": "DRRBRB", "base": "DRBRBRB", "never": "DRRRRC", "forbidden": "DRRRRC", "login": "DRRRRC"}
+	calls := map[string]string{"stale": "VDRBC", "advanced": "VDRBC", "first": "VDRRBRBV", "base": "VDRBRBRBV", "": "VDRBRBV", "waits": "VDRBRBV", "missing": "VDRBRBV", "approved": "VRRBV", "still waits": "VRRBV", "never": "VDRRRRC", "forbidden": "VDRRRRC", "login": "VDRRRRC"}
 	for _, test := range []struct {
 		from, to string
 		exit     int
 	}{
 		{"unused", "first", 0}, {"unused", "base", 0}, {"unused", "never", 1}, {"unused", "forbidden", 1}, {"unused", "login", 1},
-		{"", "", 0}, {"base", "moved", 75}, {"base", "stale", 75}, {"unused", "advanced", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
+		{"", "", 0}, {"unused", "waits", 1}, {"unused", "missing", 1}, {"unused", "approved", 0}, {"unused", "still waits", 1}, {"base", "moved", 75}, {"base", "stale", 75}, {"unused", "advanced", 75}, {"abc", "other", 1}, {"42", "41", 1}, {"workflow_dispatch", "push", 1}, {"master", "another", 1}, {"gate.yml", "other.yml", 1}, {"success", "cancelled", 1}, {"success", "failure", 1},
 	} {
 		cmd := exec.Command("bash", "../land")
 		expected := "base"
@@ -117,14 +124,24 @@ esac
 			expected = "previous"
 		}
 		mark := filepath.Join(t.TempDir(), "seen")
-		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "FAIL="+test.to, "MARK="+mark, "CW_LAND_BASE="+expected, "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "FAIL="+test.to, "MARK="+mark, "CW_LAND_BASE="+expected, "BEFORE=", "AFTER=", "TIP=", "RECEIPT="+strings.Replace(receipt, test.from, test.to, 1))
+		switch test.to {
+		case "waits":
+			cmd.Env = append(cmd.Env, "AFTER=pending")
+		case "missing":
+			cmd.Env = append(cmd.Env, "AFTER=failure")
+		case "approved":
+			cmd.Env = append(cmd.Env, "BEFORE=success")
+		case "still waits":
+			cmd.Env = append(cmd.Env, "BEFORE=pending", "AFTER=pending")
+		}
 		if test.to == "advanced" {
 			cmd.Env = append(cmd.Env, "TIP=next")
 		}
 		log, err := cmd.CombinedOutput()
 		want := calls[test.to]
 		if want == "" {
-			want = "DRBRB"
+			want = "VDRBRB"
 		}
 		if got, readErr := os.ReadFile(mark + ".log"); readErr != nil || string(got) != want {
 			t.Errorf("%s: calls %q, want %q: %v %s", test.to, got, want, readErr, log)
@@ -137,7 +154,7 @@ esac
 
 func TestOnlyReuseTheCompleteRunFromTheSameBase(t *testing.T) {
 	const full = `{"id":6,"event":"workflow_dispatch","html_url":"url","status":"completed","conclusion":"success","head_branch":"master","head_sha":"base","display_title":"Gate candidate","path":".github/workflows/gate.yml"}
-{"total_count":3,"jobs":[{"run_id":6,"name":"plan","conclusion":"success"},{"run_id":6,"name":"check (tests)","conclusion":"success"},{"run_id":6,"name":"gate","conclusion":"success"}]}`
+{"total_count":3,"jobs":[{"run_id":6,"name":"plan","conclusion":"success"},{"run_id":6,"name":"check (tests)","conclusion":"success"},{"run_id":6,"name":"verdict","conclusion":"success"}]}`
 	for _, change := range [][2]string{
 		{"", ""}, {"candidate", "older"}, {"base", "other"}, {"master", "branch"}, {"gate.yml", "other.yml"}, {"workflow_dispatch", "push"}, {`:"url"`, `:"other"`}, {"completed", "queued"}, {"success", "failure"}, {`"total_count":3`, `"total_count":4`}, {"tests", "other"}, {`"run_id":6`, `"run_id":7`}, {`"plan","conclusion":"success"`, `"plan","conclusion":"skipped"`},
 	} {
@@ -147,5 +164,86 @@ func TestOnlyReuseTheCompleteRunFromTheSameBase(t *testing.T) {
 		if cmd.ProcessState == nil || cmd.ProcessState.ExitCode() > 1 || (err == nil) != (change[0] == "") {
 			t.Errorf("receipt %q: %v, %s", change, err, out)
 		}
+	}
+}
+
+func TestAnApprovalOnAnOlderBaseStartsANewRun(t *testing.T) {
+	bin := t.TempDir()
+	write(t, bin, map[string]string{"git": "#!/bin/sh\nif [ \"$1\" = rev-parse ]; then echo abc; fi\n", "gh": `#!/bin/sh
+case "$*" in
+  *dispatches*) touch "$STARTED" ;;
+  *commits/abc/status*) echo "success https://github.com/tylerlaprade/go2rust/actions/runs/42" ;;
+  *git/ref/heads/master) printf '{"object":{"sha":"%s"}}' "$CW_LAND_BASE" ;;
+  *actions/runs/42\ --jq*) echo older ;;
+  *actions/runs/42) echo '{"id":42,"event":"workflow_dispatch","head_sha":"older","head_branch":"master","path":".github/workflows/gate.yml","status":"completed","conclusion":"success","display_title":"Gate abc"}' ;;
+esac
+`})
+	for _, name := range []string{"git", "gh"} {
+		if err := os.Chmod(filepath.Join(bin, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for base, starts := range map[string]bool{"older": false, "newer": true} {
+		started := filepath.Join(t.TempDir(), "started")
+		cmd := exec.Command("bash", "../land")
+		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "CW_WORKSPACE="+bin, "CW_LAND_BASE="+base, "STARTED="+started)
+		log, err := cmd.CombinedOutput()
+		_, missing := os.Stat(started)
+		if (missing == nil) != starts || (err == nil) == starts {
+			t.Errorf("on %s: %v, %s", base, err, log)
+		}
+	}
+}
+
+func TestOnlyAnotherSessionApprovesWhatWaits(t *testing.T) {
+	const wrote, read = "11111111-2222-3333-4444-555555555555", "99999999-2222-3333-4444-555555555555"
+	const signed = "Change\n\nAgent-Session-Id: " + wrote + "\n"
+	commit := strings.Repeat("a", 40)
+	for _, test := range []struct {
+		name, commit, session, state string
+		messages                     []string
+		behind                       int
+		approved                     bool
+	}{
+		{"another session", commit, read, "pending", []string{signed, signed}, 0, true},
+		{"the session that wrote it", commit, wrote, "pending", []string{signed}, 0, false},
+		{"one of the sessions that wrote it", commit, read, "pending", []string{signed, signed + "Agent-Session-Id: " + read}, 0, false},
+		{"no session", commit, read, "pending", []string{"Change"}, 0, false},
+		{"no session beside one", commit, read, "pending", []string{signed, "Change"}, 0, false},
+		{"already passed", commit, read, "success", []string{signed}, 0, false},
+		{"refused", commit, read, "failure", []string{signed}, 0, false},
+		{"master moved", commit, read, "pending", []string{signed}, 1, false},
+		{"nothing to land", commit, read, "pending", nil, 0, false},
+		{"part of a commit", "aaaaaaa", read, "pending", []string{signed}, 0, false},
+		{"part of a session", commit, "99999999", "pending", []string{signed}, 0, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin := t.TempDir()
+			compared := []map[string]any{}
+			for i, message := range test.messages {
+				compared = append(compared, map[string]any{"sha": fmt.Sprint(i), "commit": map[string]string{"message": message}})
+			}
+			commits, err := json.Marshal(map[string]any{"commits": compared, "behind_by": test.behind})
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, bin, map[string]string{"commits": string(commits), "gh": `#!/bin/sh
+case "$*" in
+  *commits/*/status*) printf '{"statuses":[{"context":"other","state":"pending"},{"context":"gate","state":"%s","target_url":"run"}]}' "$STATE" ;;
+  *compare/master...*) cat "$BIN/commits" ;;
+  *statuses/*state=success*target_url=run*) echo "$*" > "$BIN/posted" ;;
+esac
+`})
+			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "approve.sh", test.commit, test.session)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "STATE="+test.state, "BIN="+bin)
+			log, err := cmd.CombinedOutput()
+			_, missing := os.Stat(filepath.Join(bin, "posted"))
+			if (err == nil) != test.approved || (missing == nil) != test.approved {
+				t.Errorf("approved should be %t: %v, %s", test.approved, err, log)
+			}
+		})
 	}
 }
