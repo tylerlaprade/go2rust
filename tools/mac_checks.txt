@@ -91,3 +91,4 @@ release XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy
 runtime many_stacks hosted
 runtime coroutines hosted
 runtime deep_running_stacks_are_scanned_once hosted
+runtime stacks_of_finished_goroutines_go_back_to_the_system_once_nothing_runs hosted
