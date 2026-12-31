@@ -1,1 +1,1 @@
-thousand|stack_overflow|stacks_that_overflow|deep_recursion|^large_|too_many_threads|^faults_keep_go_s_reports|^select_leaves_other_queues|^unstopped_pulls|^deferred_calls_run_on_top|^goexit_in_main$|huge_array|stack_limit|exhaust
+thousand|stack_overflow|stacks_that_overflow|deep_recursion|^large_|too_many_threads|^faults_do_as_in_go|^endless_recursion|^goroutines_go_as_deep|^a_goroutine_at_the_end_of_its_stack|^select_leaves_other_queues|^unstopped_pulls|^deferred_calls_run_on_top|^goexit_in_main$|huge_array|stack_limit|exhaust
