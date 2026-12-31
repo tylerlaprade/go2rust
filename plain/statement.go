@@ -282,7 +282,8 @@ func (e *writer) counter(x ast.Expr) string {
 	if x == nil || x.(*ast.Ident).Name == "_" {
 		return "_"
 	}
-	return "mut " + e.name(e.TypesInfo.ObjectOf(x.(*ast.Ident)))
+	obj := e.TypesInfo.ObjectOf(x.(*ast.Ident))
+	return e.changeable(obj) + e.name(obj)
 }
 
 func (e *writer) loop(v *ast.RangeStmt) string {

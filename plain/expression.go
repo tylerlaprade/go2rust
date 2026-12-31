@@ -44,6 +44,9 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if e.borrowed(x) == textLiteral {
 		return s + ".to_string()"
 	}
+	if e.lentPointer(tv.Type) {
+		return s
+	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return s + ".clone()"
 	}
@@ -186,18 +189,27 @@ func (e *writer) expr(x ast.Expr) string {
 			return e.recordPlace(v) + ".get()"
 		}
 		sel := e.TypesInfo.Selections[v]
-		return e.fields(e.expr(v.X), sel.Recv(), sel.Index())
+		return e.fields(e.expr(pointee(v.X)), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
 		return e.composite(v)
 	case *ast.CallExpr:
 		return e.apply(v)
 	case *ast.StarExpr:
+		if e.lentPointer(e.typ(v.X)) {
+			return e.whole(v.X)
+		}
 		if e.record(e.typ(v)) {
 			return "(*" + e.expr(v.X) + ")"
 		}
 		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
 		if v.Op == token.AND {
+			if e.lentPointer(tv.Type) {
+				if e.borrowed(v.X) == byRef {
+					return e.expr(v.X) + ".clone()"
+				}
+				return e.expr(v.X)
+			}
 			switch x := ast.Unparen(v.X).(type) {
 			case *ast.IndexExpr:
 				e.methods.pointer = true
@@ -456,6 +468,10 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				base := e.value(f.X)
 				if e.textOf(sel.Recv()) != nil {
 					base = e.expr(f.X)
+				} else if e.takesPointer(obj) {
+					base = e.expr(pointee(f.X))
+				} else if e.lentPointer(e.typ(f.X)) && e.needsClone(e.typ(f.X).Underlying().(*types.Pointer).Elem()) {
+					base += ".clone()"
 				}
 				name = e.fields(base, sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
 			}
@@ -468,7 +484,12 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))
 	}
-	return name + "(" + e.arguments(c) + ")"
+	before, args := e.heldArguments(c)
+	call := name + "(" + args + ")"
+	if _, alone := e.parents[c].(*ast.ExprStmt); alone || before == "" {
+		return before + call
+	}
+	return "{ " + before + call + " }"
 }
 
 func (e *writer) compareLength(v *ast.BinaryExpr) string {

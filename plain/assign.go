@@ -28,7 +28,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			continue
 		}
 		v := e.TypesInfo.ObjectOf(id)
-		names = append(names, "mut "+e.name(v))
+		names = append(names, e.changeable(v)+e.name(v))
 		typ := e.rust(v.Type())
 		if e.unsigned[v] || e.drawn[v] {
 			typ = "usize"
@@ -132,9 +132,15 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 	case *ast.Ident:
 		return e.expr(v), ""
 	case *ast.SelectorExpr:
-		base, _ := e.destination(v.X, pre)
+		base, _ := e.destination(pointee(v.X), pre)
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(base, sel.Recv(), sel.Index()), ""
+	case *ast.StarExpr:
+		place := e.whole(v.X)
+		if inner, star := strings.CutPrefix(place, "(*"); star {
+			return "*" + strings.TrimSuffix(inner, ")"), ""
+		}
+		return place, ""
 	case *ast.IndexExpr:
 		base, _ := e.destination(v.X, pre)
 		if e.isMap(v.X) {

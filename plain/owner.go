@@ -163,6 +163,8 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 		case *ast.CallExpr:
 			if j.builtin(n) == "delete" {
 				places = n.Args[:1]
+			} else {
+				places = j.changedPlaces(n)
 			}
 		}
 		found = found || slices.ContainsFunc(places, func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })

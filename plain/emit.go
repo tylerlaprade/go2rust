@@ -318,6 +318,9 @@ func (e *writer) rust(t types.Type) string {
 	}
 	switch v := types.Unalias(t).(type) {
 	case *types.Pointer:
+		if e.lentPointer(v) {
+			return e.rust(v.Elem())
+		}
 		if e.record(v.Elem()) {
 			return "Rc<" + e.rust(v.Elem()) + ">"
 		}
@@ -513,12 +516,17 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	}
 	for v := range sig.Params().Variables() {
 		name := e.name(v)
-		if name == "_" || name == "" {
-			name = "_"
-		} else {
-			name = "mut " + name
-		}
 		typ := e.rust(v.Type())
+		switch {
+		case name == "_" || name == "":
+			name = "_"
+		case e.lentPointer(v.Type()):
+		default:
+			name = e.changeable(v) + name
+		}
+		if e.lentPointer(v.Type()) {
+			typ = e.reference(v) + typ
+		}
 		if e.byteText[v] {
 			typ = "&[u8]"
 		} else if e.dimensions[v] || e.drawn[v] {

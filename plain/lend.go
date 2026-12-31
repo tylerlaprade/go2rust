@@ -1,0 +1,504 @@
+package plain
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+
+	"golang.org/x/tools/go/packages"
+)
+
+type lending struct {
+	lent, mutable, kept map[*types.Var]bool
+	owning              map[*types.Func]bool
+	whole               map[*types.Named]bool
+}
+
+type lender struct {
+	*lending
+	local   map[*types.Package]bool
+	info    map[*types.Package]*types.Info
+	parents map[ast.Node]ast.Node
+	uses    map[*types.Var][]*ast.Ident
+	returns map[*types.Func][]*ast.ReturnStmt
+	starts  map[*types.Var]ast.Expr
+	within  map[*ast.ReturnStmt]*types.Func
+}
+
+type pointerUse struct {
+	fine, writes, returned bool
+	to                     *types.Var
+}
+
+func planLending(pkgs []*packages.Package) *lending {
+	l := &lender{
+		lending: &lending{lent: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, whole: map[*types.Named]bool{}},
+		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
+		uses: map[*types.Var][]*ast.Ident{}, returns: map[*types.Func][]*ast.ReturnStmt{}, starts: map[*types.Var]ast.Expr{}, within: map[*ast.ReturnStmt]*types.Func{},
+	}
+	for _, p := range pkgs {
+		l.local[p.Types], l.info[p.Types] = true, p.TypesInfo
+	}
+	for _, p := range pkgs {
+		for _, f := range p.Syntax {
+			l.read(p, f)
+		}
+	}
+	l.settle()
+	l.judgeTypes(pkgs)
+	return l.lending
+}
+
+func pointedRecord(t types.Type) *types.Named {
+	if t == nil {
+		return nil
+	}
+	p, ok := types.Unalias(t).(*types.Pointer)
+	if !ok {
+		return nil
+	}
+	n, _ := types.Unalias(p.Elem()).(*types.Named)
+	return n
+}
+
+func (l *lending) lentPointer(t types.Type) bool { return l.whole[pointedRecord(t)] }
+
+func (l *lender) recordPointer(t types.Type) bool {
+	n := pointedRecord(t)
+	if n == nil || !l.local[n.Obj().Pkg()] || n.Obj().Parent() != n.Obj().Pkg().Scope() || n.TypeParams().Len() > 0 {
+		return false
+	}
+	_, ok := n.Underlying().(*types.Struct)
+	return ok
+}
+
+func (l *lender) read(p *packages.Package, f *ast.File) {
+	var stack []ast.Node
+	ast.Inspect(f, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return true
+		}
+		if len(stack) > 0 {
+			l.parents[n] = stack[len(stack)-1]
+		}
+		stack = append(stack, n)
+		return true
+	})
+	for n := range ast.Preorder(f) {
+		switch v := n.(type) {
+		case *ast.FuncDecl:
+			fn := p.TypesInfo.Defs[v.Name].(*types.Func)
+			sig := fn.Signature()
+			if recv := sig.Recv(); recv != nil && l.recordPointer(recv.Type()) {
+				l.lent[recv] = true
+			}
+			for param := range sig.Params().Variables() {
+				if l.recordPointer(param.Type()) && !sig.Variadic() {
+					l.lent[param] = true
+				}
+			}
+			if v.Body == nil {
+				continue
+			}
+			l.owning[fn] = sig.Results().Len() == 1 && l.recordPointer(sig.Results().At(0).Type()) && sig.Results().At(0).Name() == ""
+			for inner := range ast.Preorder(v.Body) {
+				if back, ok := inner.(*ast.ReturnStmt); ok {
+					l.returns[fn] = append(l.returns[fn], back)
+					l.within[back] = fn
+				}
+			}
+		case *ast.AssignStmt:
+			if v.Tok != token.DEFINE || len(v.Lhs) != len(v.Rhs) {
+				continue
+			}
+			for i, x := range v.Lhs {
+				l.start(p.TypesInfo, x.(*ast.Ident), v.Rhs[i])
+			}
+		case *ast.ValueSpec:
+			if len(v.Names) == len(v.Values) {
+				for i, name := range v.Names {
+					l.start(p.TypesInfo, name, v.Values[i])
+				}
+			}
+		case *ast.Ident:
+			if obj, ok := p.TypesInfo.Uses[v].(*types.Var); ok {
+				l.uses[obj] = append(l.uses[obj], v)
+			}
+		}
+	}
+}
+
+func (l *lender) start(info *types.Info, name *ast.Ident, value ast.Expr) {
+	obj, ok := info.Defs[name].(*types.Var)
+	if ok && l.recordPointer(obj.Type()) && obj.Parent() != obj.Pkg().Scope() {
+		l.starts[obj] = value
+		l.kept[obj] = true
+	}
+}
+
+func (l *lender) settle() {
+	for changed := true; changed; {
+		changed = false
+		drop := func(from map[*types.Var]bool, v *types.Var) {
+			if from[v] {
+				delete(from, v)
+				changed = true
+			}
+		}
+		for v := range l.lent {
+			for _, id := range l.uses[v] {
+				use := l.use(v.Pkg(), id)
+				if !use.fine || use.returned || use.to != nil && !l.lent[use.to] {
+					drop(l.lent, v)
+				}
+			}
+		}
+		for v := range l.kept {
+			if !l.fresh(v.Pkg(), l.starts[v]) {
+				drop(l.kept, v)
+			}
+			for _, id := range l.uses[v] {
+				use := l.use(v.Pkg(), id)
+				if !use.fine || use.returned && !l.returnsWhole(id) || use.to != nil && !l.lent[use.to] {
+					drop(l.kept, v)
+				}
+			}
+		}
+		for fn, owns := range l.owning {
+			if !owns {
+				continue
+			}
+			for _, back := range l.returns[fn] {
+				if len(back.Results) != 1 || !l.handsOver(fn.Pkg(), back.Results[0]) {
+					l.owning[fn] = false
+					changed = true
+					break
+				}
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		for v, ids := range l.uses {
+			if l.mutable[v] || !l.lent[v] && !l.kept[v] {
+				continue
+			}
+			for _, id := range ids {
+				if use := l.use(v.Pkg(), id); use.writes || use.to != nil && l.mutable[use.to] {
+					l.mutable[v], changed = true, true
+					break
+				}
+			}
+		}
+	}
+}
+
+func (l *lender) returnsWhole(x ast.Expr) bool {
+	back, ok := l.parents[x].(*ast.ReturnStmt)
+	return ok && l.owning[l.within[back]]
+}
+
+func (l *lender) judgeTypes(pkgs []*packages.Package) {
+	shared := map[*types.Named]bool{}
+	see := func(t types.Type, fine bool) {
+		if l.recordPointer(t) {
+			n := pointedRecord(t)
+			l.whole[n] = true
+			shared[n] = shared[n] || !fine
+			return
+		}
+		for _, n := range l.inside(t) {
+			shared[n] = true
+		}
+	}
+	for _, p := range pkgs {
+		for _, obj := range p.TypesInfo.Defs {
+			switch v := obj.(type) {
+			case *types.Var:
+				see(v.Type(), l.lent[v] || l.kept[v])
+			case *types.Func:
+				for result := range v.Signature().Results().Variables() {
+					see(result.Type(), l.owning[v])
+				}
+			case *types.TypeName:
+				if v.IsAlias() {
+					see(v.Type(), false)
+				} else {
+					see(v.Type().Underlying(), false)
+				}
+			}
+		}
+		for x, tv := range p.TypesInfo.Types {
+			if tv.IsNil() {
+				if to := l.argument(p.Types, x); to != nil {
+					see(to.Type(), false)
+				}
+				continue
+			}
+			if tv.IsType() {
+				see(tv.Type, l.plainMention(x))
+			} else {
+				see(tv.Type, l.covered(p.Types, x))
+			}
+		}
+	}
+	for n := range shared {
+		if shared[n] {
+			delete(l.whole, n)
+		}
+	}
+}
+
+func (l *lender) inside(t types.Type) []*types.Named {
+	switch v := types.Unalias(t).(type) {
+	case *types.Pointer:
+		if l.recordPointer(v) {
+			return []*types.Named{pointedRecord(v)}
+		}
+		return l.inside(v.Elem())
+	case *types.Slice:
+		return l.inside(v.Elem())
+	case *types.Array:
+		return l.inside(v.Elem())
+	case *types.Chan:
+		return l.inside(v.Elem())
+	case *types.Map:
+		return append(l.inside(v.Key()), l.inside(v.Elem())...)
+	case *types.Named:
+		var all []*types.Named
+		for arg := range v.TypeArgs().Types() {
+			all = append(all, l.inside(arg)...)
+		}
+		return all
+	}
+	return nil
+}
+
+func (l *lender) plainMention(x ast.Expr) bool {
+	switch p := l.parents[x].(type) {
+	case *ast.ValueSpec:
+		return true
+	case *ast.Field:
+		list, ok := l.parents[p].(*ast.FieldList)
+		if !ok {
+			return false
+		}
+		switch at := l.parents[list].(type) {
+		case *ast.FuncDecl:
+			return true
+		case *ast.FuncType:
+			_, declared := l.parents[at].(*ast.FuncDecl)
+			return declared
+		}
+	}
+	return false
+}
+
+func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
+	switch v := x.(type) {
+	case *ast.ParenExpr:
+		return l.covered(pkg, v.X)
+	case *ast.Ident:
+		obj, _ := l.info[pkg].ObjectOf(v).(*types.Var)
+		return l.lent[obj] || l.kept[obj]
+	case *ast.CallExpr:
+		return l.owning[l.called(pkg, v)]
+	case *ast.UnaryExpr:
+		if _, literal := ast.Unparen(v.X).(*ast.CompositeLit); literal {
+			if _, starts := l.startOf(pkg, v); starts {
+				return true
+			}
+		}
+		if to := l.argument(pkg, v); to != nil {
+			return l.lent[to]
+		}
+		return l.returnsWhole(v)
+	}
+	return false
+}
+
+func (l *lender) startOf(pkg *types.Package, x ast.Expr) (*types.Var, bool) {
+	var names, values []ast.Expr
+	switch p := l.parents[x].(type) {
+	case *ast.AssignStmt:
+		names, values = p.Lhs, p.Rhs
+	case *ast.ValueSpec:
+		names, values = identsOf(p.Names), p.Values
+	}
+	for i, value := range values {
+		if value == x && i < len(names) {
+			if id, ok := names[i].(*ast.Ident); ok {
+				obj, _ := l.info[pkg].Defs[id].(*types.Var)
+				return obj, l.kept[obj]
+			}
+		}
+	}
+	return nil, false
+}
+
+func (l *lender) fresh(pkg *types.Package, x ast.Expr) bool {
+	switch v := ast.Unparen(x).(type) {
+	case *ast.UnaryExpr:
+		_, literal := ast.Unparen(v.X).(*ast.CompositeLit)
+		return v.Op == token.AND && literal
+	case *ast.CallExpr:
+		return l.owning[l.called(pkg, v)]
+	}
+	return false
+}
+
+func (l *lender) handsOver(pkg *types.Package, x ast.Expr) bool {
+	if l.fresh(pkg, x) {
+		return true
+	}
+	switch v := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		obj, _ := l.info[pkg].Uses[v].(*types.Var)
+		return l.kept[obj]
+	case *ast.UnaryExpr:
+		id, ok := ast.Unparen(v.X).(*ast.Ident)
+		if v.Op != token.AND || !ok {
+			return false
+		}
+		obj, ok := l.info[pkg].Uses[id].(*types.Var)
+		return ok && obj.Parent() != pkg.Scope() && l.onlyLent(pkg, obj)
+	}
+	return false
+}
+
+func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
+	for _, id := range l.uses[obj] {
+		var at ast.Node = id
+		for {
+			sel, ok := l.parents[at].(*ast.SelectorExpr)
+			if !ok || l.info[pkg].Selections[sel] == nil {
+				break
+			}
+			if method, ok := l.info[pkg].Selections[sel].Obj().(*types.Func); ok {
+				recv := method.Signature().Recv()
+				if _, pointer := recv.Type().(*types.Pointer); pointer && !l.lent[recv] || !l.isCalled(sel) {
+					return false
+				}
+				break
+			}
+			at = sel
+		}
+		address, ok := l.parents[at].(*ast.UnaryExpr)
+		if !ok || address.Op != token.AND {
+			continue
+		}
+		if _, back := l.parents[address].(*ast.ReturnStmt); back && at == ast.Node(id) {
+			continue
+		}
+		if to := l.argument(pkg, address); to == nil || !l.lent[to] {
+			return false
+		}
+	}
+	return true
+}
+
+func (l *lender) called(pkg *types.Package, c *ast.CallExpr) *types.Func {
+	switch f := ast.Unparen(c.Fun).(type) {
+	case *ast.Ident:
+		fn, _ := l.info[pkg].Uses[f].(*types.Func)
+		return fn
+	case *ast.SelectorExpr:
+		fn, _ := l.info[pkg].Uses[f.Sel].(*types.Func)
+		return fn
+	}
+	return nil
+}
+
+func (l *lender) isCalled(x ast.Expr) bool {
+	c, ok := l.parents[x].(*ast.CallExpr)
+	return ok && c.Fun == x
+}
+
+func (l *lender) argument(pkg *types.Package, x ast.Expr) *types.Var {
+	c, ok := l.parents[x].(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	fn := l.called(pkg, c)
+	if fn == nil || !l.local[fn.Pkg()] || fn.Signature().TypeParams().Len() > 0 {
+		return nil
+	}
+	for i, arg := range c.Args {
+		if arg == x && i < fn.Signature().Params().Len() {
+			return fn.Signature().Params().At(i)
+		}
+	}
+	return nil
+}
+
+func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
+	switch p := l.parents[id].(type) {
+	case *ast.ReturnStmt:
+		return pointerUse{fine: true, returned: true}
+	case *ast.CallExpr:
+		to := l.argument(pkg, id)
+		return pointerUse{fine: to != nil, to: to}
+	case *ast.StarExpr:
+		return pointerUse{fine: true, writes: l.written(p)}
+	case *ast.SelectorExpr:
+		return l.reach(pkg, p)
+	}
+	return pointerUse{}
+}
+
+func (l *lender) reach(pkg *types.Package, at *ast.SelectorExpr) pointerUse {
+	info := l.info[pkg]
+	var place ast.Expr = at
+	for {
+		if sel, ok := place.(*ast.SelectorExpr); ok {
+			pick := info.Selections[sel]
+			if pick == nil || len(pick.Index()) != 1 {
+				return pointerUse{}
+			}
+			if method, ok := pick.Obj().(*types.Func); ok {
+				recv := method.Signature().Recv()
+				if _, pointer := recv.Type().(*types.Pointer); !pointer {
+					recv = nil
+				}
+				return pointerUse{fine: l.isCalled(sel) && l.local[method.Pkg()], to: recv}
+			}
+		}
+		if _, pointer := info.TypeOf(place).Underlying().(*types.Pointer); pointer {
+			return pointerUse{fine: !l.written(place), writes: false}
+		}
+		switch p := l.parents[place].(type) {
+		case *ast.SelectorExpr:
+			place = p
+		case *ast.IndexExpr:
+			if p.X != place {
+				return pointerUse{fine: true}
+			}
+			place = p
+		case *ast.UnaryExpr:
+			if p.Op == token.AND {
+				to := l.argument(pkg, p)
+				return pointerUse{fine: to != nil, to: to}
+			}
+			return pointerUse{fine: true}
+		default:
+			return pointerUse{fine: true, writes: l.written(place)}
+		}
+	}
+}
+
+func (l *lender) written(x ast.Expr) bool {
+	switch p := l.parents[x].(type) {
+	case *ast.AssignStmt:
+		for _, to := range p.Lhs {
+			if to == x {
+				return true
+			}
+		}
+	case *ast.IncDecStmt:
+		return true
+	case *ast.RangeStmt:
+		return p.Key == x || p.Value == x
+	}
+	return false
+}

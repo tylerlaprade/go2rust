@@ -57,7 +57,7 @@ func (j *judge) planRecords() {
 				continue
 			}
 			rec, ok := typ.Underlying().(*types.Struct)
-			if !ok || rec.NumFields() == 0 {
+			if !ok || rec.NumFields() == 0 || j.whole[typ] {
 				continue
 			}
 			scalar := true
@@ -90,7 +90,7 @@ func (j *judge) record(t types.Type) bool {
 
 func (j *judge) pointer(t types.Type) bool {
 	p, ok := t.(*types.Pointer)
-	return ok && (j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
+	return ok && (j.lentPointer(t) || j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
 }
 
 func (j *judge) projectedField(v *ast.SelectorExpr) *types.Var {
@@ -180,6 +180,9 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 			}
 		}
 	case *ast.StarExpr:
+		if e.lentPointer(e.typ(v.X)) {
+			return ""
+		}
 		cell = e.expr(v.X)
 		if e.record(e.typ(x)) {
 			return cell + ".replace(" + right + ");\n"

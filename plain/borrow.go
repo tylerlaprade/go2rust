@@ -71,11 +71,13 @@ func (e *writer) borrowElement(to ast.Expr, item *ast.IndexExpr) bool {
 	return e.loans[base] && !e.assigns(e.fn.Node, base)
 }
 
-func (e *writer) arguments(c *ast.CallExpr) string {
+func (e *writer) argumentList(c *ast.CallExpr) []string {
 	fn := e.callee(c)
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case e.lendsRecord(fn, i):
+			args[i] = e.lend(x, fn.Signature().Params().At(i))
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.expr(x)
 			switch {
@@ -102,7 +104,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = "&" + strings.TrimPrefix(e.expr(x), "vec!")
 		}
 	}
-	return strings.Join(args, ", ")
+	return args
 }
 
 func (j *judge) returnsList(x ast.Expr) bool {

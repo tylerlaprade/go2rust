@@ -16,12 +16,13 @@ type textType struct {
 }
 
 type programPlan struct {
+	*lending
 	texts   map[*types.Named]*textType
 	failure *types.Named
 }
 
 func planProgram(pkgs []*packages.Package) *programPlan {
-	plan := &programPlan{texts: map[*types.Named]*textType{}}
+	plan := &programPlan{lending: planLending(pkgs), texts: map[*types.Named]*textType{}}
 	local := map[*types.Package]bool{}
 	for _, p := range pkgs {
 		local[p.Types] = true
@@ -406,7 +407,10 @@ func (e *writer) receiver(v *types.Var) string {
 		}
 		return "self"
 	}
-	return "mut self"
+	if e.lentPointer(v.Type()) {
+		return e.reference(v) + "self"
+	}
+	return e.changeable(v) + "self"
 }
 
 func (e *writer) compareFailures(v *ast.BinaryExpr) string {

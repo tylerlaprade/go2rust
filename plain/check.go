@@ -317,7 +317,7 @@ func (j *judge) statement(n ast.Node) {
 		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
 			if j.textOf(recv.Type()) != nil {
 				j.textMethod(n)
-			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok {
+			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !j.lentPointer(recv.Type()) {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
@@ -344,6 +344,9 @@ func (j *judge) statement(n ast.Node) {
 				j.no(to, "a parallel assignment can write through a saved address")
 			}
 			j.changed(to)
+		}
+		if n.Tok == token.ADD_ASSIGN && is(j.TypesInfo.TypeOf(n.Lhs[0]), types.IsString) {
+			j.readsWhatItChanges(n, []ast.Expr{n.Lhs[0], n.Rhs[0]})
 		}
 		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
 			j.shift(n, n.Lhs[0], n.Rhs[0])
@@ -394,6 +397,8 @@ func (j *judge) assigns(body ast.Node, v types.Object) bool {
 			if j.scanAddress(n) {
 				places = []ast.Expr{n.X}
 			}
+		case *ast.CallExpr:
+			places = j.changedPlaces(n)
 		}
 		for _, place := range places {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
@@ -418,6 +423,10 @@ func (j *judge) changed(e ast.Expr) {
 			}
 			return
 		case *ast.StarExpr:
+			if j.lentPointer(j.TypesInfo.TypeOf(x.X)) {
+				e = x.X
+				continue
+			}
 			if j.pointer(j.TypesInfo.TypeOf(x.X)) {
 				return
 			}
@@ -522,7 +531,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.scanAddress(e) {
 			return
 		}
-		if e.Op == token.AND && j.address(e.X) {
+		if e.Op == token.AND && (j.address(e.X) || j.lentPointer(tv.Type)) {
 			break
 		}
 		if !slices.Contains([]token.Token{token.ADD, token.SUB, token.NOT, token.XOR}, e.Op) {
@@ -534,6 +543,9 @@ func (j *judge) expression(e ast.Expr) {
 		}
 	case *ast.BinaryExpr:
 		j.compareErrors(e)
+		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
+			j.readsWhatItChanges(e, []ast.Expr{e.X, e.Y})
+		}
 		if e.Op == token.SHL || e.Op == token.SHR {
 			j.shift(e, e.X, e.Y)
 		}
@@ -714,6 +726,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		j.manages(c, name)
 		return
 	}
+	j.checkLending(c)
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
 	}
@@ -739,7 +752,7 @@ func (j *judge) call(c *ast.CallExpr) {
 					j.no(c, "no rule covers the type "+v.Type().String())
 				}
 			}
-		} else if !failure(t) && !j.simple(t) && !j.many(t) {
+		} else if !failure(t) && !j.simple(t) && !j.many(t) && !j.lentPointer(t) {
 			j.no(c, "no rule covers the type "+t.String())
 		}
 	}
@@ -749,6 +762,7 @@ var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdst]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
+	j.readsWhatItChanges(c, args)
 	if _, alone := j.parents[c].(*ast.ExprStmt); !alone && name != "Sprintf" {
 		j.no(c, "it asks how much was printed")
 	}
