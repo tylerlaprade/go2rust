@@ -69,6 +69,14 @@ Replace all the calls in a program together. `read_line` reads ahead, so a
 Complex numbers, Go types with a `Scan` method of their own, and comparing an
 error with `strconv.ErrRange` or `strconv.ErrSyntax`.
 
+## How it's tested
+
+The tests give the same input to a real Go program and to this crate, and
+compare what each one reads and what it leaves unread. They run on macOS, and
+on Linux and Windows with x86-64 processors, with input from files, pipes and a
+terminal. On Windows the terminal is a real console, but the test sends the
+keys; nobody typed them. Windows on ARM hasn't been run.
+
 ## License
 
 MIT or Apache-2.0, as you choose. The parts that follow Go's own source also
