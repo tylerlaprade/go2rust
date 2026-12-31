@@ -105,7 +105,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			var b strings.Builder
 			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f}
 			if k == 0 {
-				file.start = fileStart + file.start
+				file.header = fileStart
 			}
 			if file.Main {
 				for _, name := range names {
@@ -237,11 +237,11 @@ func finish(files []File) bool {
 	for i, f := range files {
 		var b strings.Builder
 		write(&b, p.files[i])
-		files[i].Rust = b.String() + ends[i]
+		files[i].Rust = f.start + b.String() + ends[i]
 		if f.Main {
-			files[i].Rust = allowed(p.named()) + files[i].Rust
+			f.header += allowed(p.named())
 		}
-		files[i].Rust = f.start + files[i].Rust
+		files[i].Rust = f.header + files[i].Rust
 	}
 	return p.calculates()
 }
@@ -553,6 +553,7 @@ type File struct {
 	Module, Rust string
 	helperModule string
 	helperItems  []string
+	header       string
 	start        string
 	mods         []string
 	imports      []string
