@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -24,6 +25,28 @@ func TestFailureValues(t *testing.T) {
 		result := Emit(p)
 		if (len(result.Files) > 0) != test.ok {
 			t.Errorf("%s: %v", test.body, result.Refusals)
+		}
+	}
+}
+
+var marks = regexp.MustCompile(`/\*\x01[^*]*\*/`)
+
+func TestANumberWhoseErrorIsNeverShown(t *testing.T) {
+	for code, want := range map[string]string{
+		`if n,err:=strconv.Atoi(s);err==nil{fmt.Println(n)}else{fmt.Println("no")}`:    `if let Ok(n) = s.parse::<isize>() { println!("{n}"); } else { println!("no"); }`,
+		`n,err:=strconv.Atoi(s);if err!=nil{fmt.Println("no");return};fmt.Println(n)`:  `let Ok(n) = s.parse::<isize>() else { println!("no"); return; } ;`,
+		`n,err:=strconv.Atoi(s);if err!=nil{return};n++;fmt.Println(n)`:                `let Ok(mut n) = s.parse::<isize>() else { return; } ;`,
+		`n,err:=strconv.Atoi("9");if err!=nil{fmt.Println(n);return};fmt.Println(n)`:   `atoi("9")`,
+		`n,err:=strconv.Atoi("9");if err!=nil{fmt.Println(err);return};fmt.Println(n)`: `atoi("9")`,
+		`if n,err:=strconv.Atoi("9");err==nil{fmt.Println(n)}else{fmt.Println(n)}`:     `atoi("9")`,
+	} {
+		out := Emit(checked(t, "package main\nimport (\"fmt\";\"strconv\")\nfunc show(s string){"+code+"}\nfunc main(){show(\"4\\n\")}"))
+		if len(out.Refusals) > 0 {
+			t.Errorf("%s: %v", code, out.Refusals)
+			continue
+		}
+		if text := strings.Join(strings.Fields(marks.ReplaceAllString(rendered(out), "")), " "); !strings.Contains(text, want) {
+			t.Errorf("%s: no %s in %s", code, want, text)
 		}
 	}
 }
