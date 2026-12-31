@@ -246,8 +246,10 @@ pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
-	from, text := "std::io::stdin()", `"/dev/stdin"`
-	if !e.isStandardInput(c.Args[0]) {
+	from, text := "standard_input()", `"/dev/stdin"`
+	if e.isStandardInput(c.Args[0]) {
+		e.helpers["standard_input"] = standardInput
+	} else {
 		from = "&" + e.expr(c.Args[0])
 		path := e.scannedPaths[e.newLocal(c)]
 		text = e.ref(path)
@@ -276,7 +278,7 @@ func failingLines(bytes bool) string {
 	return `
 pub(super) fn scan_lines<R: std::io::Read>(file: R, path: ` + path + `) -> ScanLines<R> {
     ScanLines {
-        reader: std::io::BufReader::new(file),
+        reader: std::io::BufReader::with_capacity(4096, file),
         path: ` + own + `,
         ended: false,
         error: None,
@@ -388,7 +390,7 @@ func (j *judge) scansOnce(loop *ast.ForStmt, scanner types.Object) bool {
 const scanLines = `
 pub(super) fn scan_lines(file: impl std::io::Read) -> impl Iterator<Item = Vec<u8>> {
     use std::io::{BufRead, Read};
-    let mut reader = std::io::BufReader::new(file);
+    let mut reader = std::io::BufReader::with_capacity(4096, file);
     let mut ended = false;
     std::iter::from_fn(move || {
         if ended {

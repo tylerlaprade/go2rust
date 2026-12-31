@@ -142,6 +142,7 @@ func TestPlainInput(t *testing.T) {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
 	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
+	inputs = append(inputs, plainInput{stdin: "stop\n" + strings.Repeat("rest\n", 3000), shared: true})
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 

@@ -89,6 +89,7 @@ func (j *judge) fillsFromInput(part *ast.SliceExpr) bool {
 
 func (e *writer) readInput(c *ast.CallExpr) string {
 	e.helpers["read_byte"] = readByte
+	e.helpers["standard_input"] = standardInput
 	part := c.Args[0].(*ast.SliceExpr)
 	at := "0"
 	if part.Low != nil {
@@ -99,8 +100,15 @@ func (e *writer) readInput(c *ast.CallExpr) string {
 
 const readByte = `
 pub(super) fn read_byte(byte: &mut u8) {
+    use std::io::Read;
+    let _ = standard_input().read_exact(std::slice::from_mut(byte));
+}
+`
+
+const standardInput = `
+pub(super) fn standard_input() -> impl std::io::Read {
     use std::fs::File;
-    use std::io::{ErrorKind, IsTerminal, Read, stdin};
+    use std::io::{ErrorKind, IsTerminal, Read, Result, stdin};
     use std::sync::LazyLock;
     use std::thread::sleep;
     use std::time::Duration;
@@ -114,18 +122,25 @@ pub(super) fn read_byte(byte: &mut u8) {
         input.expect("no standard input").into()
     });
 
-    let buffer = std::slice::from_mut(byte);
-    if cfg!(windows) && INPUT.is_terminal() {
-        let _ = stdin().read(buffer);
-        return;
-    }
-    while let Err(error) = (&*INPUT).read(buffer) {
-        match error.kind() {
-            ErrorKind::Interrupted => {}
-            ErrorKind::WouldBlock => sleep(Duration::from_millis(1)),
-            _ => return,
+    struct Input;
+
+    impl Read for Input {
+        fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
+            if cfg!(windows) && INPUT.is_terminal() {
+                return stdin().read(buffer);
+            }
+            loop {
+                match (&*INPUT).read(buffer) {
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        sleep(Duration::from_millis(1))
+                    }
+                    read => return read,
+                }
+            }
         }
     }
+
+    Input
 }
 `
 
