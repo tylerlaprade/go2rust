@@ -37,7 +37,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
 		typ := e.rust(v.Type())
-		if e.unsigned[v] || e.drawn[v] {
+		if e.unsigned[v] {
 			typ = "usize"
 		}
 		if e.view(id) {

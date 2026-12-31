@@ -251,10 +251,6 @@ func (e *writer) expr(x ast.Expr) string {
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
 		}
-		if span, ok := e.draws[v]; ok {
-			e.random = true
-			return "fastrand::usize(" + e.name(span.low) + "..=" + e.name(span.high) + ")"
-		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
 			if v.Op == token.NEQ {
@@ -334,7 +330,7 @@ func (e *writer) index(x ast.Expr) string {
 		}
 		return "(" + text + " as usize)"
 	}
-	if e.unsigned[e.object(x)] || e.drawn[e.object(x)] {
+	if e.unsigned[e.object(x)] {
 		return e.expr(x)
 	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
@@ -472,9 +468,6 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	var name string
 	switch f := ast.Unparen(c.Fun).(type) {
 	case *ast.Ident:
-		if e.listDraws[e.TypesInfo.Uses[f]] {
-			return e.listDraw(c)
-		}
 		name = e.name(e.TypesInfo.Uses[f])
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
