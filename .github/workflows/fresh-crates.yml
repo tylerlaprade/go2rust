@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
         id: setup
+      - name: Vet the Windows implementation of the fresh-crates helper
+        run: GOOS=windows GOARCH=amd64 go vet -p 2 ./tools/fresh-crates
       - name: A crate is made again when anything it was made from changes
         run: go test ./tools/fresh-crates
 
