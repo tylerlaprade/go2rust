@@ -147,6 +147,8 @@ func TestALibraryStaysUnderItsLimitOrShrinks(t *testing.T) {
 		{"it had none", 0, 0, 1, true},
 		{"it had shrunk and grew a little", 400, 1050, 420, false},
 		{"it had shrunk and grew back", 400, 1050, 1000, true},
+		{"its limit leaves room and it grew 5%", 1000, 3000, 1050, false},
+		{"its limit leaves room and it grew more than 5%", 1000, 3000, 1051, true},
 	} {
 		if grown := (size{libraryLines: test.now}).growthFrom(size{libraryLines: test.was}, test.limit); (len(grown) > 0) != test.asks {
 			t.Errorf("%s: it gained %v, and it should ask: %t", test.name, grown, test.asks)
@@ -286,6 +288,9 @@ func TestEveryProgramHasALibraryLimit(t *testing.T) {
 	}
 	if len(limits) > 0 {
 		t.Errorf("%s limits programs that aren't there: %v", libraryLimits, limits)
+	}
+	if limits, err := limitsIn("a\t700\nb\t0\n"); err != nil || !maps.Equal(limits, map[string]int{"a": 700, "b": 0}) {
+		t.Errorf("the limits are %v, not what the file says: %v", limits, err)
 	}
 	for _, text := range []string{"a\n", "a\tmany\n", "a\t1\na\t2\n", "a\t1\t2\n"} {
 		if _, err := limitsIn(text); err == nil {
