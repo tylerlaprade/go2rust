@@ -446,9 +446,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 						break
 					}
 					derives := "Clone, Default, PartialEq"
-					if e.fieldReadsOnly(t) {
-						derives = "Default"
-					} else if !e.needsClone(t) {
+					if !e.needsClone(t) {
 						derives = "Clone, Copy, Default, PartialEq"
 					}
 					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)

@@ -132,21 +132,35 @@ func (e *writer) cell(field *types.Var, s string) string {
 func (e *writer) recordDefinition(name, prefix string, t *types.Struct) string {
 	e.helpers["cells"] = cellImports
 	var fields, copy, replace strings.Builder
+	derives, sharing := "Clone, Default, PartialEq", false
 	for f := range t.Fields() {
 		key := e.name(f)
 		storage := "Cell<isize>"
 		if e.projections[f] {
 			storage = "Rc<Cell<isize>>"
+			derives, sharing = "Default, PartialEq", true
 		}
 		fmt.Fprintf(&fields, "%s%s: %s,\n", e.visibility(f), key, storage)
 		fmt.Fprintf(&copy, "%s: %s,\n", key, e.cell(f, "self."+key+".get()"))
 		fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 	}
-	return "#[derive(Default, PartialEq)]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\nimpl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\nimpl " + name + " {\nfn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
+	clone := ""
+	if sharing {
+		clone = "impl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\n"
+	}
+	return "#[derive(" + derives + ")]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\n" + clone + "impl " + name + " {\nfn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
 }
 
 func (e *writer) recordPlace(v *ast.SelectorExpr) string {
-	return e.expr(v.X) + "." + e.name(e.projectedField(v))
+	owner := ast.Unparen(v.X)
+	if star, ok := owner.(*ast.StarExpr); ok {
+		owner = ast.Unparen(star.X)
+	}
+	base := e.expr(owner)
+	if obj := e.object(owner); e.shared(obj) {
+		base = e.name(obj)
+	}
+	return base + "." + e.name(e.projectedField(v))
 }
 
 func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand ast.Expr) string {

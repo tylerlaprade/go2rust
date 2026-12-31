@@ -127,35 +127,3 @@ func (e *writer) infers(x ast.Expr) bool {
 	}
 	return false
 }
-
-func (e *writer) fieldReadsOnly(t types.Type) bool {
-	if e.fn == nil {
-		return false
-	}
-	for n := range ast.Preorder(e.fn.Node) {
-		x, ok := n.(ast.Expr)
-		if !ok || e.typ(x) == nil || !types.Identical(t, e.typ(x)) {
-			continue
-		}
-		if e.TypesInfo.Types[x].IsType() {
-			if _, ok := e.parents[x].(*ast.CompositeLit); !ok {
-				return false
-			}
-			continue
-		}
-		if id, ok := x.(*ast.Ident); ok && e.TypesInfo.Defs[id] != nil {
-			continue
-		}
-		if _, ok := x.(*ast.CompositeLit); ok {
-			if _, ok := e.parents[x].(*ast.AssignStmt); !ok {
-				return false
-			}
-			continue
-		}
-		s, ok := e.parents[x].(*ast.SelectorExpr)
-		if !ok || s.X != x || e.TypesInfo.Selections[s] == nil || e.TypesInfo.Selections[s].Kind() != types.FieldVal {
-			return false
-		}
-	}
-	return true
-}

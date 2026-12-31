@@ -30,3 +30,26 @@ func main(){ a:=Pair{1};p:=&a; p=nil; p.X++ }`)
 		t.Fatal("nil pointer needs another representation")
 	}
 }
+
+func TestRecordsDeriveClone(t *testing.T) {
+	const pair = `package main
+import "fmt"
+type Pair struct{ X, Y int }
+`
+	for source, want := range map[string]string{
+		`func main() { a := Pair{1, 2}; fmt.Println(a.X, a.Y) }`:                                 "#[derive(Clone, Copy, Default, PartialEq)]\nstruct Pair",
+		`func main() { a := Pair{1, 2}; p := &a; b := a; p.X = 3; fmt.Println(a.X, b.X) }`:       "#[derive(Clone, Default, PartialEq)]\nstruct Pair",
+		`func main() { a := Pair{1, 2}; x := &a.X; b := a; *x = 3; fmt.Println(a.X, b.X, a.Y) }`: "impl Clone for Pair",
+	} {
+		out := Emit(checked(t, pair+source))
+		if len(out.Refusals) > 0 {
+			t.Errorf("%s: %v", source, out.Refusals)
+			continue
+		}
+		rust := out.Files[0].Rust
+		byHand := strings.Contains(rust, "impl Clone")
+		if !strings.Contains(rust, want) || byHand != strings.HasPrefix(want, "impl") {
+			t.Errorf("%s lacks %q:\n%s", source, want, rust)
+		}
+	}
+}
