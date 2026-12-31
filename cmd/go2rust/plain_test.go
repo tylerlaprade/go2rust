@@ -149,6 +149,28 @@ func TestPlainInput(t *testing.T) {
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 
+func TestPlainInputOpenOnlyForWriting(t *testing.T) {
+	inGo, inRust := bothPrograms(t, "input", "lines_until")
+	run := func(program string) string {
+		file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		cmd := exec.Command(program)
+		cmd.Stdin = file
+		printed, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(printed)
+	}
+	want, got := run(inGo), run(inRust)
+	if got != want || !strings.Contains(want, "failed to read: read /dev/stdin: ") {
+		t.Errorf("printed %q, and in Go %q", got, want)
+	}
+}
+
 func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {
 	t.Helper()
 	source := plainPrograms(t, kind)[name]
