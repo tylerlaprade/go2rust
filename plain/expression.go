@@ -130,7 +130,7 @@ func (e *writer) expr(x ast.Expr) string {
 	switch v := x.(type) {
 	case *ast.Ident:
 		if tv.IsNil() {
-			return "None"
+			return e.nilValue(v)
 		}
 		if obj := e.TypesInfo.ObjectOf(v); isSentinel(obj) {
 			return "Some(" + e.name(obj) + "())"
@@ -502,4 +502,37 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		}
 	}
 	return "(" + list + ".len() " + op.String() + " " + n + ")"
+}
+
+func (e *writer) nilValue(x ast.Expr) string {
+	at := e.parents[x]
+	for {
+		group, ok := at.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		x, at = group, e.parents[group]
+	}
+	var wanted types.Type
+	switch at := at.(type) {
+	case *ast.CallExpr:
+		if fn := e.callee(at); fn != nil {
+			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
+				wanted = fn.Signature().Params().At(i).Type()
+			}
+		}
+	case *ast.ReturnStmt:
+		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
+			wanted = rs.At(slices.Index(at.Results, x)).Type()
+		}
+	}
+	if wanted != nil {
+		switch wanted.Underlying().(type) {
+		case *types.Slice:
+			return "vec![]"
+		case *types.Map:
+			return "Default::default()"
+		}
+	}
+	return "None"
 }
