@@ -249,6 +249,7 @@ func finish(files []File) bool {
 type writer struct {
 	draws      map[*ast.BinaryExpr]interval
 	drawn      map[types.Object]bool
+	listDraws  map[types.Object]bool
 	dimensions map[types.Object]bool
 	counting
 	scanModes map[string]scanMode
@@ -412,6 +413,9 @@ func (e *writer) declaration(decl ast.Decl) string {
 	var out strings.Builder
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
+		if e.listDraws[e.TypesInfo.Defs[d.Name]] {
+			return ""
+		}
 		e.fn = e.Funcs[d]
 		e.countLoops(d.Body)
 		e.next = 0

@@ -411,6 +411,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	var name string
 	switch f := ast.Unparen(c.Fun).(type) {
 	case *ast.Ident:
+		if e.listDraws[e.TypesInfo.Uses[f]] {
+			return e.listDraw(c)
+		}
 		name = e.name(e.TypesInfo.Uses[f])
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
