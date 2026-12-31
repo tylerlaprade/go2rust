@@ -31,3 +31,25 @@ func TestCountedLoops(t *testing.T) {
 		}
 	}
 }
+
+func TestStepUsesTheLoopsOwnVariable(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		own  bool
+	}{
+		{"i:=i*2;fmt.Println(i)", true},
+		{"var i=2;fmt.Println(i)", true},
+		{"if i>2{i:=i*2;fmt.Println(i)}", false},
+		{"j:=i*2;fmt.Println(j)", false},
+	} {
+		p := checked(t, "package main\nimport \"fmt\"\nfunc main(){for i:=0;i<10;i+=3{"+tc.body+"}}")
+		out := Emit(p)
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		text := strings.Join(strings.Fields(out.Files[0].Rust), " ")
+		if strings.Contains(text, "while i < 10 { { ") != tc.own || !strings.Contains(text, "i += 3") {
+			t.Errorf("%s: %s", tc.body, text)
+		}
+	}
+}
