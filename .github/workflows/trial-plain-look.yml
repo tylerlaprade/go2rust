@@ -1,0 +1,29 @@
+name: Trial of the plain look
+on:
+  push:
+    branches: [trial-plain-look]
+permissions:
+  contents: read
+jobs:
+  plain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - run: go test ./plain ./rules
+      - run: go test -timeout 80m -run 'Plain|FieldNamedAsItsValue|Comment|Direction|HidesAWarning' ./cmd/go2rust
+  rows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rules-setup
+      - run: rustup component add clippy
+      - run: bash .github/trial-clippy.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rows
+          path: ${{ runner.temp }}/rows/*/*
