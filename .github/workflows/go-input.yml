@@ -35,9 +35,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go-setup
       - name: Move to the newest stable Rust
         run: |
           rustup update stable --no-self-update
