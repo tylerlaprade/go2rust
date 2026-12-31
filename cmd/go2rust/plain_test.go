@@ -668,6 +668,63 @@ func TestPlainInputModule(t *testing.T) {
 	}
 }
 
+const apart = `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+
+	"example.org/apart/words"
+)
+
+const (
+	first  = "<"
+	second = ">" // the end
+)
+
+type pair struct{ a, b int }
+
+func main() {
+	file, err := os.Open(os.Args[1])
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer file.Close()
+	m := map[string]int{"a": words.One()}
+	p := pair{1, m["a"]}
+	s := bufio.NewScanner(file)
+	for s.Scan() {
+		fmt.Println(first+s.Text()+second, p.a, p.b)
+	}
+}
+`
+
+func TestPlainItemsStandApart(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":       "module example.org/apart\n\ngo 1.27\n",
+		"main.go":      apart,
+		"words/one.go": "package words\n\nfunc One() int { return 1 }\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	got := readTree(t, out)["src/main.rs"]
+	for _, want := range []string{
+		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\n\nconst ",
+		";\nconst second: &str = \">\"; // the end\n\n#[derive(",
+		"}\n\nfn main() {",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
 func TestPlainGoNotice(t *testing.T) {
 	files := plainPrograms(t, "files")
 	values := plainPrograms(t, "values")

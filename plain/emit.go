@@ -102,22 +102,25 @@ func Emit(pkgs ...*packages.Package) Translation {
 		start := len(files)
 		for k, f := range p.Syntax {
 			var b strings.Builder
-			main := p.Name == "main" && k == 0
+			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f}
 			if k == 0 {
-				b.WriteString(fileStart)
+				file.start = fileStart + file.start
 			}
-			b.WriteString(rules.PackageMark(f.Package))
-			if main {
+			if file.Main {
 				for _, name := range names {
 					if name != "main" {
-						fmt.Fprintf(&b, "mod %s;\n", name)
+						file.mods = append(file.mods, name)
 					}
 				}
 			}
-			for _, d := range f.Decls {
+			for i, d := range f.Decls {
 				b.WriteString(e.declaration(d))
+				if i+1 < len(f.Decls) && !(e.constantGroup(d) && e.constantGroup(f.Decls[i+1]) && e.line(d.End())+1 == e.line(f.Decls[i+1].Pos())) {
+					b.WriteString("\n")
+				}
 			}
-			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
+			file.Rust = b.String()
+			files = append(files, file)
 		}
 		e.finishConstants(files[start:])
 		random = random || e.random
@@ -190,9 +193,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		slices.Sort(first.helperItems)
 
 	}
-	if len(imports) > 0 {
-		first.Rust = strings.Replace(first.Rust, fileStart, fileStart+strings.Join(imports, "\n")+"\n\n", 1)
-	}
+	first.imports = imports
 }
 
 func finish(files []File) bool {
@@ -208,9 +209,6 @@ func finish(files []File) bool {
 		ends[i] = end
 	}
 	for i, f := range files {
-		var b strings.Builder
-		write(&b, p.files[i])
-		files[i].Rust = b.String() + ends[i]
 		if f.helperModule != "" {
 			var used []string
 			for _, key := range f.helperItems {
@@ -221,12 +219,28 @@ func finish(files []File) bool {
 					}
 				}
 			}
-			imports := fmt.Sprintf("mod %s;\n\nuse %s::{%s};\n", f.helperModule, f.helperModule, strings.Join(used, ", "))
-			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+imports, 1)
+			f.mods = append(f.mods, f.helperModule)
+			f.imports = append(f.imports, "use "+f.helperModule+"::{"+strings.Join(used, ", ")+"};")
 		}
+		var head strings.Builder
+		for _, name := range f.mods {
+			head.WriteString("mod " + name + ";\n")
+		}
+		head.WriteString("\n" + strings.Join(f.imports, "\n") + "\n\n")
+		top, end := parse(head.String())
+		if len(p.files[i]) > 0 {
+			p.files[i][0].space = end + p.files[i][0].space
+		}
+		p.files[i] = append(top, p.files[i]...)
+	}
+	for i, f := range files {
+		var b strings.Builder
+		write(&b, p.files[i])
+		files[i].Rust = b.String() + ends[i]
 		if f.Main {
-			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+allowed(p.named()), 1)
+			files[i].Rust = allowed(p.named()) + files[i].Rust
 		}
+		files[i].Rust = f.start + files[i].Rust
 	}
 	return p.calculates()
 }
@@ -454,9 +468,21 @@ func (e *writer) declaration(decl ast.Decl) string {
 				}
 			}
 			out.WriteString(rules.TrailingMark(s.Pos(), s.End()))
+			if e.fn == nil && d.Tok == token.TYPE {
+				out.WriteString("\n")
+			}
 		}
 	}
 	return out.String()
+}
+
+func (e *writer) constantGroup(d ast.Decl) bool {
+	group, ok := d.(*ast.GenDecl)
+	return ok && group.Tok == token.CONST
+}
+
+func (e *writer) line(p token.Pos) int {
+	return e.Fset.Position(p).Line
 }
 
 func representable(c *types.Const) bool {
@@ -521,6 +547,9 @@ type File struct {
 	Module, Rust string
 	helperModule string
 	helperItems  []string
+	start        string
+	mods         []string
+	imports      []string
 	Package      *packages.Package
 	Source       *ast.File
 	Comments     map[token.Pos][]*ast.CommentGroup
