@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,6 +41,30 @@ def git(*words: str) -> str:
 def tree() -> tuple[str, str]:
     changes = git("status", "--porcelain", "--", ":/", ":!tools/__pycache__")
     return git("rev-parse", "HEAD"), changes
+
+
+def fixture_of(path: str) -> str:
+    folders = path.split("/")[1:]
+    return "/".join(folders[: 2 if folders[0] == "XFAIL" else 1])
+
+
+def fixtures(*, heavy: bool) -> list[str]:
+    stress = (REPO / "tools/mac-stress.txt").read_text(encoding="utf-8").strip()
+    skipped = (REPO / "tools/go-truth/skipped.txt").read_text(encoding="utf-8")
+    left_out = {line.split(":")[0] for line in skipped.splitlines()}
+    paths = set(git("ls-tree", "-r", "--name-only", "HEAD", "--", "tests").splitlines())
+    names = [
+        fixture_of(path)
+        for path in sorted(paths)
+        if re.fullmatch(r"tests/(XFAIL/)?[^/]+/main\.go", path)
+        and path.replace("main.go", "expected_output.txt") in paths
+    ]
+    return [
+        name
+        for name in names
+        if bool(re.search(stress, base := name.removeprefix("XFAIL/"))) == heavy
+        and base not in left_out
+    ]
 
 
 def record(commit: str, state: str, words: str) -> None:
@@ -102,9 +127,11 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["list", ("dev" | "release") as kind]:
             print(*checks(kind), sep="\n")
+        case ["list", "heavy"]:
+            print(*fixtures(heavy=True), sep="\n")
         case ["run"]:
             sys.exit(run())
         case _:
             sys.exit(
-                "usage: tools/mac_checks.py list dev|release\n       tools/mac_checks.py run"
+                "usage: tools/mac_checks.py list dev|release|heavy\n       tools/mac_checks.py run"
             )

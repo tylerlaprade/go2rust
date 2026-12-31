@@ -256,15 +256,33 @@ class Macs(unittest.TestCase):
         )
         self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 2)
 
-    def test_retries_name_every_workflow_with_a_verdict(self) -> None:
+    def test_retries_name_every_scheduled_workflow_with_a_verdict(self) -> None:
         text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
         listed = re.search(r"workflows: \[(.+)\]\n", text)
         self.assertIsNotNone(listed)
         names = {
             text.splitlines()[0].removeprefix("name: ")
             for text in self.judged().values()
+            if "\n  schedule:\n" in text
         }
         self.assertEqual(set(listed[1].split(", ")), names)
+
+    def test_what_stays_off_the_mac_here_runs_daily_on_githubs(self) -> None:
+        heavy = mac_checks.fixtures(heavy=True)
+        self.assertIn("XFAIL/fifty_thousand_waiting_goroutines", heavy)
+        self.assertEqual(set(heavy) & set(mac_checks.fixtures(heavy=False)), set())
+        hosted = {
+            name for kind in ("dev", "release") for name in mac_checks.only_hosted(kind)
+        }
+        self.assertEqual(hosted - set(heavy), set())
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        self.assertIn("names=$(python3 tools/mac_checks.py list heavy)\n", text)
+        self.assertIn("for profile in dev release; do\n", text)
+
+    def test_intel_macs_run_every_fixture_only_by_hand(self) -> None:
+        text = (WORKFLOWS / "intel-mac-fixtures.yml").read_text(encoding="utf-8")
+        self.assertIn("\non:\n  workflow_dispatch:\n", text)
+        self.assertIn('shards: "[0, 1, 2]"', text)
 
     def test_heavy_checks_stay_off_the_mac_here(self) -> None:
         self.assertIn(

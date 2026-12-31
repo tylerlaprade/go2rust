@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import signal
 import struct
 import subprocess
@@ -14,7 +13,17 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from mac_checks import CONTEXT, REPO, commands, committed, git, record, tree
+from mac_checks import (
+    CONTEXT,
+    REPO,
+    commands,
+    committed,
+    fixture_of,
+    fixtures,
+    git,
+    record,
+    tree,
+)
 from retry_mac_fixtures import github
 
 if TYPE_CHECKING:
@@ -39,30 +48,6 @@ def stamp() -> str:
 def changes_since(commit: str, *paths: str) -> list[str]:
     diff = ("diff", "--no-ext-diff", "--name-only", "--no-renames", commit, "HEAD")
     return git(*diff, "--", *paths, "go.mod", "go.sum").splitlines()
-
-
-def fixture_of(path: str) -> str:
-    folders = path.split("/")[1:]
-    return "/".join(folders[: 2 if folders[0] == "XFAIL" else 1])
-
-
-def fixtures() -> list[str]:
-    stress = (REPO / "tools/mac-stress.txt").read_text(encoding="utf-8").strip()
-    skipped = (REPO / "tools/go-truth/skipped.txt").read_text(encoding="utf-8")
-    left_out = {line.split(":")[0] for line in skipped.splitlines()}
-    paths = set(git("ls-tree", "-r", "--name-only", "HEAD", "--", "tests").splitlines())
-    names = [
-        fixture_of(path)
-        for path in sorted(paths)
-        if re.fullmatch(r"tests/(XFAIL/)?[^/]+/main\.go", path)
-        and path.replace("main.go", "expected_output.txt") in paths
-    ]
-    return [
-        name
-        for name in names
-        if not re.search(stress, base := name.removeprefix("XFAIL/"))
-        and base not in left_out
-    ]
 
 
 class Rounds:
@@ -358,7 +343,7 @@ def main(file: Path, end: datetime) -> int:
     if rounds.nothing_new():
         print("Nothing these checks test has changed since", commit)
         return 0
-    night = Night(rounds, commit, fixtures())
+    night = Night(rounds, commit, fixtures(heavy=False))
     with tempfile.TemporaryDirectory(prefix="go2rust-night-") as folder:
         work = Path(folder)
         runner = Runner(end, work, rounds.profile)

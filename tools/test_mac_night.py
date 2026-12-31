@@ -153,7 +153,7 @@ class FixturesTest(unittest.TestCase):
         self.assertEqual(found, [("a", True), ("b", False), ("c", True)])
 
     def test_heavy_fixtures_stay_off_the_mac_here(self) -> None:
-        names = mac_night.fixtures()
+        names = mac_checks.fixtures(heavy=False)
         self.assertGreater(len(names), 2000)
         stress = (mac_checks.REPO / "tools/mac-stress.txt").read_text(encoding="utf-8")
         heavy = [n for n in names if re.search(stress.strip(), n.split("/")[-1])]
