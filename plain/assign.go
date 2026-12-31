@@ -197,7 +197,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	var pre strings.Builder
 	saved := &pre
-	if e.needsNoCopies(x, operand) {
+	if e.needsNoCopies(x, op, operand) {
 		saved = nil
 	}
 	place, key := e.destination(x, saved)
@@ -232,42 +232,38 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	return put(place, key, right)
 }
 
-func (e *writer) needsNoCopies(x, operand ast.Expr) bool {
-	var indexes []ast.Expr
+func (e *writer) needsNoCopies(x ast.Expr, op token.Token, operand ast.Expr) bool {
+	if operand != nil && e.callsTheProgram(operand) && (op != token.ASSIGN || !e.ownVariables(x)) {
+		return false
+	}
 	for {
 		switch v := ast.Unparen(x).(type) {
 		case *ast.SelectorExpr:
 			x = v.X
 			continue
 		case *ast.IndexExpr:
-			if e.isMap(v.X) {
+			if e.isMap(v.X) || e.callsTheProgram(v.Index) {
 				return false
 			}
-			indexes = append(indexes, v.Index)
 			x = v.X
 			continue
 		}
-		break
+		return e.object(x) != nil
 	}
-	root := e.object(x)
-	if root == nil || operand != nil && e.callsTheProgram(operand) {
-		return false
-	}
-	for _, index := range indexes {
-		if e.callsTheProgram(index) || e.uses(index, root) {
+}
+
+func (e *writer) ownVariables(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		v, ok := e.TypesInfo.Uses[id].(*types.Var)
+		if ok && !v.IsField() && (v.Parent() == e.Package.Types.Scope() || v.Pkg() != e.Package.Types || e.shared(v) || e.owners[v]) {
 			return false
 		}
 	}
 	return true
-}
-
-func (e *writer) uses(x ast.Expr, obj types.Object) bool {
-	for n := range ast.Preorder(x) {
-		if id, ok := n.(*ast.Ident); ok && e.TypesInfo.Uses[id] == obj {
-			return true
-		}
-	}
-	return false
 }
 
 func (e *writer) callsTheProgram(x ast.Expr) bool {
@@ -277,7 +273,7 @@ func (e *writer) callsTheProgram(x ast.Expr) bool {
 			continue
 		}
 		fn := e.callee(c)
-		if fn == nil || fn.Pkg() == nil || fn.Signature().Recv() != nil || e.local[fn.Pkg().Path()] != "" {
+		if fn == nil || fn.Pkg() == nil || fn.Pkg() == e.Package.Types || fn.Signature().Recv() != nil || e.local[fn.Pkg().Path()] != "" {
 			return true
 		}
 		for _, arg := range c.Args {

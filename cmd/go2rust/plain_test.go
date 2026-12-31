@@ -826,7 +826,7 @@ func TestPlainItemsStandApart(t *testing.T) {
 	}
 	got := readTree(t, out)["src/main.rs"]
 	for _, want := range []string{
-		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\n\nconst ",
+		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\nuse std::env;\n\nconst ",
 		";\nconst SECOND: &str = \">\"; // the end\n\n#[derive(",
 		"}\n\nfn main() {",
 	} {
