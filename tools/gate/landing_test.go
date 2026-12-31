@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+func commitTo(t *testing.T, repo, message string, files map[string]string, parents ...string) string {
+	t.Helper()
+	write(t, repo, files)
+	git := func(input string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Stdin = repo, strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("", "add", "-A")
+	text := "tree " + git("", "write-tree") + "\n"
+	for _, p := range parents {
+		text += "parent " + p + "\n"
+	}
+	who := "Example <example@example.org> 1234567890 +0000\n"
+	return git(text+"author "+who+"committer "+who+"\n"+message+"\n", "hash-object", "-w", "-t", "commit", "--stdin")
+}
+
 func TestLandingBoundary(t *testing.T) {
 	g := gate{repo: t.TempDir()}
 	git := func(args ...string) string {
@@ -23,21 +45,7 @@ func TestLandingBoundary(t *testing.T) {
 	git("init", "-q")
 	commit := func(files map[string]string, parents ...string) string {
 		t.Helper()
-		write(t, g.repo, files)
-		git("add", "-A")
-		text := "tree " + git("write-tree") + "\n"
-		for _, p := range parents {
-			text += "parent " + p + "\n"
-		}
-		who := "Example <example@example.org> 1234567890 +0000\n"
-		cmd := exec.Command("git", "hash-object", "-w", "-t", "commit", "--stdin")
-		cmd.Dir = g.repo
-		cmd.Stdin = strings.NewReader(text + "author " + who + "committer " + who + "\ntrial\n")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return commitTo(t, g.repo, "trial", files, parents...)
 	}
 	const file = "tools/gate/verdicts.tsv"
 	const program = everydayPrograms + "/handwritten/hello/main.go"
@@ -205,20 +213,18 @@ func TestOnlyAnotherSessionApprovesWhatWaits(t *testing.T) {
 	for _, test := range []struct {
 		name, commit, session, state string
 		messages                     []string
-		behind                       int
 		approved                     bool
 	}{
-		{"another session", commit, read, "pending", []string{signed, signed}, 0, true},
-		{"the session that wrote it", commit, wrote, "pending", []string{signed}, 0, false},
-		{"one of the sessions that wrote it", commit, read, "pending", []string{signed, signed + "Agent-Session-Id: " + read}, 0, false},
-		{"no session", commit, read, "pending", []string{"Change"}, 0, false},
-		{"no session beside one", commit, read, "pending", []string{signed, "Change"}, 0, false},
-		{"already passed", commit, read, "success", []string{signed}, 0, false},
-		{"refused", commit, read, "failure", []string{signed}, 0, false},
-		{"master moved", commit, read, "pending", []string{signed}, 1, false},
-		{"nothing to land", commit, read, "pending", nil, 0, false},
-		{"part of a commit", "aaaaaaa", read, "pending", []string{signed}, 0, false},
-		{"part of a session", commit, "99999999", "pending", []string{signed}, 0, false},
+		{"another session", commit, read, "pending", []string{signed, signed}, true},
+		{"the session that wrote it", commit, wrote, "pending", []string{signed}, false},
+		{"one of the sessions that wrote it", commit, read, "pending", []string{signed, signed + "Agent-Session-Id: " + read}, false},
+		{"no session", commit, read, "pending", []string{"Change"}, false},
+		{"no session beside one", commit, read, "pending", []string{signed, "Change"}, false},
+		{"already passed", commit, read, "success", []string{signed}, false},
+		{"refused", commit, read, "failure", []string{signed}, false},
+		{"nothing to land", commit, read, "pending", nil, false},
+		{"part of a commit", "aaaaaaa", read, "pending", []string{signed}, false},
+		{"part of a session", commit, "99999999", "pending", []string{signed}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			bin := t.TempDir()
@@ -226,7 +232,7 @@ func TestOnlyAnotherSessionApprovesWhatWaits(t *testing.T) {
 			for i, message := range test.messages {
 				compared = append(compared, map[string]any{"sha": fmt.Sprint(i), "commit": map[string]string{"message": message}})
 			}
-			commits, err := json.Marshal(map[string]any{"commits": compared, "behind_by": test.behind})
+			commits, err := json.Marshal(map[string]any{"commits": compared})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -304,5 +310,108 @@ esac
 				}
 			})
 		}
+	}
+}
+
+func TestAYesFollowsTheSameChange(t *testing.T) {
+	const reader = "99999999-2222-3333-4444-555555555555"
+	const larger, fails, changes = "makes a program larger", "would land while master fails", "changes the gate"
+	repo := t.TempDir()
+	git := func(dir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git(repo, "init", "-q")
+	first := map[string]string{"a.go": "one\n\ttwo\nthree\n", "b.bin": "\x00\x01", "other": "x"}
+	moved := map[string]string{"other": "y"}
+	change := map[string]string{"a.go": "one\n\ttwo\nthree\nfour\n", "b.bin": "\x00\x02"}
+	older := commitTo(t, repo, "older", first)
+	approved := commitTo(t, repo, "change", change, older)
+	master := commitTo(t, repo, "master", map[string]string{"a.go": first["a.go"], "b.bin": first["b.bin"], "other": "y"}, older)
+	same := commitTo(t, repo, "change", change, master)
+	reworded := commitTo(t, repo, "another reason", change, master)
+	further := commitTo(t, repo, "change", map[string]string{"a.go": "one\n\ttwo\nthree\nfour\nfive\n"}, master)
+	indented := commitTo(t, repo, "change", map[string]string{"a.go": "one\n\ttwo\nthree\n\tfour\n"}, master)
+	binary := commitTo(t, repo, "change", map[string]string{"a.go": change["a.go"], "b.bin": "\x00\x03"}, master)
+	landed := commitTo(t, repo, "reverted", first, approved)
+	again := commitTo(t, repo, "change", change, landed)
+	write(t, repo, moved)
+
+	verdict, err := filepath.Abs("verdict.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name, base, commit, scope, result, attempt string
+		grew, asked, red                           string
+		state, says                                string
+	}{
+		{"nothing to ask", master, same, "code", "success", "1", "", "", "success", "success", "Passed"},
+		{"documents", master, same, "docs", "skipped", "1", "", "", "failure", "success", "Passed"},
+		{"a part refused it", master, same, "code", "failure", "1", "true", larger, "success", "failure", "Refused"},
+		{"it grew", master, same, "code", "success", "1", "true", "", "success", "pending", larger},
+		{"it changes the gate", master, same, "judge", "success", "1", "", "", "failure", "pending", changes},
+		{"it was judged again", master, same, "code", "success", "2", "", "", "success", "pending", "was judged more than once"},
+		{"master began to fail", master, same, "code", "success", "1", "", "", "failure", "pending", fails},
+		{"nobody can tell whether master fails", master, same, "code", "success", "1", "", "", "", "", ""},
+		{"it grew and has a yes for that", master, same, "code", "success", "1", "true", larger, "success", "success", reader},
+		{"it changes the gate and has a yes for that", master, same, "judge", "success", "1", "", changes, "success", "success", reader},
+		{"it has a yes for more than it needs", master, same, "code", "success", "1", "true", fails + ", " + larger, "success", "success", reader},
+		{"it has a yes only for landing while master fails", master, same, "code", "success", "1", "true", fails, "success", "pending", larger},
+		{"master began to fail after the yes", master, same, "code", "success", "1", "true", larger, "failure", "pending", fails + ", " + larger},
+		{"its message changed after the yes", master, reworded, "code", "success", "1", "true", larger, "success", "pending", larger},
+		{"it went further after the yes", master, further, "code", "success", "1", "true", larger, "success", "pending", larger},
+		{"only its indentation changed after the yes", master, indented, "code", "success", "1", "true", larger, "success", "pending", larger},
+		{"only a binary file changed after the yes", master, binary, "code", "success", "1", "true", larger, "success", "pending", larger},
+		{"it landed with its yes and was taken out", landed, again, "code", "success", "1", "true", larger, "success", "pending", larger},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin, checkout := t.TempDir(), filepath.Join(t.TempDir(), "checkout")
+			git(repo, "update-ref", "refs/heads/base", test.base)
+			git(repo, "clone", "-q", "--depth=1", "--branch=base", "file://"+filepath.ToSlash(repo), checkout)
+			runs, err := json.Marshal(map[string]any{"workflow_runs": []map[string]any{
+				{"display_title": "Approve " + approved},
+				{"display_title": "Approve " + strings.Repeat("0", 40) + " by " + reader},
+				{"display_title": "Approve " + approved + " by " + reader},
+			}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			asked := `[{"context":"gate","state":"success","description":"Approved"}]`
+			if test.asked != "" {
+				asked = fmt.Sprintf(`[{"context":"gate","state":"success","description":"Approved"},{"context":"gate","state":"pending","description":%q}]`, "Waits for a yes, because it "+test.asked)
+			}
+			write(t, bin, map[string]string{"approvals": string(runs), "asked": asked, "gh": `#!/bin/sh
+case "$2" in
+  *workflows/approve.yml/*branch=master*status=success*) jq -r "$4" "$BIN/approvals" ;;
+  *workflows/ci.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;
+  *workflows/*) ;;
+  *commits/*/statuses*) jq -r "$4" "$BIN/asked" ;;
+  */statuses/$COMMIT) echo "$6|$8" > "$BIN/posted" ;;
+  *) exit 1 ;;
+esac
+`})
+			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", verdict, test.commit)
+			cmd.Dir = checkout
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "BIN="+bin, "RED="+test.red, "COMMIT="+test.commit,
+				"GITHUB_REPOSITORY=o/r", "GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_RUN_ATTEMPT="+test.attempt, "GITHUB_RUN_ID=1", "GITHUB_SERVER_URL=url", "GITHUB_STEP_SUMMARY="+filepath.Join(bin, "summary"),
+				"POST=true", "PLAN=success", "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
+			log, err := cmd.CombinedOutput()
+			if passes := test.state == "success" || test.state == "pending"; (err == nil) != passes {
+				t.Errorf("it passes should be %t: %v, %s", passes, err, log)
+			}
+			posted, err := os.ReadFile(filepath.Join(bin, "posted"))
+			state, says, _ := strings.Cut(strings.TrimSpace(string(posted)), "|")
+			if (err == nil) != (test.state != "") || state != "state="+test.state && test.state != "" || !strings.Contains(says, test.says) {
+				t.Errorf("it posted %q, want %s with %q: %s", posted, test.state, test.says, log)
+			}
+		})
 	}
 }
