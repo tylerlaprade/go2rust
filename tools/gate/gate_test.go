@@ -109,6 +109,7 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 		{"another name", sevenInGo, rust(seven), rust(strings.ReplaceAll(seven, "total", "_t117")), []string{"names that aren't in its Go"}},
 		{"another name inside a macro's call", sevenInGo, rust(strings.Replace(seven, `"{total}"`, `"{}", { let total = 8; total - 1 }`, 1)), rust(strings.Replace(seven, `"{total}"`, `"{}", { let _t1 = 8; _t1 - 1 }`, 1)), []string{"names that aren't in its Go"}},
 		{"a lost comment", "// Keep this!\n" + sevenInGo, rust("// Keep this!\n" + seven), rust(seven), []string{lost}},
+		{"a comment lost for one found", "// One\n// Two\n" + sevenInGo, rust("// One\n" + seven), rust("// Two\n" + seven), []string{lost}},
 		{"one lost copy", "// Again\n// Again\n" + sevenInGo, rust("// Again\n// Again\n" + seven), rust("// Again\n" + seven), []string{lost}},
 		{"comment punctuation", "// Careful!\n" + sevenInGo, rust("// Careful!\n" + seven), rust("// Careful\n" + seven), []string{generated, lost}},
 		{"comment swap", "// again\n// Try again now\n" + sevenInGo, rust("// again\n// Try again now\n" + seven), rust("// Try again now\n// again\n" + seven), nil},
@@ -170,8 +171,67 @@ func TestAPackageFromOutsideCounts(t *testing.T) {
 		return s
 	}
 	before, now := measured(inside), measured(outside)
-	if before.outside != 0 || now.outside != 1 || len(now.growthFrom(before, 0)) != 1 {
-		t.Errorf("%d packages came from outside and then %d", before.outside, now.outside)
+	if len(before.outside) != 0 || !slices.Equal(now.outside, []string{"libc"}) || len(now.growthFrom(before, 0)) != 1 {
+		t.Errorf("%q came from outside and then %q", before.outside, now.outside)
+	}
+	if swapped := now.growthFrom(size{tokens: now.tokens, lines: now.lines, libraryLines: now.libraryLines, outside: []string{"other"}}, 0); len(swapped) != 1 {
+		t.Errorf("another package from outside took the place of one, and it gained %v", swapped)
+	}
+}
+
+func TestOneProgramIsJudged(t *testing.T) {
+	g := testGate(t)
+	module := t.TempDir()
+	write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.24\n", "main.go": helloInGo})
+	p := program{name: "sample", module: module, inModule: "."}
+	inGo, err := g.buildGo(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wrong := strings.Replace(hello, "hello world", "hello", 1)
+	longer := strings.Replace(wrong, "}", "    println!();\n}", 1)
+	untranslated := errors.New("it isn't translated")
+	for _, test := range []struct {
+		name                    string
+		before, now             map[string]string
+		failedBefore, failedNow error
+		behavior                string
+		refused, grew, measured bool
+	}{
+		{"it stayed right", rust(hello), rust(hello), nil, nil, "right", false, false, true},
+		{"it became wrong", rust(hello), rust(wrong), nil, nil, "wrong", true, false, true},
+		{"it stayed wrong", rust(wrong), rust(wrong), nil, nil, "wrong, as before", false, false, true},
+		{"it stayed wrong and grew", rust(wrong), rust(longer), nil, nil, "wrong, as before", false, true, true},
+		{"it was fixed and grew", rust("fn main() {}\n"), rust(hello), nil, nil, "right", false, true, true},
+		{"it no longer compiles", rust(hello), rust("fn main() { nothing() }\n"), nil, nil, "wrong", true, false, true},
+		{"it is no longer translated", rust(hello), nil, nil, untranslated, "wrong", true, false, false},
+		{"it is translated by neither", nil, nil, untranslated, untranslated, "wrong, as before", false, false, false},
+		{"it is translated now", nil, rust(hello, "sample/vendor/a.rs", hello), untranslated, nil, "right", false, false, false},
+		{"it is translated now with a library over its limit", nil, rust(hello, "sample/vendor/a.rs", hello+hello), untranslated, nil, "right", false, true, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			side := func(files map[string]string) *translator {
+				out := t.TempDir()
+				write(t, out, files)
+				return &translator{outputs: out, target: t.TempDir(), cache: t.TempDir(), standalone: true}
+			}
+			r, problem, grown, err := g.judgeProgram(side(test.before), side(test.now), p, &inGo, test.failedBefore, test.failedNow, 3)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if r.behavior != test.behavior || r.measured != test.measured || (problem != "") != test.refused || (len(grown) > 0) != test.grew {
+				t.Errorf("it is %q, measured: %t, refused for %q, and gained %v", r.behavior, r.measured, problem, grown)
+			}
+		})
+	}
+}
+
+func TestOnlyWhatWasWrittenCanFailToCompile(t *testing.T) {
+	for id, written := range map[string]bool{"path+file:///out#sample@0.1.0": true, "registry+https://github.com/rust-lang/crates.io-index#libc@0.2.0": false} {
+		message := fmt.Sprintf(`{"reason":"compiler-message","package_id":%q,"message":{"level":"error","rendered":"no"}}`, id)
+		if got := errorsIn([]byte(message)) != ""; got != written {
+			t.Errorf("an error in %s counts against the program: %t", id, got)
+		}
 	}
 }
 

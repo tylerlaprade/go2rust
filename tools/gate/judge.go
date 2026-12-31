@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strings"
 	"sync"
@@ -142,6 +143,13 @@ func (g *gate) judgeProgram(before, now *translator, p program, inGo *golang, fa
 		}
 		r.measured = true
 		grown = r.now.growthFrom(r.before, limit)
+	} else if failedNow == nil {
+		if r.now, err = g.sizeOf(now, p); err != nil {
+			return r, "", nil, err
+		}
+		r.before = r.now
+		r.before.libraryLines = limit
+		grown = r.now.growthFrom(r.before, limit)
 	}
 	if wrong == "" {
 		return r, "", grown, nil
@@ -188,9 +196,13 @@ func (g *gate) sizeOf(t *translator, p program) (size, error) {
 		return s, err
 	}
 	locked, err := os.ReadFile(filepath.Join(t.output(p), "Cargo.lock"))
-	s.outside = bytes.Count(locked, []byte("\nsource = "))
+	for _, one := range packageFromOutside.FindAllSubmatch(locked, -1) {
+		s.outside = append(s.outside, string(one[1]))
+	}
 	return s, err
 }
+
+var packageFromOutside = regexp.MustCompile(`(?m)^name = "(.+)"\nversion = .+\nsource = `)
 
 func judgeFile(file string) bool {
 	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".github/workflows/approve.yml" || file == ".devcli.toml" || file == "tools/land"
@@ -326,7 +338,7 @@ func (v verdict) table() string {
 		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
 		for _, n := range [][2]int{
 			{r.before.tokens, r.now.tokens}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)},
-			{len(r.before.comments), len(r.now.comments)}, {r.before.libraryLines, r.now.libraryLines}, {r.before.outside, r.now.outside},
+			{len(r.before.comments), len(r.now.comments)}, {r.before.libraryLines, r.now.libraryLines}, {len(r.before.outside), len(r.now.outside)},
 		} {
 			if n[0] == n[1] {
 				fmt.Fprintf(&t, " %d |", n[1])

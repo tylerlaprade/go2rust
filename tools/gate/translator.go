@@ -13,15 +13,14 @@ import (
 )
 
 type translator struct {
-	commit, source, binary, cache, runtime, outputs, target string
-	golang                                                  []string
-	besideTheGo, standalone                                 bool
+	source, binary, cache, runtime, outputs, target string
+	golang                                          []string
+	besideTheGo, standalone                         bool
 }
 
 func (g *gate) translatorAt(commit, name string) (*translator, error) {
 	base := filepath.Join(g.work, name)
 	t := &translator{
-		commit: commit,
 		source: filepath.Join(base, "source"), binary: filepath.Join(base, executable("go2rust")),
 		cache: filepath.Join(base, "cache"), outputs: filepath.Join(base, "programs"), target: filepath.Join(base, "target"),
 	}

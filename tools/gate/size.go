@@ -17,8 +17,8 @@ import (
 )
 
 type size struct {
-	tokens, lines, libraryLines, outside int
-	names, comments, missing             []string
+	tokens, lines, libraryLines       int
+	names, comments, missing, outside []string
 }
 
 type growth struct {
@@ -32,12 +32,18 @@ func (s size) growthFrom(before size, libraryLimit int) []growth {
 	for _, g := range []growth{
 		{what: "tokens", was: before.tokens, is: s.tokens},
 		{what: "lines", was: before.lines, is: s.lines},
-		{what: "packages from outside its folder", was: before.outside, is: s.outside},
 		{what: "names that aren't in its Go", was: len(before.names), is: len(s.names), added: added(before.names, s.names)},
 		{what: "comments that aren't in its Go", was: len(before.comments), is: len(s.comments), added: added(before.comments, s.comments)},
-		{what: "comments of its Go left out", was: len(before.missing), is: len(s.missing), added: added(before.missing, s.missing)},
 	} {
 		if g.is > g.was {
+			grown = append(grown, g)
+		}
+	}
+	for _, g := range []growth{
+		{what: "comments of its Go left out", was: len(before.missing), is: len(s.missing), added: added(before.missing, s.missing)},
+		{what: "packages from outside its folder", was: len(before.outside), is: len(s.outside), added: added(before.outside, s.outside)},
+	} {
+		if len(g.added) > 0 {
 			grown = append(grown, g)
 		}
 	}
@@ -132,10 +138,11 @@ func errorsIn(messages []byte) string {
 	var all []string
 	for line := range bytes.Lines(messages) {
 		var message struct {
-			Reason  string
-			Message struct{ Level, Rendered string }
+			Reason    string
+			PackageID string `json:"package_id"`
+			Message   struct{ Level, Rendered string }
 		}
-		if json.Unmarshal(line, &message) == nil && message.Reason == "compiler-message" && message.Message.Level == "error" {
+		if json.Unmarshal(line, &message) == nil && message.Reason == "compiler-message" && strings.HasPrefix(message.PackageID, "path+file:") && message.Message.Level == "error" {
 			all = append(all, message.Message.Rendered)
 		}
 	}
