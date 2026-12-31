@@ -9,9 +9,9 @@ import (
 )
 
 type lending struct {
-	lent, mutable, kept map[*types.Var]bool
-	owning              map[*types.Func]bool
-	whole               map[*types.Named]bool
+	borrowing, mutable, kept map[*types.Var]bool
+	owning                   map[*types.Func]bool
+	whole                    map[*types.Named]bool
 }
 
 type lender struct {
@@ -32,7 +32,7 @@ type pointerUse struct {
 
 func planLending(pkgs []*packages.Package) *lending {
 	l := &lender{
-		lending: &lending{lent: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, whole: map[*types.Named]bool{}},
+		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, whole: map[*types.Named]bool{}},
 		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
 		uses: map[*types.Var][]*ast.Ident{}, returns: map[*types.Func][]*ast.ReturnStmt{}, starts: map[*types.Var]ast.Expr{}, within: map[*ast.ReturnStmt]*types.Func{},
 	}
@@ -91,11 +91,11 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 			fn := p.TypesInfo.Defs[v.Name].(*types.Func)
 			sig := fn.Signature()
 			if recv := sig.Recv(); recv != nil && l.recordPointer(recv.Type()) {
-				l.lent[recv] = true
+				l.borrowing[recv] = true
 			}
 			for param := range sig.Params().Variables() {
 				if l.recordPointer(param.Type()) && !sig.Variadic() {
-					l.lent[param] = true
+					l.borrowing[param] = true
 				}
 			}
 			if v.Body == nil {
@@ -146,11 +146,11 @@ func (l *lender) settle() {
 				changed = true
 			}
 		}
-		for v := range l.lent {
+		for v := range l.borrowing {
 			for _, id := range l.uses[v] {
 				use := l.use(v.Pkg(), id)
-				if !use.fine || use.returned || use.to != nil && !l.lent[use.to] {
-					drop(l.lent, v)
+				if !use.fine || use.returned || use.to != nil && !l.borrowing[use.to] {
+					drop(l.borrowing, v)
 				}
 			}
 		}
@@ -160,7 +160,7 @@ func (l *lender) settle() {
 			}
 			for _, id := range l.uses[v] {
 				use := l.use(v.Pkg(), id)
-				if !use.fine || use.returned && !l.returnsWhole(id) || use.to != nil && !l.lent[use.to] {
+				if !use.fine || use.returned && !l.returnsWhole(id) || use.to != nil && !l.borrowing[use.to] {
 					drop(l.kept, v)
 				}
 			}
@@ -181,7 +181,7 @@ func (l *lender) settle() {
 	for changed := true; changed; {
 		changed = false
 		for v, ids := range l.uses {
-			if l.mutable[v] || !l.lent[v] && !l.kept[v] {
+			if l.mutable[v] || !l.borrowing[v] && !l.kept[v] {
 				continue
 			}
 			for _, id := range ids {
@@ -216,7 +216,7 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 		for _, obj := range p.TypesInfo.Defs {
 			switch v := obj.(type) {
 			case *types.Var:
-				see(v.Type(), l.lent[v] || l.kept[v])
+				see(v.Type(), l.borrowing[v] || l.kept[v])
 			case *types.Func:
 				for result := range v.Signature().Results().Variables() {
 					see(result.Type(), l.owning[v])
@@ -301,7 +301,7 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 		return l.covered(pkg, v.X)
 	case *ast.Ident:
 		obj, _ := l.info[pkg].ObjectOf(v).(*types.Var)
-		return l.lent[obj] || l.kept[obj]
+		return l.borrowing[obj] || l.kept[obj]
 	case *ast.CallExpr:
 		return l.owning[l.called(pkg, v)]
 	case *ast.UnaryExpr:
@@ -311,7 +311,7 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 			}
 		}
 		if to := l.argument(pkg, v); to != nil {
-			return l.lent[to]
+			return l.borrowing[to]
 		}
 		return l.returnsWhole(v)
 	}
@@ -377,7 +377,7 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 			}
 			if method, ok := l.info[pkg].Selections[sel].Obj().(*types.Func); ok {
 				recv := method.Signature().Recv()
-				if _, pointer := recv.Type().(*types.Pointer); pointer && !l.lent[recv] || !l.isCalled(sel) {
+				if _, pointer := recv.Type().(*types.Pointer); pointer && !l.borrowing[recv] || !l.isCalled(sel) {
 					return false
 				}
 				break
@@ -391,7 +391,7 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 		if _, back := l.parents[address].(*ast.ReturnStmt); back && at == ast.Node(id) {
 			continue
 		}
-		if to := l.argument(pkg, address); to == nil || !l.lent[to] {
+		if to := l.argument(pkg, address); to == nil || !l.borrowing[to] {
 			return false
 		}
 	}

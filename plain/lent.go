@@ -165,10 +165,10 @@ func (e *writer) changeable(v types.Object) string {
 
 func (e *writer) holdsReference(x ast.Expr) bool {
 	obj, _ := e.object(x).(*types.Var)
-	return obj != nil && e.lent[obj] || e.borrowed(x) == byRef
+	return obj != nil && e.borrowing[obj] || e.borrowed(x) == byRef
 }
 
-func (e *writer) lend(x ast.Expr, to *types.Var) string {
+func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	place := pointee(x)
 	if e.holdsReference(place) {
 		return e.expr(place)
@@ -184,7 +184,7 @@ func (e *writer) whole(p ast.Expr) string {
 	return e.expr(place)
 }
 
-func (j *judge) mentions(x ast.Expr, place ast.Expr) bool {
+func (j *judge) readsRootOf(x ast.Expr, place ast.Expr) bool {
 	root, _ := j.rootOf(place)
 	for n := range ast.Preorder(x) {
 		if id, ok := n.(*ast.Ident); ok && root != nil && j.TypesInfo.ObjectOf(id) == root {
@@ -212,7 +212,7 @@ func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
 			continue
 		}
 		for k, place := range changed {
-			held := e.mentions(x, place)
+			held := e.readsRootOf(x, place)
 			if k < receiver {
 				held = false
 				for _, inner := range e.changesWithin(x) {
