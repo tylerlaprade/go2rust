@@ -18,6 +18,7 @@ var (
 	anyMark       = regexp.MustCompile("/\\*\x01[^*]*\\*/")
 	goDirective   = regexp.MustCompile(`^(?:[a-z0-9]+:[a-z0-9]|line |extern |export )`)
 	rustDocMarker = regexp.MustCompile(`^[/!]`)
+	listItem      = regexp.MustCompile(`^ {0,3}(?:[-*+]|[0-9]+[.)]) +[^ ]`)
 )
 
 type commentPlace struct {
@@ -418,35 +419,81 @@ func (c *goComment) rust(marker string) string {
 		}
 		return b.String()
 	}
-	indented := func(i int) bool {
-		text := strings.TrimPrefix(bodies[i], " ")
-		return strings.HasPrefix(text, "\t") || strings.HasPrefix(text, "    ")
-	}
-	inBlock := false
-	for i, body := range bodies {
-		if goDirective.MatchString(body) {
-			b.WriteString("//" + body + "\n")
-			continue
-		}
-		continues := indented(i)
-		for j := i; inBlock && !continues && j < len(bodies) && strings.TrimSpace(bodies[j]) == ""; j++ {
-			continues = j+1 < len(bodies) && indented(j+1)
-		}
-		if continues != inBlock {
-			fence := "```"
-			if continues {
-				fence += "text"
+	texts := docTexts(bodies)
+	code := codeLines(texts)
+	for i := 0; i < len(texts); i++ {
+		switch {
+		case goDirective.MatchString(bodies[i]):
+			b.WriteString("//" + bodies[i] + "\n")
+		case code[i]:
+			end := i
+			for end < len(texts) && code[end] {
+				end++
 			}
-			b.WriteString(marker + " " + fence + "\n")
-			inBlock = continues
+			indent := sharedIndent(texts[i:end])
+			b.WriteString(marker + " ```text\n")
+			for _, text := range texts[i:end] {
+				b.WriteString(docLine(marker, strings.TrimPrefix(text, indent)))
+			}
+			b.WriteString(marker + " ```\n")
+			i = end - 1
+		default:
+			b.WriteString(docLine(marker, texts[i]))
 		}
-		if body != "" && !strings.HasPrefix(body, " ") && !strings.HasPrefix(body, "\t") {
-			body = " " + body
-		}
-		b.WriteString(marker + body + "\n")
-	}
-	if inBlock {
-		b.WriteString(marker + " ```\n")
 	}
 	return b.String()
+}
+
+func docLine(marker, text string) string {
+	if text == "" {
+		return marker + "\n"
+	}
+	return marker + " " + text + "\n"
+}
+
+func docTexts(bodies []string) []string {
+	texts := make([]string, len(bodies))
+	for i, body := range bodies {
+		texts[i] = tabsAsSpaces(strings.TrimPrefix(body, " "))
+	}
+	return texts
+}
+
+func tabsAsSpaces(text string) string {
+	const width = 4
+	var b strings.Builder
+	column := 0
+	for _, r := range text {
+		if r != '\t' {
+			b.WriteRune(r)
+			column++
+			continue
+		}
+		spaces := width - column%width
+		b.WriteString(strings.Repeat(" ", spaces))
+		column += spaces
+	}
+	return b.String()
+}
+
+func codeLines(texts []string) []bool {
+	code := make([]bool, len(texts))
+	inList := false
+	last := -1
+	for i, text := range texts {
+		switch {
+		case text == "":
+			inList = false
+		case !strings.HasPrefix(text, "    "):
+			inList = listItem.MatchString(text)
+			last = -1
+		case !inList:
+			code[i] = true
+			for j := last + 1; last >= 0 && j < i; j++ {
+				code[j] = true
+			}
+			last = i
+		}
+	}
+	return code
 }
