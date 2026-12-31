@@ -85,6 +85,27 @@ func main() {
 	}
 }
 
+func TestLinesAreNotResumed(t *testing.T) {
+	out := Emit(checked(t, `package main
+import ("bufio";"os";"fmt")
+func main() {
+    file,err:=os.Open("data")
+    if err!=nil{return}
+    defer file.Close()
+    s:=bufio.NewScanner(file)
+    for range 2 {
+        for s.Scan() {
+            line:=s.Text()
+            fmt.Println(line)
+            break
+        }
+    }
+}`))
+	if len(out.Refusals) != 1 || !strings.Contains(out.Refusals[0].Reason, "read again after its loop") {
+		t.Error(out.Refusals)
+	}
+}
+
 func TestLinesEndWhereGoEnds(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "growing")
 	add := func(text string) {
