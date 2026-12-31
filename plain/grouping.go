@@ -29,15 +29,20 @@ var strengths = map[string]int{
 }
 
 func strength(list []*node, i int) int {
-	if isGroup(list[i]) || !joinsTwo(list, i) || endsParameters(list, i) || boundsTypes(list, i) {
+	if isGroup(list[i]) || !joinsTwo(list, i) || isPatternBar(list, i) || boundsTypes(list, i) {
 		return ungroupable
 	}
 	return strengths[list[i].text]
 }
 
-func endsParameters(list []*node, i int) bool {
+func isPatternBar(list []*node, i int) bool {
 	if list[i].text != "|" {
 		return false
+	}
+	for next := i + 1; next < len(list) && !isGroup(list[next]); next++ {
+		if list[next].text == "=>" {
+			return true
+		}
 	}
 	for start := i - 1; start >= 0; start-- {
 		if list[start].text == "|" {

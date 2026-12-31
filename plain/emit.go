@@ -204,7 +204,6 @@ func finish(files []File) bool {
 	for i, f := range files {
 		list, end := parse(f.Rust)
 		list = tidied(list)
-		visible(list)
 		list, vars := settled(list)
 		p.files = append(p.files, list)
 		p.variables = append(p.variables, vars...)
@@ -241,6 +240,9 @@ func finish(files []File) bool {
 		files[i].Rust = b.String() + ends[i]
 		if f.Main {
 			files[i].Rust = allowed(p.named()) + files[i].Rust
+			if p.matchesOnNames() {
+				files[i].Rust = "#![deny(unreachable_patterns)]\n" + files[i].Rust
+			}
 		}
 		files[i].Rust = f.start + files[i].Rust
 	}

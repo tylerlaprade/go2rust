@@ -103,14 +103,24 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 	return false
 }
 
+func (e *writer) constantName(x ast.Expr) string {
+	id, ok := x.(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	c, ok := e.TypesInfo.Uses[id].(*types.Const)
+	if !ok || c.Pkg() != e.Package.Types || !representable(c) || !types.Identical(types.Default(c.Type()), types.Default(e.typ(id))) {
+		return ""
+	}
+	e.constants[c] = true
+	return e.name(c)
+}
+
 func (e *writer) expr(x ast.Expr) string {
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
-		if id, ok := x.(*ast.Ident); ok {
-			if c, ok := e.TypesInfo.Uses[id].(*types.Const); ok && c.Pkg() == e.Package.Types && representable(c) && types.Identical(types.Default(c.Type()), types.Default(tv.Type)) {
-				e.constants[c] = true
-				return e.name(c)
-			}
+		if name := e.constantName(x); name != "" {
+			return name
 		}
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()

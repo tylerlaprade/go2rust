@@ -85,11 +85,13 @@ func matches(list []*node, texts ...string) bool {
 	return true
 }
 
-func split(list []*node) [][]*node {
+func split(list []*node) [][]*node { return splitAt(list, ",") }
+
+func splitAt(list []*node, separator string) [][]*node {
 	var parts [][]*node
 	start := 0
 	for i, n := range list {
-		if n.text == "," {
+		if n.text == separator {
 			parts = append(parts, list[start:i])
 			start = i + 1
 		}

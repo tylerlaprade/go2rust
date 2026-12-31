@@ -88,7 +88,7 @@ func TestParenthesesThatGroupNothingGo(t *testing.T) {
 		`a == (5isize.pow(b))`:              `a == 5isize.pow(b)`,
 		`a == (-1isize)`:                    `a == -1`,
 		`Vec::<Vec<T>>::new()`:              `Vec::<Vec<T>>::new()`,
-		`a + (match b { c => d })`:          `a + (match b { c => d })`,
+		`a + (match b { 1 => d })`:          `a + (match b { 1 => d })`,
 		`(a.wrapping_div(b)) + (c.d(e, f))`: `a.wrapping_div(b) + c.d(e, f)`,
 		`println!("{}", (a + (b * c)))`:     `println!("{}", a + b * c)`,
 		`(a + &(b + c)) + &d`:               `a + &(b + c) + &d`,
@@ -112,6 +112,8 @@ func TestAFunctionEndsInItsResult(t *testing.T) {
 		`{ f(a); return b; }`: `{ f(a); b }`,
 		`loop { return a; }`:  `loop { return a; }`,
 		`return { f(a); b };`: `return { f(a); b };`,
+		`match a { 1 => { return b; } _ => { return c; } } unreachable!();`: `match a { 1 => { b } _ => { c } }`,
+		`match a { 1 => { return b; } _ => {} } return c;`:                  `match a { 1 => { return b; } _ => {} } c`,
 	} {
 		got, _, _, left := translatedFrom("pub fn g(a: T, b: T, c: T) -> T { " + from + " } fn main() { g(a, b, c); }")
 		if want := "pub fn g(a: T, b: T, c: T) -> T { " + to + " } fn main() { g(a, b, c); }"; strings.Join(strings.Fields(got), " ") != want || left != "" {

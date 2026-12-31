@@ -21,7 +21,7 @@ func labelled(list []*node) bool {
 	return len(list) > 1 && strings.HasPrefix(list[0].text, "'") && list[1].text == ":"
 }
 
-var endsAtItsBlock = strings.Fields("{ if while for loop fn pub impl struct")
+var endsAtItsBlock = strings.Fields("{ if match while for loop fn pub impl struct")
 
 func statements(list []*node) [][]*node {
 	var all [][]*node
@@ -51,6 +51,15 @@ func statements(list []*node) [][]*node {
 }
 
 func branches(statement []*node) (blocks []*node, always bool) {
+	if statement[0].text == "match" {
+		arms := statement[blockIn(statement, 0)].kids
+		for i, n := range arms {
+			if n.text == "{" && arms[i-1].text == "=>" {
+				blocks = append(blocks, n)
+			}
+		}
+		return blocks, true
+	}
 	for i := 0; i < len(statement); i++ {
 		i = blockIn(statement, i)
 		if i < len(statement) {
@@ -75,7 +84,7 @@ func diverges(statement []*node) bool {
 		return true
 	case statement[0].text == "{":
 		return slices.ContainsFunc(statements(statement[0].kids), diverges)
-	case statement[0].text == "if":
+	case statement[0].text == "if" || statement[0].text == "match":
 		blocks, always := branches(statement)
 		return always && !slices.ContainsFunc(blocks, func(n *node) bool { return !diverges([]*node{n}) })
 	case statement[0].text == "loop":
@@ -98,7 +107,7 @@ func returnsAtItsEnd(body *node) {
 	switch last[0].text {
 	case "{":
 		returnsAtItsEnd(last[0])
-	case "if":
+	case "if", "match":
 		blocks, _ := branches(last)
 		for _, block := range blocks {
 			returnsAtItsEnd(block)
@@ -181,18 +190,7 @@ func isSpare(list []*node, i int) bool {
 }
 
 func standsAlone(list []*node, i int) bool {
-	before := i == 0 || list[i-1].text == "{" || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while", "in"}, list[i-1].text)
+	before := i == 0 || list[i-1].text == "{" || slices.Contains([]string{"=", ":", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", ",", ";", "return", "if", "while", "in", "match"}, list[i-1].text)
 	after := i == len(list)-1 || slices.Contains([]string{";", ",", "{"}, list[i+1].text)
 	return before && after
-}
-
-var invisible = strings.NewReplacer("\u200b", `\u{200b}`, "\u00ad", `\u{ad}`, "\u2060", `\u{2060}`)
-
-func visible(list []*node) {
-	for _, n := range list {
-		if strings.HasPrefix(n.text, `"`) {
-			n.text = invisible.Replace(n.text)
-		}
-		visible(n.kids)
-	}
 }

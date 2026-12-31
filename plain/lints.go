@@ -357,6 +357,35 @@ func ifHolding(holds func(block *node) bool) func([]*node, int) bool {
 	}
 }
 
+type arm struct {
+	pattern []*node
+	body    *node
+}
+
+func arms(list []*node, i int) []arm {
+	if list[i].text != "match" {
+		return nil
+	}
+	var all []arm
+	start := 0
+	kids := list[blockIn(list, i)].kids
+	for j, n := range kids {
+		if n.text == "=>" {
+			all = append(all, arm{kids[start:j], kids[j+1]})
+			start = j + 2
+		}
+	}
+	return all
+}
+
+func (p *program) matchesOnNames() bool {
+	return somewhere(func(list []*node, i int) bool {
+		return slices.ContainsFunc(arms(list, i), func(a arm) bool {
+			return slices.ContainsFunc(a.pattern, func(n *node) bool { return isOperand(n) && word.MatchString(n.text) && n.text != "_" })
+		})
+	})(p)
+}
+
 func nothing(block *node) bool { return len(block.kids) == 0 }
 
 func onlyAnIf(block *node) bool {
@@ -519,7 +548,7 @@ func endsInReturn(block *node) bool {
 	}
 	last := all[len(all)-1]
 	blocks, _ := branches(last)
-	return last[0].text == "return" || (last[0].text == "{" || last[0].text == "if") && slices.ContainsFunc(blocks, endsInReturn)
+	return last[0].text == "return" || slices.Contains([]string{"{", "if", "match"}, last[0].text) && slices.ContainsFunc(blocks, endsInReturn)
 }
 
 func firstLetter(name string) rune {
