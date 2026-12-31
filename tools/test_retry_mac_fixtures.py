@@ -47,11 +47,15 @@ class RetryMacFixtures(unittest.TestCase):
             self.assertFalse(any("post" in c.kwargs for c in api.call_args_list))
 
     def test_a_failure_in_a_canceled_run_is_not_hidden(self) -> None:
-        for conclusion in ("failure", "timed_out"):
+        stopped = dict(NO_MAC, name="intel", runner_id=5, steps=[{}])
+        for jobs in (
+            [NO_MAC, dict(PASSED, name="intel", conclusion="failure"), VERDICT],
+            [NO_MAC, dict(PASSED, name="intel", conclusion="timed_out")],
+            [NO_MAC, stopped, dict(VERDICT, conclusion="failure")],
+        ):
             for attempt in (1, 3):
-                jobs = [NO_MAC, dict(PASSED, conclusion=conclusion), VERDICT]
                 api = Mock(side_effect=[dict(RUN, run_attempt=attempt), {"jobs": jobs}])
-                with self.assertRaisesRegex(SystemExit, "these failed: .'linux'"):
+                with self.assertRaisesRegex(SystemExit, "failed among .'mac', 'intel'"):
                     retry(api, 9, attempt)
 
     def test_never_retry_an_unexplained_cancellation(self) -> None:

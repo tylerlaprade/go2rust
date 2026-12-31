@@ -41,14 +41,11 @@ def retry(api: Callable, run: int, attempt: int) -> None:
     if current["run_attempt"] != attempt or current["conclusion"] != "cancelled":
         return
     jobs = api(f"{path}/attempts/{attempt}/jobs?per_page=100")["jobs"]
-    checks = [
-        job
-        for job in jobs
-        if job["name"] != VERDICT and job["conclusion"] not in ("success", "skipped")
-    ]
-    failed = [job["name"] for job in checks if job["conclusion"] != "cancelled"]
-    if failed:
-        sys.exit(f"Run {run} says it was canceled, but these failed: {failed}")
+    unpassed = [job for job in jobs if job["conclusion"] not in ("success", "skipped")]
+    checks = [job for job in unpassed if job["name"] != VERDICT]
+    if any(job["conclusion"] != "cancelled" for job in unpassed):
+        names = [job["name"] for job in checks]
+        sys.exit(f"Run {run} says it was canceled, but a check failed among {names}")
     if attempt >= LAST_ATTEMPT:
         return
     if checks and all(never_got_a_machine(api, job, (NO_RUNNER,)) for job in checks):
