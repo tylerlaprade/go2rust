@@ -100,7 +100,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	s := e.expr(x)
-	if call, ok := x.(*ast.CallExpr); ok {
+	if call, ok := x.(*ast.CallExpr); ok && e.byteLetter(call) {
+		s = e.letter(call)
+	} else if ok {
 		if f, ok := call.Fun.(*ast.SelectorExpr); ok {
 			o := e.TypesInfo.Uses[f.Sel]
 			switch o.Pkg().Path() + "." + o.Name() {

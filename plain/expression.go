@@ -384,6 +384,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		if types.Identical(e.typ(x).Underlying(), e.typ(c).Underlying()) {
 			return e.value(x)
 		}
+		if e.byteLetter(c) {
+			return e.letter(c) + ".to_string()"
+		}
 		return "(" + e.value(x) + " as " + e.rust(e.typ(c)) + ")"
 	}
 	if name := e.builtin(c); name != "" {
@@ -404,6 +407,8 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}
+		case "print", "println":
+			return e.errorWords(c.Args, name == "println")
 		case "delete":
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}

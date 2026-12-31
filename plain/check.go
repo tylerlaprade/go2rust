@@ -662,7 +662,7 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if !slices.Contains([]string{"len", "cap", "append", "delete", "make"}, o.Name()) {
+		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "print", "println"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
@@ -701,12 +701,19 @@ func (j *judge) call(c *ast.CallExpr) {
 			return
 		}
 		from := j.TypesInfo.TypeOf(c.Args[0])
+		if j.byteLetter(c) {
+			return
+		}
 		if is(fun.Type, types.IsString) != is(from, types.IsString) || is(fun.Type, types.IsInteger) && is(from, types.IsFloat) || !is(fun.Type, types.IsString|types.IsInteger|types.IsFloat|types.IsBoolean) {
 			j.no(c, "no rule covers this conversion")
 		}
 		return
 	}
 	if name := j.builtin(c); name != "" {
+		if name == "print" || name == "println" {
+			j.printsPlainly(c)
+			return
+		}
 		j.manages(c, name)
 		return
 	}
