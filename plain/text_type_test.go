@@ -28,6 +28,7 @@ func main() { err := find(1); if err != nil { fmt.Println(err) }; fmt.Println(er
 		"Some(ERR_GONE)",
 		"if let Some(err) = err {",
 		"err == Some(ERR_GONE)",
+		`println!("{}", err.error())`,
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %s in %s", want, rust)

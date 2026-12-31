@@ -120,7 +120,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 	}
 	if e.failure != nil && failure(e.typ(x)) {
 		d.WriteString(form)
-		d.args = append(d.args, s+".Error()")
+		d.args = append(d.args, e.failureText(s))
 		return
 	}
 	if call, ok := x.(*ast.CallExpr); ok && e.byteLetter(call) {

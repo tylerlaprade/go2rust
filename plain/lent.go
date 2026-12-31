@@ -27,7 +27,7 @@ func pointee(x ast.Expr) ast.Expr {
 
 func (l *lending) takesPointer(method types.Object) bool {
 	fn, ok := method.(*types.Func)
-	return ok && fn.Signature().Recv() != nil && l.lentPointer(fn.Signature().Recv().Type())
+	return ok && fn != nil && fn.Signature().Recv() != nil && l.lentPointer(fn.Signature().Recv().Type())
 }
 
 func (l *lending) lendsRecord(to *types.Var) bool { return to != nil && l.lentPointer(to.Type()) }

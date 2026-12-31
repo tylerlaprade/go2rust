@@ -445,5 +445,10 @@ func (e *writer) describeOnly(x ast.Expr) string {
 	if !e.copies(e.failure) {
 		s += ".as_ref()"
 	}
-	return s + `.map_or("<nil>".to_string(), |err| err.Error())`
+	return s + `.map_or("<nil>".to_string(), |err| ` + e.failureText("err") + ")"
+}
+
+func (e *writer) failureText(s string) string {
+	method, _, _ := types.LookupFieldOrMethod(e.failure, true, e.failure.Obj().Pkg(), "Error")
+	return s + "." + e.rustName(method) + "()"
 }

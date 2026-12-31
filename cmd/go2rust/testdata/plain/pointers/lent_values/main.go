@@ -18,7 +18,7 @@ func (b *badge) size(by int) int { return b.count*10 + by }
 func (b *badge) show(text string) string { return b.name + text }
 
 func (b badge) both(by int, other *badge) string {
-	return fmt.Sprint(b.name, " ", b.count, " ", by, " ", other.name)
+	return fmt.Sprintf("%s %d %d %s", b.name, b.count, by, other.name)
 }
 
 func size(b *badge, by int) int { return b.count*10 + by }
@@ -30,7 +30,7 @@ func before(b *badge, was badge, name string) string {
 	return was.name + name
 }
 
-func after(was badge, by int) string { return fmt.Sprint(was.name, was.count, " ", by) }
+func after(was badge, by int) string { return fmt.Sprintf("%s%d %d", was.name, was.count, by) }
 
 func whole(b *badge) int { return asked(*b) }
 
