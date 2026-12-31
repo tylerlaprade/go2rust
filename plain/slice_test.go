@@ -29,9 +29,18 @@ func main(){a:=make([]int,1,3); b:=a[0:3]; p:=&b[0]; a=append(a,9); *p=7;fmt.Pri
 func TestEmptyGrowthNeedsCompilerChoice(t *testing.T) {
 	p := checked(t, `package main
 import "fmt"
-func main(){a:=make([]int,0,1); a=append(a,2,3);fmt.Println(cap(a))}`)
+func main(){a:=make([]int,0,1); a=append(a,2,3);p:=&a[0];fmt.Println(cap(a),*p)}`)
 	if len(Check(p)) == 0 {
 		t.Fatal("stack growth may change observable capacity")
+	}
+}
+
+func TestCapacityAloneSharesNothing(t *testing.T) {
+	p := checked(t, `package main
+import "fmt"
+func main(){a:=[]int{1}; a=append(a,2);fmt.Println(cap(a))}`)
+	if whys := Check(p); len(whys) != 1 || !strings.Contains(whys[0], "no rule covers this cap") {
+		t.Fatal(whys)
 	}
 }
 
