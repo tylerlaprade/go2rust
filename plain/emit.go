@@ -91,6 +91,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 			}
 		}
 	}
+	plan := planLooks(judges)
 	var files []File
 	helpers := map[string]string{}
 	var random, goInput, notice bool
@@ -98,7 +99,10 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		for v := range plan.lent {
+			e.borrows[v] = e.lentAs(v)
+		}
 		e.proveResults()
 		e.countParameters()
 		e.planSets()
@@ -273,6 +277,7 @@ func finish(files []File) bool {
 }
 
 type writer struct {
+	looks
 	draws      map[*ast.BinaryExpr]interval
 	drawn      map[types.Object]bool
 	listDraws  map[types.Object]bool
@@ -550,7 +555,11 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	prefix := e.loweredLints(d) + e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
-		args = append(args, "mut self")
+		if e.lent[sig.Recv()] {
+			args = append(args, "&self")
+		} else {
+			args = append(args, "mut self")
+		}
 	}
 	for v := range sig.Params().Variables() {
 		name := e.name(v)
@@ -562,6 +571,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		typ := e.rust(v.Type())
 		if e.byteText[v] {
 			typ = "&[u8]"
+		} else if e.lent[v] {
+			typ = e.lentType(v)
 		} else if e.dimensions[v] || e.drawn[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
@@ -574,6 +585,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	for v := range sig.Results().Variables() {
 		if e.drawn[v] {
 			results = append(results, "usize")
+		} else if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
+			results = append(results, "&'static str")
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}

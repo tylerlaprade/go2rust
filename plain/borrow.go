@@ -92,6 +92,8 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
 			args[i] = e.index(x)
+		case e.lent[e.parameter(c, x)]:
+			args[i] = e.lend(c, x)
 		case !e.lends(c, x):
 			args[i] = e.value(x)
 		case e.loans[e.object(x)]:

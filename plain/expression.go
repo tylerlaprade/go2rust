@@ -486,7 +486,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				name = e.rust(sel.Recv()) + "::" + e.name(obj)
 			} else {
 				path := sel.Index()
-				name = e.fields(e.value(f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
+				name = e.fields(e.receiverOf(c, f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
 			}
 		} else {
 			if e.local[obj.Pkg().Path()] == "" {
