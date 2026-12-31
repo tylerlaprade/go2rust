@@ -36,6 +36,7 @@ jobs:
       scope: ${{ steps.plan.outputs.scope }}
       parts: ${{ steps.select.outputs.parts }}
       reused: ${{ steps.select.outputs.reused }}
+      red: ${{ steps.red.outputs.runs }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -79,6 +80,16 @@ jobs:
               fi
             fi
           fi
+
+      - id: red
+        shell: bash
+        if: steps.plan.outputs.scope == 'code' && github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          runs=$(tools/gate/red.sh | paste -sd ' ' -)
+          echo "runs=$runs" >> "$GITHUB_OUTPUT"
+          [[ -z "$runs" ]] || echo "Master fails in $runs, so only its fix should land, with a yes from someone who did not write it" >> "$GITHUB_STEP_SUMMARY"
 
   check:
     needs: plan
@@ -146,7 +157,7 @@ jobs:
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
           REUSED: ${{ needs.plan.outputs.reused }}
-          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' || (needs.plan.outputs.scope == 'code' && github.run_attempt > 1) }}
+          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' || needs.plan.outputs.red != '' || (needs.plan.outputs.scope == 'code' && github.run_attempt > 1) }}
         run: |
           state=failure description="Refused"
           if [[ "$PLAN" == success ]]; then

@@ -71,7 +71,7 @@ for (( failures=0; SECONDS < 14400; )); do
         [[ "$posted" != success\ * ]] || exit 0
         [[ "$posted" == pending\ * ]] || { echo "Gate passed but its status is: ${posted:-missing}" >&2; exit 1; }
         cat >&2 <<EOF
-This changes the gate or makes a program larger, so it waits for a yes from a session that did not write it. That session reads the reason in the commit message and runs:
+This waits for a yes from a session that did not write it, because it changes the gate, makes a program larger, or would land while master fails. The run above says which. That session reads the reason in the commit message and runs:
   gh workflow run approve.yml -R tylerlaprade/go2rust --ref $base -f commit=$commit -f session=<its full session ID>
 Then land the same commit again:
   cw -C $CW_WORKSPACE land

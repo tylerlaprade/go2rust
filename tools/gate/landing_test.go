@@ -250,3 +250,44 @@ esac
 		})
 	}
 }
+
+func TestMasterIsRedWhenItsNewestResultFailed(t *testing.T) {
+	run := func(name, event, conclusion string) string {
+		return fmt.Sprintf(`{"html_url":%q,"event":%q,"conclusion":%q}`, name, event, conclusion)
+	}
+	for _, test := range []struct {
+		name string
+		runs []string
+		red  bool
+	}{
+		{"it passed", []string{run("new", "push", "success"), run("old", "push", "failure")}, false},
+		{"it failed", []string{run("new", "push", "failure"), run("old", "push", "success")}, true},
+		{"it failed on its daily run", []string{run("new", "schedule", "failure"), run("old", "push", "success")}, true},
+		{"it ran out of time", []string{run("new", "push", "timed_out")}, true},
+		{"it failed before a run that was replaced", []string{run("newest", "push", "cancelled"), run("new", "push", "failure")}, true},
+		{"a pull request failed", []string{run("newest", "pull_request", "failure"), run("new", "push", "success")}, false},
+		{"it never ran", nil, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin := t.TempDir()
+			write(t, bin, map[string]string{"runs": `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`, "gh": `#!/bin/sh
+case "$*" in
+  *workflows/rules.yml/*branch=master*) cat "$BIN/runs" ;;
+  *) echo '{"workflow_runs":[]}' ;;
+esac
+`})
+			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", "red.sh")
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "BIN="+bin)
+			out, err := cmd.Output()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if red := string(out) == "new\n"; red != test.red || !red && len(out) > 0 {
+				t.Errorf("red should be %t, but it printed %q", test.red, out)
+			}
+		})
+	}
+}
