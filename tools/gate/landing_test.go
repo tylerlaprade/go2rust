@@ -252,42 +252,57 @@ esac
 }
 
 func TestMasterIsRedWhenItsNewestResultFailed(t *testing.T) {
-	run := func(name, event, conclusion string) string {
-		return fmt.Sprintf(`{"html_url":%q,"event":%q,"conclusion":%q}`, name, event, conclusion)
+	run := func(id int, event, conclusion string) string {
+		return fmt.Sprintf(`{"id":%d,"html_url":"run%d","event":%q,"conclusion":%q}`, id, id, event, conclusion)
 	}
 	for _, test := range []struct {
 		name string
 		runs []string
-		red  bool
+		jobs string
+		red  string
 	}{
-		{"it passed", []string{run("new", "push", "success"), run("old", "push", "failure")}, false},
-		{"it failed", []string{run("new", "push", "failure"), run("old", "push", "success")}, true},
-		{"it failed on its daily run", []string{run("new", "schedule", "failure"), run("old", "push", "success")}, true},
-		{"it ran out of time", []string{run("new", "push", "timed_out")}, true},
-		{"it failed before a run that was replaced", []string{run("newest", "push", "cancelled"), run("new", "push", "failure")}, true},
-		{"a pull request failed", []string{run("newest", "pull_request", "failure"), run("new", "push", "success")}, false},
-		{"it never ran", nil, false},
+		{"it passed", []string{run(2, "push", "success"), run(1, "push", "failure")}, "", ""},
+		{"it failed", []string{run(2, "push", "failure"), run(1, "push", "success")}, "", "run2\n"},
+		{"it failed on its daily run", []string{run(2, "schedule", "failure"), run(1, "push", "success")}, "", "run2\n"},
+		{"it ran out of time", []string{run(2, "push", "timed_out")}, "", "run2\n"},
+		{"it failed before a run that was replaced", []string{run(2, "push", "cancelled"), run(1, "push", "failure")}, "0", "run1\n"},
+		{"it passed before a run that was replaced", []string{run(2, "push", "cancelled"), run(1, "push", "success")}, "0", ""},
+		{"a job of it hung", []string{run(2, "push", "cancelled"), run(1, "push", "success")}, "36", "run2\n"},
+		{"a pull request failed", []string{run(2, "pull_request", "failure"), run(1, "push", "success")}, "", ""},
+		{"it never ran", nil, "", ""},
+		{"GitHub doesn't answer about a cancelled run", []string{run(2, "push", "cancelled")}, "", "stops"},
+		{"GitHub doesn't answer", nil, "", "stops"},
+		{"it ended in a way GitHub added since", []string{run(2, "push", "exploded")}, "", "stops"},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			bin := t.TempDir()
-			write(t, bin, map[string]string{"runs": `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`, "gh": `#!/bin/sh
-case "$*" in
-  *workflows/rules.yml/*branch=master*) cat "$BIN/runs" ;;
-  *) echo '{"workflow_runs":[]}' ;;
+		for _, workflow := range []string{"ci.yml", "rules.yml", "go-truth.yml", "release.yml"} {
+			t.Run(test.name+" in "+workflow, func(t *testing.T) {
+				bin := t.TempDir()
+				answer := `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`
+				if test.runs == nil && test.red == "stops" {
+					answer = ""
+				}
+				write(t, bin, map[string]string{"runs": answer, "jobs": test.jobs, "gh": `#!/bin/sh
+case "$2" in
+  *workflows/$WORKFLOW/*branch=master*) [ -s "$BIN/runs" ] && jq -r "$4" "$BIN/runs" ;;
+  *workflows/*) ;;
+  *runs/2/jobs*) [ -s "$BIN/jobs" ] && cat "$BIN/jobs" ;;
+  *) exit 1 ;;
 esac
 `})
-			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			cmd := exec.Command("bash", "red.sh")
-			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "BIN="+bin)
-			out, err := cmd.Output()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if red := string(out) == "new\n"; red != test.red || !red && len(out) > 0 {
-				t.Errorf("red should be %t, but it printed %q", test.red, out)
-			}
-		})
+				if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				cmd := exec.Command("bash", "red.sh")
+				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "BIN="+bin, "WORKFLOW="+workflow)
+				out, err := cmd.Output()
+				if test.red == "stops" {
+					if err == nil {
+						t.Errorf("it went on and printed %q", out)
+					}
+				} else if err != nil || string(out) != test.red {
+					t.Errorf("it printed %q, want %q: %v", out, test.red, err)
+				}
+			})
+		}
 	}
 }
