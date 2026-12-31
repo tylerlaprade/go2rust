@@ -26,15 +26,19 @@ func lockThreads(n int) {
 	fmt.Println("all locked")
 }
 
-func ending(mode string) {
+func run(mode string) string {
 	self, err := os.Executable()
 	if err != nil {
 		panic(err)
 	}
 	out, err := exec.Command(self, mode).CombinedOutput()
 	fmt.Println(mode, err)
+	return string(out)
+}
+
+func ending(mode string) {
 	said := map[string]bool{}
-	for line := range strings.Lines(string(out)) {
+	for line := range strings.Lines(run(mode)) {
 		text, _, _ := strings.Cut(strings.TrimSpace(line), " (have")
 		for _, start := range []string{"runtime: program", "runtime: failed", "runtime: may", "fatal error: ", "all locked", "limit"} {
 			if strings.HasPrefix(text, start) && !said[text] {
@@ -62,6 +66,9 @@ func main() {
 			runtime.GOMAXPROCS(1)
 			refuse.Threads()
 			lockThreads(400)
+		case refuse.AtOnce:
+			refuse.Threads()
+			lockThreads(400)
 		}
 		return
 	}
@@ -70,6 +77,7 @@ func main() {
 	ending("lowered under the threads there are")
 	if refuse.Possible() {
 		ending(refuse.Mode)
+		run(refuse.AtOnce)
 	} else {
 		fmt.Print(refuse.Report)
 	}

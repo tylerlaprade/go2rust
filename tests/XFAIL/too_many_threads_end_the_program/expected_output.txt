@@ -12,3 +12,4 @@ refused by the system exit status 2
   runtime: failed to create new OS thread
   runtime: may need to increase max user processes (ulimit -u)
   fatal error: newosproc
+refused on several threads at once exit status 2
