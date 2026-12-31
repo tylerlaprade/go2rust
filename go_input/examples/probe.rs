@@ -106,7 +106,7 @@ fn slots() {
     } else {
         println!("Hello {name}, lets play!");
     }
-    let balance = 200;
+    let balance = 200_usize;
     for _ in 0..20 {
         prompt(&format!(
             "Enter your bet (balance = ${balance}, enter 0 to quit): "

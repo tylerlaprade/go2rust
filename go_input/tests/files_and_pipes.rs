@@ -117,7 +117,8 @@ enum Source {
 fn run(program: &Path, calls: &[&str], source: Source, typed: &[u8]) -> Outcome {
     let (stdin, mut rest): (Stdio, Box<dyn Read>) = match source {
         Source::File => {
-            let path = program.with_extension("typed");
+            let test = std::thread::current().name().map(str::to_string);
+            let path = program.with_extension(test.expect("a test's own thread"));
             std::fs::write(&path, typed).expect("a file to type from");
             let file = File::open(path).expect("the file just written");
             let shared = file.try_clone().expect("a second handle");
