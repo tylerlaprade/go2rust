@@ -51,6 +51,9 @@ func (e *writer) exit(c *ast.CallExpr) string {
 	x := c.Args[0]
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		n, _ := constant.Int64Val(constant.ToInt(k))
+		if n == int64(int32(n)) && e.keepsAName(x) {
+			return "std::process::exit(" + e.converted(e.expr(x), types.Typ[types.Int], types.Typ[types.Int32]) + ")"
+		}
 		return "std::process::exit(" + strconv.FormatInt(int64(int32(n)), 10) + ")"
 	}
 	return "std::process::exit(" + e.expr(x) + " as i32)"
@@ -78,7 +81,7 @@ type display struct {
 }
 
 func (d *display) show(e *writer, x ast.Expr, form string) {
-	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" {
+	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:
 			d.WriteString(braced(constant.StringVal(k)))
@@ -107,7 +110,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		}
 	}
 	if id, ok := x.(*ast.Ident); ok && !strings.HasPrefix(s, "r#") && s != "_" {
-		if v, ok := e.TypesInfo.Uses[id].(*types.Var); ok && s == e.rustName(v) {
+		if v := e.TypesInfo.Uses[id]; s == e.rustName(v) {
 			d.WriteString("{" + unmarked(s) + form[1:])
 			return
 		}

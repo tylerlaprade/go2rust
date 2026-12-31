@@ -106,13 +106,35 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 	return false
 }
 
-func (e *writer) constantName(x ast.Expr) string {
-	id, ok := x.(*ast.Ident)
-	if !ok {
-		return ""
+func (e *writer) namedConstant(x ast.Expr) *types.Const {
+	var id *ast.Ident
+	switch x := x.(type) {
+	case *ast.Ident:
+		id = x
+	case *ast.SelectorExpr:
+		id = x.Sel
+	default:
+		return nil
 	}
 	c, ok := e.TypesInfo.Uses[id].(*types.Const)
-	if !ok || c.Pkg() != e.Package.Types || !representable(c) || !types.Identical(types.Default(c.Type()), types.Default(e.typ(id))) {
+	if !ok || c.Pkg() == nil || c.Pkg() != e.Package.Types && e.local[c.Pkg().Path()] == "" || !representable(c) {
+		return nil
+	}
+	return c
+}
+
+func (e *writer) constantNameAs(x ast.Expr, t types.Type) string {
+	c := e.namedConstant(ast.Unparen(x))
+	if c == nil || !types.Identical(types.Default(c.Type()), t) && (!is(c.Type(), types.IsInteger) || !fits(c.Val(), t)) {
+		return ""
+	}
+	e.constants[c] = true
+	return e.constantAs(c, t)
+}
+
+func (e *writer) constantName(x ast.Expr) string {
+	c := e.namedConstant(x)
+	if c == nil || !types.Identical(types.Default(c.Type()), types.Default(e.typ(x))) {
 		return ""
 	}
 	e.constants[c] = true
@@ -122,13 +144,16 @@ func (e *writer) constantName(x ast.Expr) string {
 func (e *writer) expr(x ast.Expr) string {
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
-		if name := e.constantName(x); name != "" {
+		if name := e.constantNameAs(x, types.Default(tv.Type)); name != "" {
 			return name
 		}
 		if lit, ok := ast.Unparen(x).(*ast.BasicLit); ok && lit.Kind == token.CHAR {
 			if text := e.characterValue(lit); text != "" {
 				return text
 			}
+		}
+		if text := e.constantOperation(x, types.Default(tv.Type), e.numberInContext(x)); text != "" {
+			return text
 		}
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
@@ -294,7 +319,17 @@ func (e *writer) fields(s string, t types.Type, path []int) string {
 
 func (e *writer) index(x ast.Expr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
-		return constant.ToInt(k).ExactString()
+		text := e.constantNameAs(x, types.Default(e.typ(x)))
+		if text == "" {
+			text = e.constantOperation(x, types.Default(e.typ(x)), true)
+		}
+		switch {
+		case text == "":
+			return constant.ToInt(k).ExactString()
+		case is(e.typ(x), types.IsInteger) && types.Identical(types.Default(e.typ(x)), types.Typ[types.Uint]) || !e.namesAConstant(x):
+			return text
+		}
+		return "(" + text + " as usize)"
 	}
 	if e.unsigned[e.object(x)] || e.drawn[e.object(x)] {
 		return e.expr(x)

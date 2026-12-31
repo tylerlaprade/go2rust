@@ -34,13 +34,18 @@ func characterText(r rune) string {
 }
 
 func (e *writer) characterValue(x *ast.BasicLit) string {
+	if r, ok := e.character(x); ok && e.besideACharacter(x) {
+		return characterText(r)
+	}
+	return e.characterAs(x, types.Default(e.typ(x)))
+}
+
+func (e *writer) characterAs(x *ast.BasicLit, to types.Type) string {
 	r, ok := e.character(x)
-	t, basic := e.typ(x).Underlying().(*types.Basic)
+	t, basic := to.Underlying().(*types.Basic)
 	switch {
 	case !ok || !basic || t.Info()&types.IsInteger == 0:
 		return ""
-	case e.besideACharacter(x):
-		return characterText(r)
 	case t.Kind() == types.Uint8:
 		if r >= utf8.RuneSelf {
 			return ""
