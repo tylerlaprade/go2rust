@@ -142,7 +142,11 @@ func (e *writer) scanFailure(scanner types.Object, line string, read bool) strin
 	body += "}\n"
 	before, after := rules.CommentMark(f.test.Pos()), rules.TrailingMark(f.test.Pos(), f.test.End())
 	if !read {
-		return before + "if let Err(" + err + ") = " + line + " " + body + after
+		failed := "let Err(" + err + ") = " + line
+		if err == "_" {
+			failed = line + ".is_err()"
+		}
+		return before + "if " + failed + " " + body + after
 	}
 	return "let " + line + " = match " + line + " {\nOk(" + line + ") => " + line + ",\n" + before + "Err(" + err + ") => " + body + "};\n" + after
 }

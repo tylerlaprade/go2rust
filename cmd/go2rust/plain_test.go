@@ -561,7 +561,7 @@ func main() {
 	}
 	want := `
         // Reading a folder fails.
-        if let Err(_) = line {
+        if line.is_err() {
             // Alone in a branch.
             println!("no lines");
 `
