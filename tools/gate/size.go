@@ -17,8 +17,8 @@ import (
 )
 
 type size struct {
-	tokens, lines, libraryLines int
-	names, comments, missing    []string
+	tokens, lines, libraryLines, outside int
+	names, comments, missing             []string
 }
 
 type growth struct {
@@ -32,6 +32,7 @@ func (s size) growthFrom(before size, libraryLimit int) []growth {
 	for _, g := range []growth{
 		{what: "tokens", was: before.tokens, is: s.tokens},
 		{what: "lines", was: before.lines, is: s.lines},
+		{what: "packages from outside its folder", was: before.outside, is: s.outside},
 		{what: "names that aren't in its Go", was: len(before.names), is: len(s.names), added: added(before.names, s.names)},
 		{what: "comments that aren't in its Go", was: len(before.comments), is: len(s.comments), added: added(before.comments, s.comments)},
 		{what: "comments of its Go left out", was: len(before.missing), is: len(s.missing), added: added(before.missing, s.missing)},
@@ -40,8 +41,8 @@ func (s size) growthFrom(before size, libraryLimit int) []growth {
 			grown = append(grown, g)
 		}
 	}
-	if s.libraryLines > max(before.libraryLines, libraryLimit) {
-		grown = append(grown, growth{what: fmt.Sprintf("library lines, where %d are allowed", libraryLimit), was: before.libraryLines, is: s.libraryLines})
+	if allowed := max(before.libraryLines, min(libraryLimit, before.libraryLines*105/100)); s.libraryLines > allowed {
+		grown = append(grown, growth{what: fmt.Sprintf("library lines, where %d are allowed", allowed), was: before.libraryLines, is: s.libraryLines})
 	}
 	return grown
 }

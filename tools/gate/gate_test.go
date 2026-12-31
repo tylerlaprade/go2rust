@@ -117,8 +117,8 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 		{"padding in hello world", helloInGo, rust(hello), rust(hello + "\n#[allow(dead_code)]\nfn unused_padding(value: usize) -> usize {\n    value.wrapping_add(0)\n}\n"), []string{"tokens", "lines", "names that aren't in its Go"}},
 		{"another file", helloInGo, rust(hello), rust(hello, "sample/lib/extra.rs", hello), []string{"tokens", "lines"}},
 		{"a longer Cargo.toml", helloInGo, rust(hello), map[string]string{"sample/main.rs": hello, "sample/Cargo.toml": manifest + "\n[profile.dev]\ndebug = false\n"}, nil},
-		{"a library within its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello), nil},
-		{"a library over its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello+hello), []string{"library lines, where 3 are allowed"}},
+		{"a library no longer than it was", helloInGo, rust(hello, "sample/vendor/lib/a.rs", hello), rust(hello, "sample/vendor/other/b.rs", hello), nil},
+		{"a library over its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello+hello), []string{"library lines, where 0 are allowed"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			var gained []string
@@ -144,10 +144,34 @@ func TestALibraryStaysUnderItsLimitOrShrinks(t *testing.T) {
 		{"it is over its limit and stayed", 1100, 1050, 1100, false},
 		{"it is over its limit and shrank", 1100, 1050, 1060, false},
 		{"it had none", 0, 0, 1, true},
+		{"it had shrunk and grew a little", 400, 1050, 420, false},
+		{"it had shrunk and grew back", 400, 1050, 1000, true},
 	} {
 		if grown := (size{libraryLines: test.now}).growthFrom(size{libraryLines: test.was}, test.limit); (len(grown) > 0) != test.asks {
 			t.Errorf("%s: it gained %v, and it should ask: %t", test.name, grown, test.asks)
 		}
+	}
+}
+
+func TestAPackageFromOutsideCounts(t *testing.T) {
+	g := testGate(t)
+	inside := rust(hello, "sample/vendor/lib/Cargo.toml", "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n", "sample/vendor/lib/src/lib.rs", "")
+	inside["sample/Cargo.toml"] += "\n[dependencies]\nlib = { path = \"vendor/lib\" }\n"
+	outside := maps.Clone(inside)
+	outside["sample/Cargo.toml"] += "libc = \"0.2\"\n"
+	measured := func(files map[string]string) size {
+		base := t.TempDir()
+		write(t, base, files)
+		write(t, base, map[string]string{"go/main.go": helloInGo})
+		s, err := g.sizeOf(&translator{outputs: base, standalone: true, cache: filepath.Join(base, "cache")}, program{name: "sample", module: filepath.Join(base, "go"), inModule: "."})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	before, now := measured(inside), measured(outside)
+	if before.outside != 0 || now.outside != 1 || len(now.growthFrom(before, 0)) != 1 {
+		t.Errorf("%d packages came from outside and then %d", before.outside, now.outside)
 	}
 }
 

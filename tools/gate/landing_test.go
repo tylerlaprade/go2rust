@@ -70,7 +70,7 @@ func TestLandingBoundary(t *testing.T) {
 	for _, text := range []string{"", "a\n", "b\na\n"} {
 		check(commit(map[string]string{file: text}, base), "refuse")
 	}
-	for limits, want := range map[string]string{"x\t4\n": "judge", "x\t5\ny\t9\n": "judge", "x\t6\n": "refuse", "x\n": "refuse"} {
+	for limits, want := range map[string]string{"x\t4\n": "judge", "x\t5\ny\t9\n": "judge", "x\t6\n": "refuse", "x\n": "refuse", "y\t5\n": "refuse", "": "refuse"} {
 		check(commit(map[string]string{file: "a\nb\n", libraryLimits: limits}, base), want)
 	}
 	code := commit(map[string]string{file: "a\nb\n", libraryLimits: "x\t5\n", "rules/expr.go": "x"}, base)

@@ -180,7 +180,16 @@ func (g *gate) sizeOf(t *translator, p program) (size, error) {
 	if err != nil {
 		return size{}, err
 	}
-	return g.measure(t, p, own)
+	s, err := g.measure(t, p, own)
+	if err != nil {
+		return s, err
+	}
+	if _, err := run(command{dir: t.output(p), name: "cargo", args: []string{"generate-lockfile", "--quiet"}}); err != nil {
+		return s, err
+	}
+	locked, err := os.ReadFile(filepath.Join(t.output(p), "Cargo.lock"))
+	s.outside = bytes.Count(locked, []byte("\nsource = "))
+	return s, err
 }
 
 func judgeFile(file string) bool {
@@ -279,8 +288,8 @@ func (g *gate) plan(against, commit string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for program, limit := range is {
-		if allowed, listed := was[program]; listed && limit > allowed {
+	for program, allowed := range was {
+		if limit, listed := is[program]; !listed || limit > allowed {
 			return "", fmt.Errorf("the limit on %s's library may only go down, from %d", program, allowed)
 		}
 	}
@@ -308,16 +317,16 @@ func (g *gate) mixedCommits(against, commit string) ([]string, error) {
 func (v verdict) table() string {
 	var t strings.Builder
 	fmt.Fprintf(&t, "%s against %s\n\n", v.commit, v.against)
-	t.WriteString("| program | behavior | tokens | lines | names not in its Go | comments not in its Go | library lines |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	t.WriteString("| program | behavior | tokens | lines | names not in its Go | comments not in its Go | library lines | packages from outside |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range v.rows {
 		if !r.measured {
-			fmt.Fprintf(&t, "| %s | %s | | | | | |\n", r.name, r.behavior)
+			fmt.Fprintf(&t, "| %s | %s | | | | | | |\n", r.name, r.behavior)
 			continue
 		}
 		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
 		for _, n := range [][2]int{
 			{r.before.tokens, r.now.tokens}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)},
-			{len(r.before.comments), len(r.now.comments)}, {r.before.libraryLines, r.now.libraryLines},
+			{len(r.before.comments), len(r.now.comments)}, {r.before.libraryLines, r.now.libraryLines}, {r.before.outside, r.now.outside},
 		} {
 			if n[0] == n[1] {
 				fmt.Fprintf(&t, " %d |", n[1])

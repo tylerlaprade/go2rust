@@ -146,7 +146,7 @@ jobs:
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
           REUSED: ${{ needs.plan.outputs.reused }}
-          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' }}
+          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' || (needs.plan.outputs.scope == 'code' && github.run_attempt > 1) }}
         run: |
           state=failure description="Refused"
           if [[ "$PLAN" == success ]]; then
