@@ -537,10 +537,10 @@ func main() {
 		t.Fatal(err)
 	}
 	want := `
-        // Reading a folder fails.
-        if line.is_err() {
-            // Alone in a branch.
-            println!("no lines");
+    // Reading a folder fails.
+    if lines.error.is_some() {
+        // Alone in a branch.
+        println!("no lines");
 `
 	if got := readTree(t, out)["src/main.rs"]; !strings.Contains(got, want) {
 		t.Errorf("main.rs is\n%s", got)

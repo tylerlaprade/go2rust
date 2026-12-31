@@ -25,7 +25,7 @@ func main() {
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	for _, want := range []string{"args_os()", "let s = scan_lines(&file);", "for line in s {", "open ", "read_until"} {
+	for _, want := range []string{"args_os()", "for line in scan_lines(&file) {", "open ", "read_until"} {
 		if !strings.Contains(rendered(out), want) {
 			t.Errorf("missing %s", want)
 		}
@@ -39,9 +39,9 @@ func main() {
 
 func TestLinesReadMoreThanOnce(t *testing.T) {
 	for _, tc := range []struct{ body, loop string }{
-		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in s {"},
-		{"line:=1;fmt.Println(line,s.Text())", "for line1 in s {"},
-		{"fmt.Println(1)", "for _ in s {"},
+		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in scan_lines(&file) {"},
+		{"line:=1;fmt.Println(line,s.Text())", "for line1 in scan_lines(&file) {"},
+		{"fmt.Println(1)", "for _ in scan_lines(&file) {"},
 	} {
 		out := Emit(checked(t, `package main
 import ("bufio";"os";"fmt")

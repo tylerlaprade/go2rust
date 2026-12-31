@@ -21,13 +21,14 @@ func (e *writer) statements(list []ast.Stmt) string {
 	var b strings.Builder
 	for i := 0; i < len(list); i++ {
 		s := list[i]
-		if test, ok := s.(*ast.IfStmt); ok && e.scanTests[test] {
-			continue
-		}
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
 			if i+1 < len(list) {
 				if loop, ok := list[i+1].(*ast.ForStmt); ok {
+					if e.scansOnly(assign, loop) {
+						b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
+						continue
+					}
 					if rows := e.repeatedRows(assign, loop); rows != "" {
 						b.WriteString(rows + rules.TrailingMark(assign.Pos(), assign.End()) + rules.TrailingMark(loop.Pos(), loop.End()))
 						i++
@@ -290,6 +291,13 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
+		if _, ok := e.scanTests[v]; ok {
+			code := e.scanFailure(v)
+			if v.Else != nil {
+				code += "else " + e.stmt(v.Else)
+			}
+			return code
+		}
 		cond := e.expr(v.Cond)
 		guard := e.messageGuard(v)
 		if guard != nil {
@@ -315,16 +323,16 @@ func (e *writer) stmt(s ast.Stmt) string {
 				head = "while " + value
 			}
 		}
-		var failed, body string
+		var body string
 		if scanner := e.scannerOf(v); scanner != nil {
-			head, failed, body = e.lineLoop(v, scanner)
+			head, body = e.lineLoop(v, scanner)
 		} else {
 			body = e.body(v.Body)
 		}
 		if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
 			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 		}
-		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+failed+body+e.stmt(v.Post)+"}\n")
+		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")
 	case *ast.RangeStmt:
 		return e.loop(v)
 	case *ast.BranchStmt:

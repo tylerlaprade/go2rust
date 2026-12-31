@@ -25,13 +25,20 @@ func TestAScannersError(t *testing.T) {
 		want       []string
 	}{
 		{`"data"`, `for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{`scan_lines(&file, "data")`, "let line = match line {", "Ok(line) => line,", "Err(err) => {", `println!("reading: {err}");`, "break;", "Result<Vec<u8>, String>"}},
+if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{`let mut s = scan_lines(&file, "data");`, "for line in &mut s {", "if let Some(err) = &s.error {", `println!("reading: {err}");`, "error: Option<String>"}},
 		{`"data"`, `for s.Scan(){text:=s.Text();fmt.Println(text)}
-if err:=s.Err();err!=nil{fmt.Println(err);os.Exit(1)}`, []string{"for text in s {", "let text = match text {", "Ok(text) => text,", "std::process::exit(1)"}},
+if err:=s.Err();err!=nil{fmt.Println(err);os.Exit(1)}`, []string{"for text in &mut s {", "std::process::exit(1)"}},
 		{`"data"`, `for s.Scan(){n++}
-if s.Err()!=nil{fmt.Println("failed")}`, []string{"for line in s {", "if line.is_err() {", "break;"}},
+if s.Err()!=nil{fmt.Println("failed")}`, []string{"for _ in &mut s {", "if s.error.is_some() {"}},
+		{`"data"`, `read:
+for s.Scan(){for{break read}}
+n++
+if err:=s.Err();err!=nil{fmt.Println(err)}else{n++}`, []string{"if let Some(err) = &s.error {", "} else {"}},
+		{`"data"`, `for s.Scan(){n++}
+if err:=s.Err();err!=nil{fmt.Println("failed")}
+if s.Err()!=nil{fmt.Println(n)}`, []string{"if s.error.is_some() {"}},
 		{`os.Args[1]`, `for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file, std::env::args_os().nth(1).unwrap())", "path: impl AsRef<std::ffi::OsStr>", "Result<Vec<u8>, Vec<u8>>", `write_bytes(&[b"reading: ", &err, b"\n"]);`}},
+if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file, std::env::args_os().nth(1).unwrap())", "path: impl AsRef<std::ffi::OsStr>", "error: Option<Vec<u8>>", `write_bytes(&[b"reading: ", &err, b"\n"]);`}},
 	} {
 		out := Emit(checked(t, scanProgram(tc.path, tc.loop)))
 		if len(out.Refusals) > 0 {
@@ -44,54 +51,23 @@ if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&fi
 				t.Errorf("%s: missing %s: %s", tc.loop, want, text)
 			}
 		}
-		if strings.Contains(tc.loop, "os.Exit") && strings.Contains(text, "break;") {
-			t.Errorf("%s: %s", tc.loop, text)
-		}
 	}
 }
 
 func TestAScannersErrorIsRefusedElsewhere(t *testing.T) {
 	for _, loop := range []string{
-		`for s.Scan(){if n>3{break};n++}
-if err:=s.Err();err!=nil{fmt.Println(err)}`,
-		`read:
-for s.Scan(){for{break read}}
-if err:=s.Err();err!=nil{fmt.Println(err)}`,
-		`for s.Scan(){n++}
-n++
-if err:=s.Err();err!=nil{fmt.Println(err)}`,
-		`for s.Scan(){n++}
-if err:=s.Err();err!=nil{fmt.Println(err)}else{n++}`,
 		`for s.Scan(){n++}
 if err:=s.Err();err==nil{fmt.Println(err)}`,
 		`for s.Scan(){n++}
+if err:=s.Err();err!=nil{n++}else{fmt.Println(err)}`,
+		`for s.Scan(){n++}
 fmt.Println(s.Err())`,
-		`line:=1
-for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println(line,err)}`,
-		`Line:=1
-for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println(Line,err)}`,
+		`for s.Scan(){if s.Err()!=nil{n++}}`,
 		`if err:=s.Err();err!=nil{fmt.Println(err)}
 for s.Scan(){n++}`,
 	} {
 		if len(Check(checked(t, scanProgram(`"data"`, loop)))) == 0 {
 			t.Errorf("accepted %s", loop)
 		}
-	}
-	around := `package main
-import ("bufio";"os";"fmt")
-func main() {
-    file,err:=os.Open("data")
-    if err!=nil{return}
-    defer file.Close()
-    s:=bufio.NewScanner(file)
-    for i:=0;i<2;i++{
-    for s.Scan(){fmt.Println(i)}
-    if err:=s.Err();err!=nil{fmt.Println(err);continue}
-    }
-}`
-	if len(Check(checked(t, around))) == 0 {
-		t.Error("accepted a continue of the loop around")
 	}
 }
