@@ -68,7 +68,9 @@ Testing the translator:
 ## Working Alongside Other Sessions
 
 - Land every change to `master` with `cw land` in a workspace or `tools/land <commit hash> ...` in the shared copy. Name only the commits to land, in order. Never push directly to `master`. Land changes to the gate or its programs separately from other changes.
-- **Track new work in GitHub issues** (`gh api repos/tylerlaprade/go2rust/issues`). Before starting something, check the open pull requests and issues, and claim an issue with a comment.
+- Check open pull requests and issues for overlapping work. Agents with access to the private ledger check it for overlap and claim work only there.
+- Cloud agents without ledger access coordinate in the relevant GitHub issue or pull request. Whoever assigns them work records the assignment in the ledger.
+- Use GitHub issues to track bugs users can encounter and to coordinate with outside contributors.
 - Several sessions commit to `master`, so re-read `git log --oneline` after a pause. Build to what committed `HEAD` asserts, and check that your commit passes without another session's uncommitted edits.
 - A build cache is safe to clear without asking anyone, whoever filled it: `go clean -cache` for `~/.cache/go-build`, and old Cargo targets. Caches rebuild themselves.
 
