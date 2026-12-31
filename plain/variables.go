@@ -80,7 +80,7 @@ func (s *scope) walk(list []*node) {
 			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1
-		case matches(list[i:], "if", "let", "Some", "(", "="), matches(list[i:], "if", "let", "Err", "(", "="):
+		case matches(list[i:], "if", "let", "Some", "(", "="), matches(list[i:], "if", "let", "Err", "(", "="), matches(list[i:], "if", "let", "Ok", "(", "="):
 			s.walk(list[i+5 : block])
 			open := len(s.open)
 			s.declare(list[i+3].kids)

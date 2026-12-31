@@ -196,7 +196,7 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 
 func (e *writer) lengthOf(x ast.Expr) string {
 	if e.isArgList(x) {
-		return "std::env::args_os().count()"
+		return e.library("env") + "::args_os().count()"
 	}
 	return e.expr(x) + ".len()"
 }

@@ -10,7 +10,7 @@ func TestFileReadInAnIf(t *testing.T) {
 import "os"
 func show(a []byte){print(len(a))}
 func main(){if f,e:=os.ReadFile(os.Args[1]);e==nil{show(f)}else{print("none")}}`)
-	for _, part := range []string{"if let Ok(f) = std::fs::read(std::env::args_os().nth(1).unwrap()) {", "show(&f);", "} else {"} {
+	for _, part := range []string{"if let Ok(f) = fs::read(env::args_os().nth(1).unwrap()) {", "show(&f);", "} else {"} {
 		if !strings.Contains(text, part) {
 			t.Errorf("missing %s: %s", part, text)
 		}

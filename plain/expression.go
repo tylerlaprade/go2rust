@@ -208,7 +208,7 @@ func (e *writer) expr(x ast.Expr) string {
 		return e.sliced(v)
 	case *ast.IndexExpr:
 		if e.isArgList(v.X) {
-			return "std::env::args_os().nth(" + e.index(v.Index) + ").unwrap()"
+			return e.library("env") + "::args_os().nth(" + e.index(v.Index) + ").unwrap()"
 		}
 		if item := e.items[v]; item != "" {
 			return item
@@ -285,10 +285,6 @@ func (e *writer) expr(x ast.Expr) string {
 	case *ast.BinaryExpr:
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
-		}
-		if span, ok := e.draws[v]; ok {
-			e.random = true
-			return "fastrand::usize(" + e.name(span.low) + "..=" + e.name(span.high) + ")"
 		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
@@ -378,7 +374,7 @@ func (e *writer) index(x ast.Expr) string {
 		}
 		return "(" + text + " as usize)"
 	}
-	if e.unsigned[e.object(x)] || e.drawn[e.object(x)] {
+	if e.unsigned[e.object(x)] {
 		return e.expr(x)
 	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
@@ -519,9 +515,6 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	var name, first string
 	switch f := ast.Unparen(c.Fun).(type) {
 	case *ast.Ident:
-		if e.listDraws[e.TypesInfo.Uses[f]] {
-			return e.listDraw(c)
-		}
 		name = e.name(e.TypesInfo.Uses[f])
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]

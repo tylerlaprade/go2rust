@@ -38,8 +38,8 @@ func main() {
 		"n + HALF as i64",
 		"[0; (LIMIT * 2) as usize]",
 		"list[(HALF - 1) as usize] = HALF + 1",
-		"{LIMIT} false x! ",
-		"std::process::exit(CODE as i32)",
+		"{LIMIT} false {TEXT}! ",
+		"process::exit(CODE as i32)",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("no %q in\n%s", want, rust)

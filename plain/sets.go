@@ -81,9 +81,6 @@ func (e *writer) planSet(left, right []ast.Expr) {
 
 func (e *writer) setBinding(v types.Object) string {
 	key := e.rust(types.Unalias(v.Type()).(*types.Map).Key())
-	if e.drawn[v] {
-		return "let mut " + e.name(v) + " = HashSet::new();\n"
-	}
 	return "let mut " + e.name(v) + ": HashSet<" + key + "> = HashSet::new();\n"
 }
 

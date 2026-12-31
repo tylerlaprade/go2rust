@@ -14,6 +14,8 @@ type readerPlan struct {
 	raw   map[types.Object]bool
 	paths map[ast.Expr]bool
 	ifs   map[*ast.IfStmt]*types.Var
+
+	parsed map[*ast.CallExpr]bool
 }
 
 func (j *judge) functionName(x ast.Expr) string {
@@ -37,7 +39,7 @@ func (j *judge) object(x ast.Expr) types.Object {
 
 func (j *judge) planReader(f *ast.File) {
 	if j.reads == nil {
-		j.readerPlan = readerPlan{reads: map[*ast.AssignStmt]errorBranch{}, data: map[types.Object]bool{}, raw: map[types.Object]bool{}, paths: map[ast.Expr]bool{}, ifs: map[*ast.IfStmt]*types.Var{}}
+		j.readerPlan = readerPlan{reads: map[*ast.AssignStmt]errorBranch{}, data: map[types.Object]bool{}, raw: map[types.Object]bool{}, paths: map[ast.Expr]bool{}, ifs: map[*ast.IfStmt]*types.Var{}, parsed: map[*ast.CallExpr]bool{}}
 	}
 	for n := range ast.Preorder(f) {
 		c, ok := n.(*ast.CallExpr)
@@ -65,6 +67,18 @@ func (j *judge) planReader(f *ast.File) {
 			} else if !is(j.TypesInfo.TypeOf(c.Args[0]), types.IsString) {
 				j.no(c, "the file path is not a string")
 			}
+		case "strconv.Atoi":
+			s, b := j.checkedFirst(c)
+			test, value := j.readInHeader(c)
+			switch {
+			case test != nil && !j.addressTaken(value):
+				j.ifs[test] = value
+			case s != nil && !b.used && !j.addressTaken(b.value):
+				j.reads[s] = b
+			default:
+				continue
+			}
+			j.parsed[c] = true
 		case "strings.SplitAfter":
 			loop, ok := j.parents[c].(*ast.RangeStmt)
 			if !ok || loop.X != c || len(c.Args) != 2 || loop.Value == nil {
@@ -112,6 +126,18 @@ func (j *judge) readInHeader(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	return test, value
 }
 
+func (j *judge) addressTaken(v *types.Var) bool {
+	for id, used := range j.TypesInfo.Uses {
+		if used != v {
+			continue
+		}
+		if at, ok := j.parents[id].(*ast.UnaryExpr); ok && at.Op == token.AND {
+			return true
+		}
+	}
+	return false
+}
+
 func (j *judge) rawConversion(x ast.Expr) bool {
 	c, ok := x.(*ast.CallExpr)
 	return ok && j.TypesInfo.Types[c.Fun].IsType() && is(j.TypesInfo.TypeOf(c), types.IsString) && len(c.Args) == 1 && j.data[j.object(c.Args[0])]
@@ -132,9 +158,9 @@ func (j *judge) readerUse(id *ast.Ident) bool {
 
 func (e *writer) readFile(c *ast.CallExpr) string {
 	if e.isArgIndex(c.Args[0]) {
-		return "std::fs::read(" + e.expr(c.Args[0]) + ")"
+		return e.library("fs") + "::read(" + e.expr(c.Args[0]) + ")"
 	}
-	return "std::fs::read(" + e.ref(c.Args[0]) + ")"
+	return e.library("fs") + "::read(" + e.ref(c.Args[0]) + ")"
 }
 
 func (j *judge) isArgIndex(x ast.Expr) bool {

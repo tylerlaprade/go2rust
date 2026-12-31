@@ -49,7 +49,7 @@ func (e *writer) statements(list []ast.Stmt) string {
 					i++
 					continue
 				}
-				bind := "let Ok(" + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				bind := "let Ok(mut " + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
 				continue
@@ -284,7 +284,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 	case *ast.IfStmt:
 		if value := e.ifs[v]; value != nil {
 			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
-			code := "if let Ok(" + e.name(value) + ") = " + read + " " + e.stmt(v.Body)
+			code := "if let Ok(mut " + e.name(value) + ") = " + read + " " + e.stmt(v.Body)
 			if v.Else != nil {
 				code += "else " + e.stmt(v.Else)
 			}

@@ -21,6 +21,7 @@ type Translation struct {
 	Files     []File
 	Helpers   map[string]string
 	Overflows bool
+	Panics    bool
 	Random    bool
 	GoInput   bool
 	GoNotice  bool
@@ -100,14 +101,13 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
 		e.proveResults()
 		e.countParameters()
 		e.planSets()
-		e.indexDraws()
 		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		e.declared = map[*types.Const]string{}
@@ -155,7 +155,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -217,6 +217,9 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 
 	}
 	first.imports = nil
+	for _, name := range slices.Sorted(maps.Keys(e.libraries)) {
+		first.imports = append(first.imports, "use std::"+name+";")
+	}
 	for _, use := range imports {
 		if use = first.importOf(use); use != "" {
 			first.imports = append(first.imports, use)
@@ -278,9 +281,6 @@ func finish(files []File) bool {
 }
 
 type writer struct {
-	draws      map[*ast.BinaryExpr]interval
-	drawn      map[types.Object]bool
-	listDraws  map[types.Object]bool
 	leading    leading
 	dimensions map[types.Object]bool
 	counting
@@ -303,6 +303,7 @@ type writer struct {
 	declared      map[*types.Const]string
 	constantDecls []constantDecl
 	helpers       map[string]string
+	libraries     map[string]bool
 	borrows       map[types.Object]borrow
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
@@ -345,9 +346,23 @@ func (e *writer) name(obj types.Object) string {
 		return "main"
 	}
 	if pkg := obj.Pkg(); pkg != nil && pkg != e.Package.Types && obj.Parent() == pkg.Scope() && e.local[pkg.Path()] != "" {
-		return "crate::" + e.local[pkg.Path()] + "::" + e.rustName(obj)
+		path := e.local[pkg.Path()] + "::" + e.rustName(obj)
+		if e.Package.Name == "main" {
+			return path
+		}
+		return "crate::" + path
 	}
 	return e.rustName(obj)
+}
+
+func (e *writer) library(module string) string {
+	for _, name := range e.local {
+		if name == module {
+			return "std::" + module
+		}
+	}
+	e.libraries[module] = true
+	return module
 }
 
 func (e *writer) rust(t types.Type) string {
@@ -474,9 +489,6 @@ func (e *writer) declaration(decl ast.Decl) string {
 	var out strings.Builder
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
-		if e.listDraws[e.TypesInfo.Defs[d.Name]] {
-			return ""
-		}
 		e.fn = e.Funcs[d]
 		e.countLoops(d.Body)
 		e.next = 0
@@ -563,7 +575,7 @@ func representable(c *types.Const) bool {
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
-	prefix := e.loweredLints(d) + e.visibility(e.TypesInfo.Defs[d.Name])
+	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		args = append(args, e.receiver(sig.Recv()))
@@ -585,7 +597,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			typ = "&[u8]"
 		} else if e.lent[v] {
 			typ = e.lentType(v)
-		} else if e.dimensions[v] || e.drawn[v] {
+		} else if e.dimensions[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
 			typ = "&[" + e.rust(list.Elem()) + "]"
@@ -595,9 +607,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		args = append(args, name+": "+typ)
 	}
 	for v := range sig.Results().Variables() {
-		if e.drawn[v] {
-			results = append(results, "usize")
-		} else if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
+		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
 		} else {
 			results = append(results, e.rust(v.Type()))
@@ -642,6 +652,6 @@ func names(list []*node, name string) bool {
 }
 
 var (
-	written      = strings.Fields("self Self super std io str bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go")
+	written      = strings.Fields("self Self super std io str bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go fastrand go_input")
 	closureNames = strings.Fields("v c i")
 )
