@@ -41,7 +41,8 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 		path = j.filePaths[file]
 		j.fileMethod(c)
 	}
-	if _, alone := j.parents[c].(*ast.ExprStmt); alone {
+	switch j.parents[c].(type) {
+	case *ast.ExprStmt, *ast.DeferStmt:
 		return
 	}
 	test, err := j.failureTested(c)

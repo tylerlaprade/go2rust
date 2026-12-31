@@ -228,8 +228,10 @@ func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
 
 func (e *writer) stmt(s ast.Stmt) string {
 	switch v := s.(type) {
-	case nil, *ast.EmptyStmt, *ast.DeferStmt:
+	case nil, *ast.EmptyStmt:
 		return ""
+	case *ast.DeferStmt:
+		return e.deferred(v)
 	case *ast.LabeledStmt:
 		return e.stmt(v.Stmt)
 	case *ast.DeclStmt:

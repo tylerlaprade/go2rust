@@ -297,9 +297,7 @@ func (j *judge) statement(n ast.Node) {
 		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
 	case *ast.DeferStmt:
-		if !j.handles[n] {
-			j.no(n, "the deferred call needs saved arguments and reverse order at exit")
-		}
+		j.defers(n)
 	case *ast.GoStmt:
 		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
@@ -762,7 +760,8 @@ var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdst]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
-	if _, alone := j.parents[c].(*ast.ExprStmt); !alone && name != "Sprintf" {
+	_, alone := j.parents[c].(*ast.ExprStmt)
+	if _, later := j.parents[c].(*ast.DeferStmt); !alone && !later && name != "Sprintf" {
 		j.no(c, "it asks how much was printed")
 	}
 	if printsTo("fmt." + name) {
