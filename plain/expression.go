@@ -144,6 +144,9 @@ func (e *writer) constantName(x ast.Expr) string {
 func (e *writer) expr(x ast.Expr) string {
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
+		if e.durations && duration(tv.Type) {
+			return e.constantWait(x)
+		}
 		if name := e.constantNameAs(x, types.Default(tv.Type)); name != "" {
 			return name
 		}

@@ -92,10 +92,11 @@ func Emit(pkgs ...*packages.Package) Translation {
 	var files []File
 	helpers := map[string]string{}
 	var random, goInput, notice bool
+	durations := durationsAreRusts(judges)
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
 		e.planScans()
 		e.countParameters()
@@ -160,6 +161,12 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		imports = append(imports, "use std::collections::HashSet;")
 	case e.maps:
 		imports = append(imports, "use std::collections::HashMap;")
+	}
+	if e.sleeps {
+		imports = append(imports, "use std::thread::sleep;")
+	}
+	if e.waits {
+		imports = append(imports, "use std::time::Duration;")
 	}
 	for _, key := range []string{"write", "cells"} {
 		if use := e.helpers[key]; use != "" {
@@ -289,6 +296,9 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
+	durations     bool
+	waits         bool
+	sleeps        bool
 	characters    map[types.Object]bool
 	goInput       bool
 	constants     map[*types.Const]bool
@@ -344,6 +354,10 @@ func (e *writer) name(obj types.Object) string {
 
 func (e *writer) rust(t types.Type) string {
 	if duration(t) {
+		if e.durations {
+			e.waits = true
+			return "Duration"
+		}
 		return "i64"
 	}
 	if alias, ok := t.(*types.Alias); ok && alias.Obj().Pkg() == e.Package.Types {
@@ -400,6 +414,9 @@ func needsClone(t types.Type) bool {
 func (e *writer) zero(t types.Type) string {
 	if failure(t) {
 		return "None"
+	}
+	if e.durations && duration(t) {
+		return e.wait(0)
 	}
 	switch v := t.Underlying().(type) {
 	case *types.Basic:

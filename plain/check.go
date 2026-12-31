@@ -41,8 +41,11 @@ func (j *judge) supports(obj types.Object) bool {
 	if isSentinel(obj) && obj.Pkg().Path() == "strconv" && (obj.Name() == "ErrSyntax" || obj.Name() == "ErrRange") {
 		return true
 	}
-	if _, ok := obj.(*types.Const); ok {
+	switch obj := obj.(type) {
+	case *types.Const:
 		return j.imports(obj.Pkg().Path())
+	case *types.TypeName:
+		return duration(obj.Type())
 	}
 	return j.functions[obj.Pkg().Path()+"."+obj.Name()] != nil
 }

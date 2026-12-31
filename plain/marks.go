@@ -16,6 +16,7 @@ var libraryPaths = map[string]string{
 	"Clone":      "std::clone::Clone",
 	"Copy":       "std::marker::Copy",
 	"Default":    "std::default::Default",
+	"Duration":   "std::time::Duration",
 	"HashMap":    "std::collections::HashMap",
 	"HashSet":    "std::collections::HashSet",
 	"Option":     "std::option::Option",
@@ -25,6 +26,7 @@ var libraryPaths = map[string]string{
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
 	"Vec":        "std::vec::Vec",
+	"sleep":      "std::thread::sleep",
 }
 
 var valuesOfTypes = strings.Fields("Some None Ok Err Self")

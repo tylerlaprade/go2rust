@@ -188,6 +188,10 @@ func (e *writer) keepsAName(x ast.Expr) bool {
 
 func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 	t := types.Default(c.Type())
+	if e.durations && duration(t) {
+		nanos, _ := constant.Int64Val(c.Val())
+		return e.wait(nanos)
+	}
 	if !is(t, types.IsInteger) {
 		return literal(c.Val(), c.Type())
 	}
