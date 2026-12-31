@@ -346,14 +346,14 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 					if mode == textLiteral {
 						copy = ".to_string()"
 					}
-					initial = "let mut mut " + a + " = " + a + copy + ";\n"
+					initial = "let " + e.changeable(obj) + a + " = " + a + copy + ";\n"
 					e.borrows[obj] = owned
 				}
 			}
 		}
 		pattern = a
 		if k != "_" {
-			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.changesWhatItReads(v, e.object(v.Value)) {
+			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.changesPart(v.Body, e.object(v.Value)) {
 				over = strings.TrimSuffix(over, ".copied()")
 				a = "&" + unchanging(a)
 			}
@@ -378,14 +378,14 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			}
 			name := unchanging(part)
 			if !e.needsClone(typ) {
-				if e.changesWhatItReads(v, e.object(x)) {
+				if e.changesPart(v.Body, e.object(x)) {
 					initial += "let mut mut " + name + " = *" + name + ";\n"
 					return name
 				}
 				return "&" + name
 			}
 			if e.changesWhatItReads(v, e.object(x)) {
-				initial += "let mut mut " + name + " = " + name + ".clone();\n"
+				initial += "let " + e.changeable(e.object(x)) + name + " = " + name + ".clone();\n"
 			} else {
 				e.borrows[e.object(x)] = byRef
 			}

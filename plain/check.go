@@ -384,30 +384,42 @@ func (j *judge) shift(at ast.Node, x, count ast.Expr) {
 	j.no(at, "it shifts by a number that isn't fixed, or by every bit")
 }
 
+func (j *judge) writes(n ast.Node) []ast.Expr {
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		return n.Lhs
+	case *ast.IncDecStmt:
+		return []ast.Expr{n.X}
+	case *ast.UnaryExpr:
+		if j.scanAddress(n) {
+			return []ast.Expr{n.X}
+		}
+	case *ast.CallExpr:
+		return j.changedPlaces(n)
+	}
+	return nil
+}
+
 func (j *judge) assigns(body ast.Node, v types.Object) bool {
-	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		var places []ast.Expr
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			places = n.Lhs
-		case *ast.IncDecStmt:
-			places = []ast.Expr{n.X}
-		case *ast.UnaryExpr:
-			if j.scanAddress(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.CallExpr:
-			places = j.changedPlaces(n)
-		}
-		for _, place := range places {
+	for n := range ast.Preorder(body) {
+		for _, place := range j.writes(n) {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
-				found = true
+				return true
 			}
 		}
-		return true
-	})
-	return found
+	}
+	return false
+}
+
+func (j *judge) changesPart(body ast.Node, v types.Object) bool {
+	for n := range ast.Preorder(body) {
+		for _, place := range j.writes(n) {
+			if root, _ := j.rootOf(place); root != nil && root == v {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (j *judge) changed(e ast.Expr) {
