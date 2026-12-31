@@ -30,10 +30,8 @@ func main(){
 			t.Errorf("missing %q", want)
 		}
 	}
-	for _, avoid := range []string{"const SIZES", "#![allow("} {
-		if strings.Contains(s, avoid) {
-			t.Errorf("unnecessary %q in %s", avoid, strings.SplitN(s, "fn main", 2)[0])
-		}
+	if strings.Contains(s, "const SIZES") {
+		t.Errorf("unnecessary size classes in %s", strings.SplitN(s, "fn main", 2)[0])
 	}
 	if strings.Count(s, "impl IntSlice {") != 1 || strings.Index(s, "struct IntSlice") > strings.Index(s, "impl IntSlice") {
 		t.Error("shared slice methods out of order")

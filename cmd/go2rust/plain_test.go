@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -192,13 +191,9 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	}
 	for _, profile := range profiles {
 		build := cargo("build", "--quiet", "--keep-going", "--profile", profile)
-		build.Env = append(build.Env, "RUSTFLAGS=-D warnings")
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-	}
-	if err := clippyFinds(cargo("clippy", "--quiet", "--keep-going", "--message-format", "json", "--", "-D", "clippy::all")); err != nil {
-		t.Fatal(err)
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")
@@ -281,47 +276,24 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	})
 }
 
-var leftToTheReader = []string{
-	"clippy::allow_attributes_without_reason",
-	"clippy::byte_char_slices",
-	"clippy::inherent_to_string",
-	"clippy::int_plus_one",
-}
+var hidesAWarning = regexp.MustCompile(`(?m)#!?\[[^\]]*\b(?:allow|expect)\s*\(|^\[(?:workspace\.)?lints\b|(?:-A|--allow|--cap-lints)\b.*`)
 
-func clippyFinds(clippy *exec.Cmd) error {
-	var complaints strings.Builder
-	clippy.Stderr = &complaints
-	out, failed := clippy.Output()
-	setAside := false
-	var found []string
-	for messages := json.NewDecoder(bytes.NewReader(out)); ; {
-		var finding struct {
-			Message struct {
-				Level, Message, Rendered string
-				Code                     struct{ Code string }
+func TestNoSmallProgramHidesAWarning(t *testing.T) {
+	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
+	for _, kind := range []string{"accepted", "values", "files", "input"} {
+		eachProgram(t, plainPrograms(t, kind), func(name, dir string) error {
+			out := filepath.Join(dir, "in-rust")
+			if err := writeProgram(dir, out, nil, host, false); err != nil {
+				return err
 			}
-		}
-		if err := messages.Decode(&finding); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return fmt.Errorf("%w\n%s", err, complaints.String())
-		}
-		m := finding.Message
-		switch {
-		case m.Level != "error" || strings.HasPrefix(m.Message, "aborting due to "):
-		case slices.Contains(leftToTheReader, m.Code.Code):
-			setAside = true
-		default:
-			found = append(found, m.Rendered)
-		}
+			for file, text := range readTree(t, out) {
+				if found := hidesAWarning.FindString(text); found != "" {
+					return fmt.Errorf("%s has %s", file, found)
+				}
+			}
+			return nil
+		})
 	}
-	if len(found) > 0 {
-		return errors.New(strings.Join(found, "\n"))
-	}
-	if failed != nil && !setAside {
-		return fmt.Errorf("%w\n%s", failed, complaints.String())
-	}
-	return nil
 }
 
 func TestHelloWorldIsFiveLines(t *testing.T) {

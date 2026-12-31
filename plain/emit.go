@@ -1,7 +1,6 @@
 package plain
 
 import (
-	"cmp"
 	"fmt"
 	"go/ast"
 	"go/constant"
@@ -228,10 +227,7 @@ func finish(files []File) bool {
 	ends := make([]string, len(files))
 	for i, f := range files {
 		list, end := parse(f.Rust)
-		list = tidied(withoutSpareLabels(withoutLabeledBodies(list)))
-		list, vars := settled(list)
-		p.files = append(p.files, list)
-		p.variables = append(p.variables, vars...)
+		p.files = append(p.files, settled(tidied(withoutSpareLabels(withoutLabeledBodies(list)))))
 		ends[i] = end
 	}
 	for i, f := range files {
@@ -261,9 +257,9 @@ func finish(files []File) bool {
 		}
 		p.files[i] = append(top, p.files[i]...)
 	}
-	attributes := allowed(p.named())
+	var attributes string
 	if p.matchesOnNames() {
-		attributes = "#![deny(unreachable_patterns)]\n" + cmp.Or(attributes, "\n")
+		attributes = "#![deny(unreachable_patterns)]\n\n"
 	}
 	for i := range files {
 		files[i].writePaths(p.files[i])
@@ -552,7 +548,7 @@ func representable(c *types.Const) bool {
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
-	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
+	prefix := e.loweredLints(d) + e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		args = append(args, "mut self")
@@ -612,13 +608,6 @@ type File struct {
 	Source       *ast.File
 	Comments     map[token.Pos][]*ast.CommentGroup
 	Main         bool
-}
-
-func allowed(names []string) string {
-	if len(names) == 0 {
-		return ""
-	}
-	return "#![allow(" + strings.Join(names, ", ") + ")]\n\n"
 }
 
 const fileStart = rules.FileHeader

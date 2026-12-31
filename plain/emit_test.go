@@ -52,7 +52,7 @@ func main(){s:=fmt.Sprintf(format, width); fmt.Println(s,width); x:=width; fmt.P
 		t.Fatal(out.Refusals)
 	}
 	rust := out.Files[0].Rust
-	if strings.Contains(rust, "const FORMAT") || !strings.Contains(rust, "const UNUSED") || !strings.Contains(rust, "const WIDTH") || !strings.Contains(rust, "dead_code") {
+	if strings.Contains(rust, "const FORMAT") || !strings.Contains(rust, "const UNUSED") || !strings.Contains(rust, "const WIDTH") {
 		t.Fatal(rust)
 	}
 }

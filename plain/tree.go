@@ -7,7 +7,6 @@ import (
 )
 
 type node struct {
-	literal          bool
 	space, text, end string
 	kids             []*node
 }

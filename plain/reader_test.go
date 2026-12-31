@@ -16,9 +16,6 @@ func main(){
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	if strings.Contains(rendered(out), "#![allow(") {
-		t.Fatal(rendered(out))
-	}
 	for _, want := range []string{"std::fs::read", "args_os()", ".split_inclusive(", ".write_all("} {
 		if !strings.Contains(rendered(out), want) {
 			t.Errorf("missing %q in %s", want, rendered(out))
