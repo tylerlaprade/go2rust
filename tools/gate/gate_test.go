@@ -235,6 +235,19 @@ func TestOnlyWhatWasWrittenCanFailToCompile(t *testing.T) {
 	}
 }
 
+func TestCargoThatFailsStopsTheGate(t *testing.T) {
+	tools := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tools, "cargo"), []byte("#!/bin/sh\necho download failed >&2\nexit 101\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", tools+string(os.PathListSeparator)+os.Getenv("PATH"))
+	side := &translator{outputs: t.TempDir(), target: t.TempDir()}
+	complaint, err := (&gate{jobs: 1}).wrong(side, program{name: "."}, nil, nil)
+	if err == nil || complaint != "" || !strings.Contains(err.Error(), "download failed") {
+		t.Errorf("the program is blamed with %q, and the gate stops with %v", complaint, err)
+	}
+}
+
 func TestHelloWorldMayNeverGrow(t *testing.T) {
 	var v verdict
 	grown := size{tokens: 13}.growthFrom(size{tokens: 12}, 0)
@@ -476,18 +489,6 @@ func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
 	}
 }
 
-func TestFixtureTable(t *testing.T) {
-	all := []program{{name: "same"}, {name: "grew"}, {name: "shrank"}, {name: "broke"}, {name: "new"}}
-	no := errors.New("no")
-	was := []written{{size: size{tokens: 5, lines: 1}}, {size: size{tokens: 10, lines: 2}}, {size: size{tokens: 9, lines: 3}}, {size: size{tokens: 8, lines: 2}}, {failed: no}}
-	is := []written{{size: size{tokens: 5, lines: 1}}, {size: size{tokens: 14, lines: 2}}, {size: size{tokens: 7, lines: 3}}, {failed: no}, {size: size{tokens: 6, lines: 1}}}
-	want := "broke was translated and no longer is: no\n\nnew is translated now: 6 tokens, 1 lines\n\n" +
-		"| fixture | tokens | lines |\n| --- | --- | --- |\n| all of them | 26, was 24 | 6, was 6 |\n| grew | 14, was 10 | 2, was 2 |\n| shrank | 7, was 9 | 3, was 3 |\n"
-	if got := fixtureTable(all, was, is); got != want {
-		t.Errorf("got\n%s\nwant\n%s", got, want)
-	}
-}
-
 func TestWhatIsWrittenCountsEveryFile(t *testing.T) {
 	g, err := newGate(".", t.TempDir(), 2)
 	if err != nil {
@@ -497,12 +498,12 @@ func TestWhatIsWrittenCountsEveryFile(t *testing.T) {
 	write(t, module, map[string]string{"main.go": helloInGo})
 	p := program{name: "sample", module: module, inModule: "."}
 	write(t, out, rust(hello))
-	one, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
+	one, err := g.measure(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write(t, out, rust(hello, "sample/other.rs", hello))
-	two, err := g.written(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
+	two, err := g.measure(&translator{outputs: out, besideTheGo: true, cache: t.TempDir()}, p, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -570,118 +571,5 @@ func TestAProgramsPackagesAreFoundWhateverTheirCratesAreNamed(t *testing.T) {
 	}
 	if len(own) != len(packages) {
 		t.Errorf("%d packages have the crates %q", len(packages), own)
-	}
-}
-
-func TestFixturesThatShareAPathAreMeasuredApart(t *testing.T) {
-	g := testGate(t)
-	side := builtTranslator(t)
-	const path = "example.com/shared"
-	short := map[string]string{"dep": "package dep\n\nfunc F() int { return 1 }\n"}
-	long := map[string]string{"dep": short["dep"] + "\nfunc G() int { return 2 + 3 + 4 }\n"}
-	other := moduleOf(t, "third", path, map[string]string{"dep": long["dep"]})
-	write(t, other.module, map[string]string{"dep/more.go": "package dep\n\nfunc H() int { return 5 }\n"})
-	all := []program{moduleOf(t, "first", path, short), moduleOf(t, "second", path, long), other}
-	alone := make([]written, len(all))
-	for i, p := range all {
-		sizes, err := g.writtenFor(side, []program{p})
-		if err != nil {
-			t.Fatal(err)
-		}
-		alone[i] = sizes[0]
-	}
-	if alone[0].tokens >= alone[1].tokens || alone[1].tokens >= alone[2].tokens {
-		t.Fatalf("the programs should grow: %+v", alone)
-	}
-	for range 2 {
-		together, err := g.writtenFor(side, slices.Concat(all, all[:1]))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !reflect.DeepEqual(together, slices.Concat(alone, alone[:1])) {
-			t.Errorf("alone they are %+v and together %+v", alone, together)
-		}
-	}
-}
-
-func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
-	g, err := newGate(".", t.TempDir(), 2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := g.buildTruth(); err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct {
-		name, printed       string
-		hadLibrary, refused bool
-	}{
-		{"it was right", "hello world", false, true},
-		{"it was wrong", "hello", false, false},
-		{"it had a library already", "hello world", true, false},
-		{"listed but fixed", "hello world", false, true},
-		{"no repository", "hello world", false, false},
-		{"Cargo offline", "hello world", false, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			module, out, translated := t.TempDir(), t.TempDir(), t.TempDir()
-			write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.24\n", "main.go": helloInGo, "expected_output.txt": "hello world\n"})
-			write(t, translated, rust(strings.Replace(hello, "hello world", test.printed, 1)))
-			binary := filepath.Join(t.TempDir(), "translate")
-			script := "#!/bin/sh\nfor last; do :; done\nmkdir -p \"$last\" && cp -R '" + filepath.Join(translated, "sample") + "/.' \"$last\"\n"
-			if err := os.WriteFile(binary, []byte(script), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			before := &translator{outputs: out, cache: t.TempDir(), target: t.TempDir(), binary: binary, besideTheGo: true}
-			if test.name == "listed but fixed" {
-				saved := g.truth
-				g.truth = filepath.Join(t.TempDir(), "go-truth")
-				defer func() { g.truth = saved }()
-				if err := os.WriteFile(g.truth, []byte("#!/bin/sh\nexit 4\n"), 0755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			if test.name == "no repository" {
-				saved := g.source
-				g.source = t.TempDir()
-				defer func() { g.source = saved }()
-			}
-			if test.name == "Cargo offline" {
-				if err := os.WriteFile(filepath.Join(filepath.Dir(binary), "cargo"), []byte("#!/bin/sh\necho download failed >&2\nexit 101\n"), 0755); err != nil {
-					t.Fatal(err)
-				}
-				t.Setenv("PATH", filepath.Dir(binary)+":"+os.Getenv("PATH"))
-			}
-			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
-				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true}})
-			if test.name == "no repository" || test.name == "Cargo offline" {
-				if err == nil || !strings.Contains(err.Error(), "could not check") {
-					t.Fatalf("wanted a checker failure, got %v", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal(err)
-			}
-			if (len(problems) > 0) != test.refused {
-				t.Errorf("got the problems %q", problems)
-			}
-		})
-	}
-}
-
-func TestNamesALibrary(t *testing.T) {
-	for text, want := range map[string]bool{
-		manifest:                        false,
-		manifest + "\n[dependencies]\n": false,
-		manifest + "\n[dependencies]\n\n[workspace]\n":                     false,
-		manifest + "\n[dependencies]\ngort = { path = \"../gort\" }\n":     true,
-		manifest + "\n[build-dependencies]\ngort-positions = \"1\"\n":      true,
-		manifest + "\n[dependencies.gort]\npath = \"../gort\"\n":           true,
-		manifest + "\n[target.'cfg(unix)'.dependencies]\nlibc = \"0.2\"\n": true,
-	} {
-		if got := namesALibrary.MatchString(text); got != want {
-			t.Errorf("%q: got %v", text, got)
-		}
 	}
 }
