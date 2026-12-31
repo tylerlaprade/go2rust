@@ -97,6 +97,16 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 			return
 		}
 	}
+	if parts := e.parts(x); form == "{}" && e.numbered(parts) {
+		for _, part := range parts {
+			d.show(e, part, form)
+		}
+		return
+	}
+	if n := e.number(x); n != nil && form == "{}" {
+		d.show(e, n, form)
+		return
+	}
 	id, _ := x.(*ast.Ident)
 	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
