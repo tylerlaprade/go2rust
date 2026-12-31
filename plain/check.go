@@ -796,6 +796,9 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		if !j.printable(args[0], m[3]) || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
 			j.no(args[0], "it prints a "+j.TypesInfo.TypeOf(args[0]).String()+" with "+m[0])
 		}
+		if j.byteValue(args[0]) && (name == "Sprintf" || m[1]+m[2] != "") {
+			j.no(args[0], "file text may contain bytes outside UTF-8 here")
+		}
 		args = args[1:]
 	}
 	if len(args) > 0 {

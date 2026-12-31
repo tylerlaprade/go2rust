@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/types"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -92,7 +93,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		}
 	}
 	id, _ := x.(*ast.Ident)
-	if failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
+	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
 		d.args = append(d.args, e.describe(x))
 		return
@@ -128,8 +129,8 @@ func (d *display) write(macro string) string {
 }
 
 func (e *writer) println(c *ast.CallExpr) string {
-	if code := e.bytePrint(c, true); code != "" {
-		return code
+	if parts := e.bytePrint(c.Args, true); parts != nil {
+		return e.writeBytes(parts, false)
 	}
 	var d display
 	for i, a := range c.Args {
@@ -141,31 +142,67 @@ func (e *writer) println(c *ast.CallExpr) string {
 	return d.write("println")
 }
 
-func (e *writer) pattern(args []ast.Expr) *display {
-	d := &display{}
+func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Expr, string)) {
 	format := constant.StringVal(e.TypesInfo.Types[args[0]].Value)
 	args = args[1:]
 	for {
 		before, after, found := strings.Cut(format, "%")
-		d.WriteString(braced(before))
+		text(braced(before))
 		if !found {
-			return d
+			return
 		}
 		m := verb.FindStringSubmatch("%" + after)
 		format = after[len(m[0])-1:]
 		if m[3] == "" {
-			d.WriteString("%")
+			text("%")
 			continue
 		}
-		d.show(e, args[0], shape(m[1], m[2], m[3]))
+		value(args[0], shape(m[1], m[2], m[3]))
 		args = args[1:]
 	}
 }
+
+func (e *writer) pattern(args []ast.Expr) *display {
+	d := &display{}
+	e.eachVerb(args, func(s string) { d.WriteString(s) }, func(x ast.Expr, form string) { d.show(e, x, form) })
+	return d
+}
+
+func (e *writer) patternBytes(args []ast.Expr) []string {
+	var parts []string
+	d := &display{}
+	flush := func() {
+		if d.Len() == 0 {
+			return
+		}
+		if text := plainBraces.Replace(d.String()); len(d.args) == 0 && !strings.Contains(braces.Replace(d.String()), "{") {
+			parts = append(parts, bytesLiteral(text))
+		} else {
+			parts = append(parts, d.write("format")+".as_bytes()")
+		}
+		d = &display{}
+	}
+	e.eachVerb(args, func(s string) { d.WriteString(s) }, func(x ast.Expr, form string) {
+		if !e.byteValue(x) {
+			d.show(e, x, form)
+			return
+		}
+		flush()
+		parts = append(parts, e.byteParts(x, "&%s")...)
+	})
+	flush()
+	return parts
+}
+
+var braces, plainBraces = strings.NewReplacer("{{", "", "}}", ""), strings.NewReplacer("{{", "{", "}}", "}")
 
 func (e *writer) printf(c *ast.CallExpr) string {
 	s := constant.StringVal(e.TypesInfo.Types[c.Args[0]].Value)
 	if s == "" {
 		return ""
+	}
+	if slices.ContainsFunc(c.Args[1:], e.byteValue) {
+		return e.writeBytes(e.patternBytes(c.Args), false)
 	}
 	return e.prompt(c, e.pattern(c.Args))
 }

@@ -7,6 +7,8 @@ import (
 	"go/types"
 	"slices"
 	"strings"
+
+	"go2rust/rules"
 )
 
 func (j *judge) byteValue(x ast.Expr) bool {
@@ -75,7 +77,7 @@ func (j *judge) planBytes() {
 		case *ast.AssignStmt:
 			target = j.newLocal(x)
 		case *ast.CallExpr:
-			if j.builtin(p) == "len" || j.functionName(p) == "fmt.Print" || j.functionName(p) == "fmt.Println" {
+			if j.builtin(p) == "len" || j.printsText(p) {
 				continue
 			}
 			target = j.textParameter(p, x)
@@ -106,8 +108,8 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 		s = fmt.Sprintf(borrow, s)
 	case e.byteValue(x):
 	case is(e.typ(x), types.IsString):
-		if strings.HasPrefix(s, `"`) && ascii(s) && !strings.Contains(s, `\u{`) {
-			s = "b" + s
+		if strings.HasPrefix(s, `"`) {
+			s = textBytes(s)
 		} else {
 			s += ".as_bytes()"
 		}
@@ -121,12 +123,30 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 	return []string{s}
 }
 
-func (e *writer) bytePrint(c *ast.CallExpr, line bool) string {
-	if !slices.ContainsFunc(c.Args, e.byteValue) {
-		return ""
+func bytesLiteral(text string) string { return textBytes(rules.TextLiteral(text)) }
+
+func textBytes(quoted string) string {
+	if ascii(quoted) && !strings.Contains(quoted, `\u{`) {
+		return "b" + quoted
+	}
+	return quoted + ".as_bytes()"
+}
+
+func (e *writer) writeBytes(parts []string, stderr bool) string {
+	name, source := "write_bytes", writeBytes
+	if stderr {
+		name, source = "write_error", strings.NewReplacer("write_bytes", "write_error", "stdout", "stderr", ".and_then(|()| out.flush())", "").Replace(writeBytes)
+	}
+	e.helpers[name] = source
+	return name + "(&[" + strings.Join(parts, ", ") + "])"
+}
+
+func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
+	if !slices.ContainsFunc(args, e.byteValue) {
+		return nil
 	}
 	var parts []string
-	for i, x := range c.Args {
+	for i, x := range args {
 		if line && i > 0 {
 			last := len(parts) - 1
 			if strings.HasPrefix(parts[last], `b"`) && strings.HasSuffix(parts[last], `"`) {
@@ -140,6 +160,5 @@ func (e *writer) bytePrint(c *ast.CallExpr, line bool) string {
 	if line {
 		parts = append(parts, `b"\n"`)
 	}
-	e.helpers["write_bytes"] = writeBytes
-	return "write_bytes(&[" + strings.Join(parts, ", ") + "])"
+	return parts
 }

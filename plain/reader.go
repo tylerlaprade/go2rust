@@ -123,8 +123,8 @@ func (e *writer) print(c *ast.CallExpr) string {
 	if len(c.Args) == 0 {
 		return ""
 	}
-	if code := e.bytePrint(c, false); code != "" {
-		return code
+	if parts := e.bytePrint(c.Args, false); parts != nil {
+		return e.writeBytes(parts, false)
 	}
 	var d display
 	for _, x := range c.Args {

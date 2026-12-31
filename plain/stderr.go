@@ -35,6 +35,12 @@ func (j *judge) printsText(c ast.Expr) bool {
 
 func (e *writer) printError(c *ast.CallExpr) string {
 	args, macro := c.Args[1:], "eprint"
+	if slices.ContainsFunc(args, e.byteValue) {
+		if e.functionName(c) == "fmt.Fprintf" {
+			return e.writeBytes(e.patternBytes(args), true)
+		}
+		return e.writeBytes(e.bytePrint(args, e.functionName(c) == "fmt.Fprintln"), true)
+	}
 	var d *display
 	if e.functionName(c) == "fmt.Fprintf" {
 		d = e.pattern(args)

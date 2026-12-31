@@ -55,7 +55,7 @@ func (j *judge) openResult(c *ast.CallExpr) {
 				j.files[branch.value] = false
 				j.reads[s] = branch
 				if branch.used {
-					j.pathErrors[branch.err] = true
+					j.pathErrors[branch.err] = j.TypesInfo.Types[path].Value == nil
 				}
 				return
 			}
@@ -147,6 +147,7 @@ func (j *judge) planFiles() {
 			j.no(obj, "a scanner is created without a reading loop")
 		}
 	}
+	j.settlePathErrors()
 	if len(j.scanners) > 0 {
 		j.planBytes()
 	}
@@ -170,18 +171,33 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	return false
 }
 
+func (j *judge) bytePaths() bool {
+	return slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
+}
+
+func (j *judge) settlePathErrors() {
+	bytes := j.bytePaths()
+	for err := range j.pathErrors {
+		j.pathErrors[err] = bytes
+	}
+}
+
 func (e *writer) openFile(c *ast.CallExpr) string {
 	result := "std::io::Result<std::fs::File>"
 	open := "options.open(path)"
 	if len(e.pathErrors) > 0 {
 		e.helpers["message"] = errorMessage
-		result = "Result<std::fs::File, Vec<u8>>"
+		text, failed := "String", `format!("open {}: {}", path.display(), message(&error))`
+		if e.bytePaths() {
+			text, failed = "Vec<u8>", `[b"open ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
+		}
+		result = "Result<std::fs::File, " + text + ">"
 		open = `let opened = if path.is_empty() {
         Err(std::io::Error::from_raw_os_error(2))
     } else {
         options.open(path)
     };
-    opened.map_err(|error| [b"open ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat())`
+    opened.map_err(|error| ` + failed + `)`
 	}
 	e.helpers["open_file"] = `
 pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
