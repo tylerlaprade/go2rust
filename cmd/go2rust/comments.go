@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,7 +19,7 @@ var (
 	anyMark       = regexp.MustCompile("/\\*\x01[^*]*\\*/")
 	goDirective   = regexp.MustCompile(`^(?:[a-z0-9]+:[a-z0-9]|line |extern |export )`)
 	rustDocMarker = regexp.MustCompile(`^[/!]`)
-	listItem      = regexp.MustCompile(`^( *)((?:(?:[-*+]|[0-9]{1,9}[.)]) {1,4})+)( *)[^ ]`)
+	listItem      = regexp.MustCompile(`^( *(?:[-*+]|[0-9]{1,9}[.)]))( +)[^ ]`)
 	docRule       = regexp.MustCompile(`^ *(?:-(?: *-){2,}|\*(?: *\*){2,}) *$`)
 )
 
@@ -468,32 +469,40 @@ func tabsAsSpaces(text string) string {
 	return b.String()
 }
 
-type docList struct {
-	text, from, to int
-}
-
 func docLines(bodies []string) ([]string, []bool) {
 	texts := make([]string, len(bodies))
 	code := make([]bool, len(bodies))
-	var list *docList
+	var items []int
 	last := -1
 	for i, body := range bodies {
 		text := tabsAsSpaces(strings.TrimPrefix(body, " "))
 		indent := len(text) - len(strings.TrimLeft(text, " "))
+		around := items
+		for len(around) > 0 && around[len(around)-1] > indent {
+			around = around[:len(around)-1]
+		}
+		inside := 0
+		if len(around) > 0 {
+			inside = around[len(around)-1]
+		}
 		item := listItem.FindStringSubmatch(text)
 		switch {
 		case text == "":
-			list = nil
-		case item != nil && !docRule.MatchString(text) && (list != nil || indent < 4):
-			list = list.next(indent, len(item[2]))
-			text = strings.Repeat(" ", list.to) + item[2] + text[indent+len(item[2])+len(item[3]):]
+			items = nil
+		case item != nil && !docRule.MatchString(text) && indent < inside+4:
+			if len(item[2]) > 4 {
+				text = item[1] + strings.TrimPrefix(text[len(item[1]):], item[2][1:])
+			}
+			start := len(text) - len(strings.TrimLeft(text[len(item[1]):], " "))
+			items = append(slices.Clone(around), start)
 			last = -1
-		case list != nil && indent > 0:
-			text = strings.Repeat(" ", list.text) + text[indent:]
+		case len(items) > 0 && indent == items[len(items)-1]:
+			last = -1
 		case indent < 4:
-			list = nil
+			items = around
 			last = -1
 		default:
+			items = nil
 			code[i] = true
 			for j := last + 1; last >= 0 && j < i; j++ {
 				code[j] = true
@@ -503,16 +512,4 @@ func docLines(bodies []string) ([]string, []bool) {
 		texts[i] = text
 	}
 	return texts, code
-}
-
-func (l *docList) next(indent, marker int) *docList {
-	to := indent
-	switch {
-	case l == nil:
-	case indent == l.from:
-		to = l.to
-	case indent >= l.text+4:
-		to = l.text
-	}
-	return &docList{text: to + marker, from: indent, to: to}
 }
