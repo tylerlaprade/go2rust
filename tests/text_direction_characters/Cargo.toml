@@ -1,0 +1,11 @@
+[package]
+name = "text_direction_characters"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "text_direction_characters"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

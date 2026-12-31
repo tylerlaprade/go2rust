@@ -1,22 +1,6 @@
 name: Release build
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - "cmd/go2rust/**"
-      - "!cmd/go2rust/testdata/readable/*/rust/**"
-      - "rules/**"
-      - "facts/**"
-      - "order/**"
-      - "plain/**"
-      - "rt/**"
-      - "tools/rules_fixtures.sh"
-      - "tools/processor_limits.sh"
-      - "tools/processor_limits/**"
-      - "go.mod"
-      - ".github/actions/rules-setup/**"
-      - ".github/workflows/release.yml"
   pull_request:
     branches: [master]
     paths:
@@ -26,12 +10,15 @@ on:
       - "facts/**"
       - "order/**"
       - "plain/**"
+      - "prints/**"
       - "rt/**"
       - "tools/rules_fixtures.sh"
       - "tools/processor_limits.sh"
       - "tools/processor_limits/**"
       - "go.mod"
+      - ".github/actions/go-setup/**"
       - ".github/actions/rules-setup/**"
+      - "tools/retry.sh"
       - ".github/workflows/release.yml"
   schedule:
     - cron: "47 10 * * *"
@@ -43,7 +30,7 @@ concurrency:
 
 jobs:
   sample:
-    if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -181,6 +168,12 @@ jobs:
         id: setup
       - name: Runtime tests
         run: cd rt && cargo test --release
+      - name: A build without the generated flags leaves out Go lines
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/rules_lines.py --without-flags
+      - name: Edited, formatted and renamed Rust reports right Go lines or none
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/changed_rust.py
 
   fixtures:
     if: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}

@@ -222,7 +222,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 	case *ast.BinaryExpr:
 		if e.byteValue(v) {
-			return "&[" + strings.Join(e.byteParts(v), ", ") + "].concat()"
+			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
 		}
 		if span, ok := e.draws[v]; ok {
 			e.random = true

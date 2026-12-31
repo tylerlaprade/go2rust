@@ -114,6 +114,10 @@ func (j *judge) scanName(c *ast.CallExpr) string {
 	return ""
 }
 
+func (e *writer) waitsForEnter(c *ast.CallExpr) bool {
+	return e.scanName(c) == "scan_newline" && e.scanUse(c) == scanIgnored
+}
+
 func (e *writer) planScans() {
 	e.scanModes = map[string]scanMode{}
 	e.scanned = map[types.Object]bool{}
@@ -123,7 +127,7 @@ func (e *writer) planScans() {
 			if !ok {
 				continue
 			}
-			if name := e.scanName(c); name != "" {
+			if name := e.scanName(c); name != "" && !e.waitsForEnter(c) {
 				e.scanModes[name] = max(e.scanModes[name], e.scanUse(c))
 				if len(c.Args) == 1 {
 					e.scanned[e.object(c.Args[0].(*ast.UnaryExpr).X)] = true
@@ -134,6 +138,10 @@ func (e *writer) planScans() {
 }
 
 func (e *writer) scanInput(c *ast.CallExpr) string {
+	if e.waitsForEnter(c) {
+		e.goInput = true
+		return "let _ = go_input::scan_line_like_go(&mut [])"
+	}
 	name := e.scanName(c)
 	var arg string
 	if len(c.Args) > 0 {

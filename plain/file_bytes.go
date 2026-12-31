@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"fmt"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -90,14 +91,19 @@ func (j *judge) planBytes() {
 	}
 }
 
-func (e *writer) byteParts(x ast.Expr) []string {
+func (e *writer) ownsBytes(x ast.Expr) bool {
+	c, ok := ast.Unparen(x).(*ast.CallExpr)
+	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && e.functionName(c) == "bufio.Text"
+}
+
+func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 	if sum, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sum.Op == token.ADD && e.byteValue(x) {
-		return append(e.byteParts(sum.X), e.byteParts(sum.Y)...)
+		return append(e.byteParts(sum.X, borrow), e.byteParts(sum.Y, borrow)...)
 	}
 	s := e.expr(x)
 	switch {
-	case e.pathErrors[e.object(x)]:
-		s += ".as_slice()"
+	case e.ownsBytes(x):
+		s = fmt.Sprintf(borrow, s)
 	case e.byteValue(x):
 	case is(e.typ(x), types.IsString):
 		if strings.HasPrefix(s, `"`) && ascii(s) && !strings.Contains(s, `\u{`) {
@@ -129,7 +135,7 @@ func (e *writer) bytePrint(c *ast.CallExpr, line bool) string {
 				parts = append(parts, `b" "`)
 			}
 		}
-		parts = append(parts, e.byteParts(x)...)
+		parts = append(parts, e.byteParts(x, "&%s")...)
 	}
 	if line {
 		parts = append(parts, `b"\n"`)

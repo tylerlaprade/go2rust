@@ -220,7 +220,7 @@ func rustOf(t *testing.T, source string) string {
 	e := rules.New(facts.Compute(info, files), pkg)
 	rust, tables := e.File(file)
 	tables += e.TypeLists()
-	root := e.CrateRoot([]string{"p"}, nil, tables, info.InitOrder, nil, "", "", rules.UsedShapes(info, pkg), nil)
+	root := e.CrateRoot([]string{"p"}, nil, tables, info.InitOrder, nil, "", "", "", rules.UsedShapes(info, pkg), nil)
 	return rust + tables + root + rules.ProgramEntry("1.20", nil) + linesSection([]string{"p.rs"}, nil)
 }
 
@@ -246,6 +246,7 @@ func TestEmitterVocabulary(t *testing.T) {
 var passesByGo = map[string]string{
 	"t.native":      nativeStructExample,
 	"t.pullPushed":  "import _ \"unsafe\"; //go:linkname now time.now\nfunc now() (int64, int32, int64)",
+	"t.imports":     `import "strings"; var spaces = strings.Repeat(" ", 4)`,
 	"writeEmbeds":   "import _ \"embed\"; //go:embed greeting.txt\nvar greeting string",
 	"order.Package": `func add(n *int) int { *n++; return *n }; func f(n int) int { return n + add(&n) }`,
 	"facts.Compute": `func f() int { n := 0; func() { n++ }(); return n }`,

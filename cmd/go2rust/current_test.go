@@ -430,7 +430,7 @@ func TestACrateIsReusedOnlyForTheTargetsItWasWrittenFrom(t *testing.T) {
 
 func TestACrateKeyFollowsEveryInput(t *testing.T) {
 	translating := func() *translator {
-		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]runtimeAdapter{"a": {file: "/rt/adapters/a.rs"}}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
+		return &translator{target: "linux/amd64", rt: "/rt", cache: "/cache", adapters: map[string]runtimeFile{"a": {file: "/rt/adapters/a.rs"}}, settings: translationSettings("translator", formatterProgram{version: "formatter"})}
 	}
 	base := translating().crateKey("p", "read")
 	for input, change := range map[string]func(tr *translator) string{
@@ -451,7 +451,7 @@ func TestACrateKeyFollowsEveryInput(t *testing.T) {
 			return tr.crateKey("p", "read")
 		},
 		"the runtime's adapters": func(tr *translator) string {
-			tr.adapters["b"] = runtimeAdapter{file: "/rt/adapters/b.rs"}
+			tr.adapters["b"] = runtimeFile{file: "/rt/adapters/b.rs"}
 			return tr.crateKey("p", "read")
 		},
 		"what the translation reads": func(tr *translator) string { return tr.crateKey("p", "read otherwise") },
@@ -481,7 +481,7 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	if bits == nil {
 		t.Fatal("the program does not import math/bits")
 	}
-	base := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource)
+	base := packageKeys(pkgs, "linux/amd64", nil, nil, planning.parsedSource)
 	planned := planning.crateKeys(pkgs, nil, planning.parsedSource)
 	if planned["math/bits"] == "" || planned["unicode/utf8"] == "" {
 		t.Fatalf("the plan has no key for a standard library package: %v", planned)
@@ -504,7 +504,7 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 	file := bits.CompiledGoFiles[0]
 	original, _ := planning.parsed.Load(file)
 	planning.parsed.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
-	edited := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource)
+	edited := packageKeys(pkgs, "linux/amd64", nil, nil, planning.parsedSource)
 	planning.parsed.Store(file, original)
 	second := &translator{target: "linux/amd64", cache: planning.cache}
 	planning.parsed.Range(func(name, text any) bool {
@@ -512,27 +512,27 @@ func TestAPackageKeyFollowsItsFilesImportsAndPushedFunctions(t *testing.T) {
 		return true
 	})
 	second.parsed.Store(file, append(bytes.Clone(original.([]byte)), '\n'))
-	if own := packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource); own["math/bits"] != base["math/bits"] {
+	if own := packageKeys(pkgs, "linux/amd64", nil, nil, planning.parsedSource); own["math/bits"] != base["math/bits"] {
 		t.Error("the text another target parsed changed this target's key")
 	}
-	if theirs := packageKeys(pkgs, "linux/amd64", nil, second.parsedSource); theirs["math/bits"] == base["math/bits"] {
+	if theirs := packageKeys(pkgs, "linux/amd64", nil, nil, second.parsedSource); theirs["math/bits"] == base["math/bits"] {
 		t.Error("a target's key does not follow the text it parsed")
 	}
 	differ("a changed file of math/bits", edited, "math/bits", "two")
-	pushed := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent"}, planning.parsedSource)
+	pushed := packageKeys(pkgs, "linux/amd64", map[string]string{"math/bits.absent": "runtime.absent"}, nil, planning.parsedSource)
 	differ("a function another package implements for math/bits", pushed, "math/bits", "two")
-	other := packageKeys(pkgs, "darwin/arm64", nil, planning.parsedSource)
+	other := packageKeys(pkgs, "darwin/arm64", nil, nil, planning.parsedSource)
 	differ("another target", other, "math/bits", "unicode/utf8", "two")
 	pkgs[0].Module.GoVersion = "1.21"
-	differ("another go line in go.mod", packageKeys(pkgs, "linux/amd64", nil, planning.parsedSource), "two")
+	differ("another go line in go.mod", packageKeys(pkgs, "linux/amd64", nil, nil, planning.parsedSource), "two")
 }
 
 func TestAdapterDependenciesFollowItsRust(t *testing.T) {
-	tr := &translator{cache: t.TempDir(), adapters: map[string]runtimeAdapter{}}
+	tr := &translator{cache: t.TempDir(), adapters: map[string]runtimeFile{}}
 	file := filepath.Join(tr.cache, "adapter.rs")
-	tr.adapters["a"] = runtimeAdapter{file: file, text: "use go_b as b;"}
+	tr.adapters["a"] = runtimeFile{file: file, text: "use go_b as b;"}
 	first := tr.crateKey("a", "read")
-	tr.adapters["a"] = runtimeAdapter{file: file, text: "use go_c as c;"}
+	tr.adapters["a"] = runtimeFile{file: file, text: "use go_c as c;"}
 	if first == tr.crateKey("a", "read") {
 		t.Fatal("the adapter changed imports but the manifest stayed current")
 	}

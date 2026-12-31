@@ -1,6 +1,9 @@
 package plain
 
 import (
+	"bufio"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -22,10 +25,108 @@ func main() {
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	for _, want := range []string{"args_os()", "while", "open ", "65536"} {
+	for _, want := range []string{"args_os()", "let s = scan_lines(&file);", "for line in s {", "open ", "read_until"} {
 		if !strings.Contains(rendered(out), want) {
 			t.Errorf("missing %s", want)
 		}
+	}
+	for _, avoid := range []string{"MESSAGES", "share_mode", "copy_within", "let line", "while"} {
+		if strings.Contains(rendered(out), avoid) {
+			t.Errorf("unneeded %s", avoid)
+		}
+	}
+}
+
+func TestLinesReadMoreThanOnce(t *testing.T) {
+	for _, tc := range []struct{ body, loop string }{
+		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in s {"},
+		{"line:=1;fmt.Println(line,s.Text())", "for line1 in s {"},
+		{"fmt.Println(1)", "for _ in s {"},
+	} {
+		out := Emit(checked(t, `package main
+import ("bufio";"os";"fmt")
+func main() {
+    file,err:=os.Open("data")
+    if err!=nil{return}
+    defer file.Close()
+    s:=bufio.NewScanner(file)
+    for s.Scan(){`+tc.body+`}
+}`))
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		if !strings.Contains(rendered(out), tc.loop) {
+			t.Errorf("missing %q in %s", tc.loop, out.Files[0].Rust)
+		}
+	}
+}
+
+func TestLinesAreLentToOtherNames(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{"line:=s.Text();whole:=line;fmt.Println(line,whole)", "let whole = line.as_slice();"},
+		{"line:=s.Text();fmt.Println(line,s.Text())", "let line = line1.as_slice();"},
+		{"line:=s.Text();rest:=line[1:];fmt.Println(line,rest)", "let rest = &line[1..];"},
+	} {
+		out := Emit(checked(t, `package main
+import ("bufio";"os";"fmt")
+func main() {
+    file,err:=os.Open("data")
+    if err!=nil{return}
+    defer file.Close()
+    s:=bufio.NewScanner(file)
+    for s.Scan(){`+tc.body+`}
+}`))
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		if got := out.Files[0].Rust; !strings.Contains(got, tc.want) {
+			t.Errorf("missing %q in %s", tc.want, got)
+		}
+	}
+}
+
+func TestLinesEndWhereGoEnds(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "growing")
+	add := func(text string) {
+		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(text); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("whole\npart")
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	want := ""
+	for lines := bufio.NewScanner(f); lines.Scan(); {
+		want += lines.Text() + "\n"
+		if lines.Text() == "part" {
+			add("more\n")
+		}
+	}
+	got := runRust(t, "mod helpers {"+scanLines+`}
+use helpers::scan_lines;
+
+fn main() {
+    use std::io::Write;
+    std::fs::write("growing", "whole\npart").unwrap();
+    let file = std::fs::File::open("growing").unwrap();
+    for line in scan_lines(&file) {
+        println!("{}", String::from_utf8_lossy(&line));
+        if line == b"part" {
+            std::fs::File::options().append(true).open("growing").unwrap().write_all(b"more\n").unwrap();
+        }
+    }
+}
+`)
+	if got != want {
+		t.Errorf("lines are %q, in Go %q", got, want)
 	}
 }
 

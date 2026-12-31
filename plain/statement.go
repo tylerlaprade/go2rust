@@ -249,12 +249,17 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		t := e.target(v)
 		head := "loop"
-		if v.Cond != nil {
+		if v.Cond != nil && e.scannerOf(v) == nil {
 			if value := e.expr(v.Cond); value != "true" {
 				head = "while " + value
 			}
 		}
-		body := e.body(v.Body)
+		var body string
+		if scanner := e.scannerOf(v); scanner != nil {
+			head, body = e.lineLoop(v, scanner)
+		} else {
+			body = e.body(v.Body)
+		}
 		if t.BodyLabel != "" {
 			body = label(t.BodyLabel) + "{\n" + body + "}\n"
 		}

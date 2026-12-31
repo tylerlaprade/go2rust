@@ -22,6 +22,7 @@ type Translation struct {
 	Helpers   map[string]string
 	Overflows bool
 	Random    bool
+	GoInput   bool
 	GoNotice  bool
 	Refusals  []Refusal
 }
@@ -89,11 +90,11 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	var files []File
 	helpers := map[string]string{}
-	var random, messages, notice bool
+	var random, goInput, notice bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}}
+		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
 		e.planScans()
 		e.countParameters()
@@ -103,51 +104,39 @@ func Emit(pkgs ...*packages.Package) Translation {
 		start := len(files)
 		for k, f := range p.Syntax {
 			var b strings.Builder
-			main := p.Name == "main" && k == 0
+			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f}
 			if k == 0 {
-				b.WriteString(fileStart)
+				file.start = fileStart + file.start
 			}
-			b.WriteString(rules.PackageMark(f.Package))
-			if main {
+			if file.Main {
 				for _, name := range names {
 					if name != "main" {
-						fmt.Fprintf(&b, "mod %s;\n", name)
+						file.mods = append(file.mods, name)
 					}
 				}
 			}
-			for _, d := range f.Decls {
+			for i, d := range f.Decls {
 				b.WriteString(e.declaration(d))
+				if i+1 < len(f.Decls) && !(e.constantGroup(d) && e.constantGroup(f.Decls[i+1]) && e.line(d.End())+1 == e.line(f.Decls[i+1].Pos())) {
+					b.WriteString("\n")
+				}
 			}
-			files = append(files, File{Module: names[i], Main: main, Rust: b.String(), Package: p, Source: f})
+			file.Rust = b.String()
+			files = append(files, file)
 		}
 		e.finishConstants(files[start:])
 		random = random || e.random
+		goInput = goInput || e.goInput
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
-		messages = messages || e.messages
-		notice = notice || e.messages || e.methods.growth || len(e.scanners) > 0 || e.helpers["random_f32"] != ""
+		notice = notice || e.methods.growth || e.helpers["random_f32"] != ""
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
-	if messages {
-		if slices.Contains(names, "system_errors") || pkgs[slices.Index(names, "main")].Types.Scope().Lookup("system_errors") != nil {
-			return Translation{Refusals: []Refusal{{Reason: "the program already uses the name system_errors"}}}
-		}
-		table, err := systemErrors()
-		if err != nil {
-			return Translation{Refusals: []Refusal{{Reason: err.Error()}}}
-		}
-		helpers["system_errors.rs"] = table
-		for i, f := range files {
-			if f.Main {
-				files[i].Rust = strings.Replace(f.Rust, fileStart, fileStart+"mod system_errors;\n", 1)
-			}
-		}
-	}
 	overflows := finish(files)
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -194,8 +183,6 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		first.helperModule = name
 		for key := range e.helpers {
 			switch key {
-			case "lines":
-				first.helperItems = append(first.helperItems, "Lines")
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
 			case "slice":
@@ -209,9 +196,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		slices.Sort(first.helperItems)
 
 	}
-	if len(imports) > 0 {
-		first.Rust = strings.Replace(first.Rust, fileStart, fileStart+strings.Join(imports, "\n")+"\n\n", 1)
-	}
+	first.imports = imports
 }
 
 func finish(files []File) bool {
@@ -220,16 +205,12 @@ func finish(files []File) bool {
 	for i, f := range files {
 		list, end := parse(f.Rust)
 		list = tidied(list)
-		visible(list)
 		list, vars := settled(list)
 		p.files = append(p.files, list)
 		p.variables = append(p.variables, vars...)
 		ends[i] = end
 	}
 	for i, f := range files {
-		var b strings.Builder
-		write(&b, p.files[i])
-		files[i].Rust = b.String() + ends[i]
 		if f.helperModule != "" {
 			var used []string
 			for _, key := range f.helperItems {
@@ -240,12 +221,28 @@ func finish(files []File) bool {
 					}
 				}
 			}
-			imports := fmt.Sprintf("mod %s;\n\nuse %s::{%s};\n", f.helperModule, f.helperModule, strings.Join(used, ", "))
-			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+imports, 1)
+			f.mods = append(f.mods, f.helperModule)
+			f.imports = append(f.imports, "use "+f.helperModule+"::{"+strings.Join(used, ", ")+"};")
 		}
+		var head strings.Builder
+		for _, name := range f.mods {
+			head.WriteString("mod " + name + ";\n")
+		}
+		head.WriteString("\n" + strings.Join(f.imports, "\n") + "\n\n")
+		top, end := parse(head.String())
+		if len(p.files[i]) > 0 {
+			p.files[i][0].space = end + p.files[i][0].space
+		}
+		p.files[i] = append(top, p.files[i]...)
+	}
+	for i, f := range files {
+		var b strings.Builder
+		write(&b, p.files[i])
+		files[i].Rust = b.String() + ends[i]
 		if f.Main {
-			files[i].Rust = strings.Replace(files[i].Rust, fileStart, fileStart+allowed(p.named()), 1)
+			files[i].Rust = allowed(p.named()) + files[i].Rust
 		}
+		files[i].Rust = f.start + files[i].Rust
 	}
 	return p.calculates()
 }
@@ -267,11 +264,13 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
-	messages      bool
+	goInput       bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
 	helpers       map[string]string
 	borrows       map[types.Object]borrow
+	lines         map[types.Object]string
+	ownedBytes    map[types.Object]bool
 }
 
 func (e *writer) temp(prefix string) string {
@@ -481,9 +480,21 @@ func (e *writer) declaration(decl ast.Decl) string {
 				}
 			}
 			out.WriteString(rules.TrailingMark(s.Pos(), s.End()))
+			if e.fn == nil && d.Tok == token.TYPE {
+				out.WriteString("\n")
+			}
 		}
 	}
 	return out.String()
+}
+
+func (e *writer) constantGroup(d ast.Decl) bool {
+	group, ok := d.(*ast.GenDecl)
+	return ok && group.Tok == token.CONST
+}
+
+func (e *writer) line(p token.Pos) int {
+	return e.Fset.Position(p).Line
 }
 
 func representable(c *types.Const) bool {
@@ -548,6 +559,9 @@ type File struct {
 	Module, Rust string
 	helperModule string
 	helperItems  []string
+	start        string
+	mods         []string
+	imports      []string
 	Package      *packages.Package
 	Source       *ast.File
 	Comments     map[token.Pos][]*ast.CommentGroup

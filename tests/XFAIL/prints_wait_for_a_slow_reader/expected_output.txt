@@ -1,0 +1,1 @@
+lines read once every goroutine was printing: 5000

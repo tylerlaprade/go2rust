@@ -12,11 +12,14 @@ on:
         default: dev
 
 concurrency:
-  group: Mac fixtures
-  queue: max
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.profile || (github.event.schedule == '17 7 * * 4' && 'release' || 'dev') }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   intel:
+    concurrency:
+      group: Mac fixtures
+      queue: max
     uses: ./.github/workflows/fixtures.yml
     with:
       os: macos-15-intel
@@ -25,3 +28,19 @@ jobs:
       minutes: 330
       selfhost: true
       profile: ${{ inputs.profile || (github.event.schedule == '17 7 * * 4' && 'release' || 'dev') }}
+
+  verdict:
+    needs: [intel]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-verdict
+        with:
+          profile: ${{ inputs.profile || (github.event.schedule == '17 7 * * 4' && 'release' || 'dev') }}

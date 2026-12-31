@@ -155,6 +155,11 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	if err != nil {
 		t.Fatal(printed, err)
 	}
+	reader, err := filepath.Abs(filepath.Join("..", "..", "go_input"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	needsReader := false
 	settings := "[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n"
 	binaries := map[string]string{}
 	for name := range programs {
@@ -165,9 +170,16 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 			}
 		}
 		binaries[name] = programName.FindStringSubmatch(written["Cargo.toml"])[1]
+		needsReader = needsReader || strings.Contains(written["Cargo.toml"], "\ngo_input = ")
 		if strings.HasSuffix(written["Cargo.toml"], overflowsAsGoDoes) {
 			settings += "\n[profile.dev.package." + binaries[name] + "]\noverflow-checks = false\n"
 		}
+	}
+	if needsReader {
+		if _, err := os.Stat(filepath.Join(reader, "Cargo.toml")); err != nil {
+			t.Fatalf("these programs read input through go_input, which has to be at %s until it's published: %v", reader, err)
+		}
+		settings += fmt.Sprintf("\n[patch.crates-io]\ngo_input = { path = %q }\n", reader)
 	}
 	if err := writeBelow(workspace, "Cargo.toml", []byte(settings)); err != nil {
 		t.Fatal(err)
@@ -631,14 +643,11 @@ func main(){for _,line:=range strings.SplitAfter("bounded","/"){fmt.Print(line)}
 		cmd.Stderr = &stderr
 		err = cmd.Run()
 		writer.Close()
-		want := 141
-		if runtime.GOOS == "windows" {
-			want = 37
-		} else if bin == goBin {
-			want = -1
-		}
-		if !raw && bin == rustBin {
+		want := -1
+		if bin == rustBin {
 			want = 101
+		} else if runtime.GOOS == "windows" {
+			want = 37
 		}
 		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want || (want != 101 && stderr.Len() != 0) || (want == 101 && !strings.Contains(stderr.String(), "panicked")) {
 			t.Errorf("%s: %v %s, want %d", bin, err, stderr.String(), want)
@@ -671,13 +680,70 @@ func TestPlainInputModule(t *testing.T) {
 	}
 }
 
+const apart = `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+
+	"example.org/apart/words"
+)
+
+const (
+	first  = "<"
+	second = ">" // the end
+)
+
+type pair struct{ a, b int }
+
+func main() {
+	file, err := os.Open(os.Args[1])
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	defer file.Close()
+	m := map[string]int{"a": words.One()}
+	p := pair{1, m["a"]}
+	s := bufio.NewScanner(file)
+	for s.Scan() {
+		fmt.Println(first+s.Text()+second, p.a, p.b)
+	}
+}
+`
+
+func TestPlainItemsStandApart(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":       "module example.org/apart\n\ngo 1.27\n",
+		"main.go":      apart,
+		"words/one.go": "package words\n\nfunc One() int { return 1 }\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	got := readTree(t, out)["src/main.rs"]
+	for _, want := range []string{
+		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\n\nconst ",
+		";\nconst second: &str = \">\"; // the end\n\n#[derive(",
+		"}\n\nfn main() {",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in\n%s", want, got)
+		}
+	}
+}
+
 func TestPlainGoNotice(t *testing.T) {
 	files := plainPrograms(t, "files")
 	values := plainPrograms(t, "values")
 	for _, sample := range []struct {
 		source string
 		notice bool
-	}{{files["lines"], true}, {values["growth"], true}, {values["ascii_names"], false}} {
+	}{{files["lines"], false}, {values["growth"], true}, {values["ascii_names"], false}} {
 		out := filepath.Join(t.TempDir(), "out")
 		if _, err := printedBy(t, func() error {
 			return writeProgram(sample.source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)

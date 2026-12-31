@@ -145,30 +145,13 @@ pub(super) fn split_after(bytes: &[u8], sep: u8) -> impl Iterator<Item = &[u8]> 
 
 const writeBytes = `
 pub(super) fn write_bytes(parts: &[&[u8]]) {
-    use std::io::Write;
-    let bytes = match parts {
-        [one] => *one,
-        _ => &parts.concat(),
-    };
+    use std::io::{IsTerminal, Write};
+    let mut bytes = parts.concat();
     let mut out = std::io::stdout().lock();
-    #[cfg(windows)]
-    if std::io::IsTerminal::is_terminal(&out) {
-        let mut rest = bytes;
-        let mut text = String::new();
-        while let Err(e) = std::str::from_utf8(rest) {
-            text.push_str(std::str::from_utf8(&rest[..e.valid_up_to()]).unwrap());
-            text.push(char::REPLACEMENT_CHARACTER);
-            rest = &rest[e.valid_up_to()+1..];
-        }
-        text.push_str(std::str::from_utf8(rest).unwrap());
-        let _ = out.write_all(text.as_bytes());
-        let _ = out.flush();
-        return;
+    if cfg!(windows) && out.is_terminal() {
+        let readable = |c: std::str::Utf8Chunk| c.valid().to_owned() + &"\u{fffd}".repeat(c.invalid().len());
+        bytes = bytes.utf8_chunks().map(readable).collect::<String>().into_bytes();
     }
-    if let Err(error) = out.write_all(bytes).and_then(|_| out.flush())
-        && cfg!(unix) && error.kind() == std::io::ErrorKind::BrokenPipe
-    {
-        std::process::exit(141);
-    }
+    out.write_all(&bytes).and_then(|()| out.flush()).expect("failed printing to stdout");
 }
 `

@@ -7,7 +7,7 @@ import (
 )
 
 func translatedFrom(items string) (rust, lints string, overflows bool, left string) {
-	files := []File{{Main: true, Rust: fileStart + items + "\n"}}
+	files := []File{{Main: true, start: fileStart, Rust: items + "\n"}}
 	overflows = finish(files)
 	rust = strings.TrimSpace(strings.TrimPrefix(files[0].Rust, "// Translated from Go by go2rust."))
 	if rest, found := strings.CutPrefix(rust, "#![allow("); found {

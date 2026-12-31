@@ -78,7 +78,10 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 		switch {
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.expr(x)
-			if !e.byteValue(x) {
+			switch {
+			case e.ownsBytes(x):
+				args[i] = "&" + args[i]
+			case !e.byteValue(x):
 				args[i] += ".as_bytes()"
 			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.drawn[fn.Signature().Params().At(i)]:

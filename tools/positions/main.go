@@ -16,6 +16,8 @@ import (
 	"go2rust/tools/internal/host"
 )
 
+const targetFolder = "é日本"
+
 func main() {
 	log.SetFlags(0)
 	if len(os.Args) != 2 {
@@ -45,7 +47,7 @@ func compare(crate string) error {
 	if err != nil {
 		return err
 	}
-	target := filepath.Join(dir, "target")
+	target := filepath.Join(dir, targetFolder)
 	for _, profile := range []string{"debug", "release"} {
 		if err := compile(crate, dir, profile, want); err != nil {
 			return err
@@ -148,7 +150,7 @@ func rebuild(root, crate, dir, want string) (err error) {
 }
 
 func compile(crate, dir, profile, want string) error {
-	target := filepath.Join(dir, "target")
+	target := filepath.Join(dir, targetFolder)
 	cmd := exec.Command("cargo", "build", "-q", "--target-dir", target)
 	cmd.Dir = crate
 	mode := "debug"
@@ -184,7 +186,7 @@ func compile(crate, dir, profile, want string) error {
 
 func positions(exe string, needsFolder bool) (string, error) {
 	cmd := exec.Command(exe)
-	cmd.Dir = filepath.Dir(exe)
+	cmd.Dir = os.TempDir()
 	out, err := cmd.CombinedOutput()
 	var status *exec.ExitError
 	if !errors.As(err, &status) || status.ExitCode() != 2 {

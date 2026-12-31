@@ -1,35 +1,55 @@
 package plain
 
 import (
-	"runtime"
-	"strconv"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 )
 
-func TestSystemErrors(t *testing.T) {
-	for _, target := range []struct {
-		system  string
-		armOnly int
-	}{{"linux", 133}, {"darwin", 106}} {
-		for _, arch := range []string{"amd64", "arm64"} {
-			messages, err := errorMessages(target.system, arch)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if messages[2] != "no such file or directory" || messages[21] != "is a directory" || (len(messages) > target.armOnly) != (arch == "arm64") {
-				t.Fatalf("%s/%s: %d messages", target.system, arch, len(messages))
-			}
-			if runtime.GOOS == target.system && runtime.GOARCH == arch {
-				for i, text := range messages {
-					if text == "" {
-						text = "errno " + strconv.Itoa(i)
-					}
-					if syscall.Errno(i).Error() != text {
-						t.Fatalf("errno %d: %q", i, text)
-					}
-				}
-			}
+func runRust(t *testing.T, source string) string {
+	t.Helper()
+	dir := t.TempDir()
+	file, binary := filepath.Join(dir, "main.rs"), filepath.Join(dir, "main.exe")
+	if err := os.WriteFile(file, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("rustc", "--edition=2024", "-Dwarnings", "-o", binary, file).CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	cmd := exec.Command(binary)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	return string(out)
+}
+
+func TestSystemErrorsReadAsInGo(t *testing.T) {
+	const last = 140
+	got := strings.Split(runRust(t, fmt.Sprintf(`%s
+fn main() {
+    for code in 1..=%d {
+        println!("{}", message(&std::io::Error::from_raw_os_error(code)));
+    }
+}
+`, errorMessage, last)), "\n")
+	named := 0
+	for code := 1; code <= last; code++ {
+		want := syscall.Errno(code).Error()
+		if strings.HasPrefix(want, "errno ") || strings.HasPrefix(want, "winapi error ") {
+			continue
 		}
+		named++
+		if got[code-1] != want {
+			t.Errorf("error %d reads %q, in Go %q", code, got[code-1], want)
+		}
+	}
+	if named < 100 {
+		t.Errorf("only %d errors have a text", named)
 	}
 }

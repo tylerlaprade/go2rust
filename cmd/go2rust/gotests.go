@@ -173,6 +173,7 @@ func (t *translator) loadTests() ([]*packages.Package, error) {
 	})
 	maps.Copy(t.pushed, pushedLinknames(mains))
 	packages.Visit(mains, nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
+	t.printing.decide(mains)
 	return mains, nil
 }
 
@@ -181,6 +182,11 @@ func (t *translator) translateTests() error {
 	if err != nil {
 		return err
 	}
+	if t.empty, err = trim(mains, t.keptAt); err != nil {
+		return err
+	}
+	clear(t.infos)
+	packages.Visit(mains, nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	for _, p := range mains {
 		if err := t.translateTest(p); err != nil {
 			t.breaks(strings.TrimSuffix(p.PkgPath, ".test"), err.Error())
@@ -284,7 +290,7 @@ func (o *outputTree) finishTests(all []string) error {
 			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::Program(%q)", program.crate), works, all)
 		}
 		for _, why := range slices.Sorted(maps.Keys(failing)) {
-			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::NotTranslated(%s)", rustString(why)), failing[why], all)
+			writeTestedPackage(&list, pkgPath, below[pkgPath], fmt.Sprintf("Tests::NotTranslated(%s)", rules.TextLiteral(why)), failing[why], all)
 		}
 		untested := slices.DeleteFunc(slices.Clone(o.targetsOf(pkgPath, all)), func(target string) bool { return slices.Contains(program.targets, target) })
 		if len(untested) > 0 {
@@ -377,26 +383,7 @@ func writeTestedPackage(list *strings.Builder, pkgPath, folder, tests string, on
 	if cfg := cfgFor(on, all); cfg != "" {
 		fmt.Fprintf(list, "    #[cfg(%s)]\n", cfg)
 	}
-	fmt.Fprintf(list, "    Package { path: %s, folder: %s, tests: %s },\n", rustString(pkgPath), rustString(folder), tests)
-}
-
-func rustString(text string) string {
-	var quoted strings.Builder
-	quoted.WriteByte('"')
-	for _, r := range text {
-		switch {
-		case r == '"' || r == '\\':
-			quoted.WriteString("\\" + string(r))
-		case r == '\n':
-			quoted.WriteString("\\n")
-		case r < ' ' || r == 0x7f:
-			fmt.Fprintf(&quoted, "\\u{%x}", r)
-		default:
-			quoted.WriteRune(r)
-		}
-	}
-	quoted.WriteByte('"')
-	return quoted.String()
+	fmt.Fprintf(list, "    Package { path: %s, folder: %s, tests: %s },\n", rules.TextLiteral(pkgPath), rules.TextLiteral(folder), tests)
 }
 
 func (o *outputTree) testCrates() []string {

@@ -32,10 +32,22 @@ func main(){
 	if !strings.Contains(helper, "discarded") {
 		t.Error("extra character has no name")
 	}
-	for _, part := range []string{"scan_line(&mut name)", "scan_uint(&mut n)", "scan_newline()"} {
+	for _, part := range []string{"scan_line(&mut name)", "scan_uint(&mut n)", "let _ = go_input::scan_line_like_go(&mut []);"} {
 		if !strings.Contains(rust, part) {
 			t.Errorf("missing %q in %s", part, rust)
 		}
+	}
+}
+
+func TestWaitingForEnterWritesNoReader(t *testing.T) {
+	out := Emit(checked(t, `package main
+import "fmt"
+func main(){fmt.Println("press Enter");fmt.Scanln()}`))
+	if len(out.Refusals) != 0 {
+		t.Fatal(out.Refusals)
+	}
+	if !out.GoInput || len(out.Helpers) != 0 || !strings.Contains(out.Files[0].Rust, "let _ = go_input::scan_line_like_go(&mut []);") {
+		t.Errorf("go_input %t, helpers %v, %s", out.GoInput, out.Helpers, out.Files[0].Rust)
 	}
 }
 

@@ -37,6 +37,7 @@ import (
 )
 
 func main() {
+	limitMemory()
 	rt := flag.String("runtime", "", "with -cache, use the runtime crate in this folder instead of writing it there")
 	cache := flag.String("cache", "", "keep the packages a program imports in this folder, for programs to share, instead of writing them to the output")
 	covered := flag.String("targets", "", "the systems and processors the Rust is for, as GOOS/GOARCH,... (default: every supported one the Go program compiles for)")
@@ -131,10 +132,19 @@ func translatePlanned(translators []*translator, outDir string) error {
 	for i, t := range translators {
 		targets[i] = t.target
 	}
-	return forEach(targets, func(i int, target string) error {
-		translators[i].current = current
-		return translators[i].program(outDir)
-	})
+	for {
+		err := forEach(targets, func(i int, target string) error {
+			translators[i].current = current
+			return translators[i].program(outDir)
+		})
+		needFmt := neededElsewhere(translators)
+		if err != nil || len(needFmt) == 0 {
+			return err
+		}
+		for i, t := range translators {
+			translators[i] = t.again(needFmt)
+		}
+	}
 }
 
 func planForTargets(srcDir, rtDir, cacheDir string, targets []string) ([]*translator, formatterProgram, error) {
@@ -167,7 +177,11 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	if tree != nil {
 		patterns = tree.module.patterns()
 	}
-	adapters, err := runtimeAdapters(rtDir)
+	adapters, err := runtimeFiles(rtDir, "adapters")
+	if err != nil {
+		return nil, formatter, err
+	}
+	hooks, err := runtimeFiles(rtDir, "hooks")
 	if err != nil {
 		return nil, formatter, err
 	}
@@ -203,13 +217,13 @@ func planCrates(srcDir, rtDir, cacheDir string, tree *outputTree, targets []stri
 	listed := &listing{fset: token.NewFileSet()}
 	translators := make([]*translator, len(targets))
 	err = forEach(targets, func(i int, target string) error {
-		translators[i] = &translator{target: target, tree: tree, patterns: patterns, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
+		translators[i] = &translator{target: target, tree: tree, patterns: patterns, rt: rtDir, cache: cacheFor(cacheDir, targets, build), build: build, done: map[string]string{}, crates: map[string]*crate{}, adapters: adapters, hooks: hooks, settings: settings, srcDir: srcDir, extra: extra[i], inlineBudget: inlineBudget}
 		return translators[i].plan(graphs[i], listed)
 	})
 	return translators, formatter, err
 }
 
-func somethingToBuild(graphs [][]*packages.Package, adapters map[string]runtimeAdapter) error {
+func somethingToBuild(graphs [][]*packages.Package, adapters map[string]runtimeFile) error {
 	path := ""
 	for _, p := range slices.Concat(graphs...) {
 		if _, ok := adapters[p.PkgPath]; ok {
@@ -228,21 +242,45 @@ func nothingToBuild(path string) error {
 }
 
 func (t *translator) load() error {
-	extra := t.extra
-	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule|packages.NeedEmbedFiles, t.srcDir, t.target, t.build, slices.Concat(t.patterns, sortedPaths(t.adapters), extra), &t.parsed)
+	pkgs, err := t.loadProgram()
 	if err != nil {
 		return err
 	}
+	if t.tree != nil {
+		t.printing.decide(slices.Concat(pkgs, t.shared))
+	}
+	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
+	if t.tree == nil {
+		listed := libraryPackages(slices.Concat(pkgs, t.shared))
+		t.printing.decide(slices.Concat(pkgs, t.shared))
+		t.shared = listed
+	} else {
+		if t.empty, err = trim(slices.Concat(pkgs, t.shared), t.keptAt); err != nil {
+			return err
+		}
+		t.shared = slices.DeleteFunc(t.shared, func(p *packages.Package) bool { return t.empty[p.PkgPath] })
+	}
+	t.infos = map[*types.Package]*types.Info{}
+	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
+	return nil
+}
+
+func (t *translator) loadProgram() ([]*packages.Package, error) {
+	extra := t.extra
+	pkgs, err := load(packages.LoadAllSyntax|packages.NeedModule|packages.NeedEmbedFiles, t.srcDir, t.target, t.build, slices.Concat(t.patterns, sortedPaths(t.adapters), extra), &t.parsed)
+	if err != nil {
+		return nil, err
+	}
 	if err := compileErrors(pkgs, t.target); err != nil {
-		return err
+		return nil, err
 	}
 	if err := checkCommands(pkgs); err != nil {
-		return err
+		return nil, err
 	}
 	if err := importLinked(pkgs); err != nil {
-		return err
+		return nil, err
 	}
-	t.pushed = pushedLinknames(pkgs)
+	t.pushed, t.shared = pushedLinknames(pkgs), nil
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool {
 		if slices.Contains(extra, p.PkgPath) {
 			t.shared = append(t.shared, p)
@@ -251,25 +289,23 @@ func (t *translator) load() error {
 		return false
 	})
 	pkgs = slices.DeleteFunc(pkgs, func(p *packages.Package) bool { return len(p.GoFiles) == 0 })
-	t.infos = map[*types.Package]*types.Info{}
-	packages.Visit(slices.Concat(pkgs, t.shared), nil, func(p *packages.Package) { t.infos[p.Types] = p.TypesInfo })
 	t.ownFiles(pkgs)
 	t.roots = pkgs
-	t.read = t.crateKeys(slices.Concat(pkgs, t.shared), t.pushed, t.parsedSource)
-	return nil
+	return pkgs, nil
 }
 
 func (t *translator) program(outDir string) error {
-	if t.roots == nil {
-		if err := t.load(); err != nil {
-			return err
-		}
+	if err := t.load(); err != nil {
+		return err
 	}
 	adapters := t.adapters
 	var program []*packages.Package
 	for _, p := range t.roots {
 		if _, ok := adapters[p.PkgPath]; !ok {
 			program = append(program, p)
+			continue
+		}
+		if t.empty[p.PkgPath] {
 			continue
 		}
 		if _, err := t.translate(p, ""); err != nil {
@@ -300,13 +336,13 @@ func (t *translator) program(outDir string) error {
 	return nil
 }
 
-type runtimeAdapter struct {
+type runtimeFile struct {
 	file, text string
 }
 
-func runtimeAdapters(rtDir string) (map[string]runtimeAdapter, error) {
-	root := filepath.Join(rtDir, "adapters")
-	adapters := map[string]runtimeAdapter{}
+func runtimeFiles(rtDir, folder string) (map[string]runtimeFile, error) {
+	root := filepath.Join(rtDir, folder)
+	files := map[string]runtimeFile{}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			if errors.Is(err, fs.ErrNotExist) && path == root {
@@ -325,10 +361,10 @@ func runtimeAdapters(rtDir string) (map[string]runtimeAdapter, error) {
 		if err != nil {
 			return err
 		}
-		adapters[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = runtimeAdapter{file: path, text: string(text)}
+		files[filepath.ToSlash(strings.TrimSuffix(rel, ".rs"))] = runtimeFile{file: path, text: string(text)}
 		return nil
 	})
-	return adapters, err
+	return files, err
 }
 
 func sortedPaths[V any](byPath map[string]V) []string {
@@ -351,7 +387,9 @@ type translator struct {
 	// pushed are functions packages implement for others (see
 	// pushedLinknames).
 	pushed         map[string]string
-	adapters       map[string]runtimeAdapter
+	adapters       map[string]runtimeFile
+	hooks          map[string]runtimeFile
+	printing       printing
 	runtimeSources []*packages.Package
 	translated     map[string]bool
 	excluded       map[string]bool
@@ -361,6 +399,9 @@ type translator struct {
 	build          buildFlags
 	extra          []string
 	planned, read  map[string]string
+	kept           map[string][]string
+	empty          map[string]bool
+	keptAt         map[sourcePlace]bool
 	current        map[string]bool
 	parsed         sync.Map
 	infos          map[*types.Package]*types.Info
@@ -516,19 +557,10 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		return t.native(p)
 	}
 	var deps []string
-	paths := make([]string, 0, len(p.Imports))
-	for path := range p.Imports {
-		paths = append(paths, path)
-	}
-	sort.Strings(paths)
-	for _, path := range paths {
-		if path == "unsafe" {
-			continue
-		}
+	for _, imp := range t.imports(p) {
 		// An import of a standard library package's vendored module
 		// (golang.org/x/net/http2/hpack in net/http) is the package
 		// vendor/golang.org/x/...: crates go by the package's path.
-		imp := p.Imports[path]
 		if _, err := t.translate(imp, ""); err != nil {
 			return "", err
 		}
@@ -568,6 +600,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	c.funcs = nameFuncs(symbolPrefix(symbols), p.Name, p.Syntax, p.TypesInfo)
 	tables := ""
 	for i, file := range p.Syntax {
+		if t.empty != nil && len(file.Decls) == 0 {
+			continue
+		}
 		goFile := p.CompiledGoFiles[i]
 		if isTestMain(p) {
 			goFile = testMainFile
@@ -593,13 +628,17 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	}
 	tables += e.TypeLists()
 	isMain := isCommand(p)
+	startsMaps := t.startsMaps(p)
 	inits, startPackages := deps, ""
+	if startsMaps {
+		inits = t.withRuntimeSources(deps)
+	}
 	if isMain {
 		inits = nil
-		for _, q := range t.runtimeSources {
-			inits = append(inits, q.PkgPath)
+		if startsMaps {
+			inits = t.withRuntimeSources(nil)
 		}
-		started, err := t.packagesToStart(p)
+		started, err := t.packagesToStart(p, startsMaps)
 		if err != nil {
 			return "", err
 		}
@@ -619,8 +658,14 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	if a, ok := t.adapters[p.PkgPath]; ok {
 		adapter = t.rel(dir, a.file)
 	}
+	hook := ""
+	for _, name := range p.Types.Scope().Names() {
+		if h, ok := t.hooks[p.PkgPath+"/"+name]; ok {
+			hook = t.rel(dir, h.file)
+		}
+	}
 	shapes, shapesOf, shapeCrates := t.shapes(p.Types)
-	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, shapes, shapesOf)
+	root := e.CrateRoot(mods, c.filePaths, tables, initOrder(p), inits, startPackages, adapter, hook, shapes, shapesOf)
 	c.literalDepth = literalDepth(p.TypesInfo, p.Syntax)
 	if isMain {
 		godebug, err := t.godebugOf(p)
@@ -655,9 +700,9 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 	all := map[string]string{}
 	var below func(q *packages.Package)
 	below = func(q *packages.Package) {
-		for _, imp := range q.Imports {
+		for _, imp := range t.imports(q) {
 			path := imp.PkgPath
-			if _, seen := all[path]; seen || path == "unsafe" {
+			if _, seen := all[path]; seen {
 				continue
 			}
 			all[path] = t.done[imp.ID]
@@ -669,7 +714,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		}
 	}
 	below(p)
-	if isMain {
+	if startsMaps {
 		for _, q := range t.runtimeSources {
 			all[q.PkgPath] = t.done[q.PkgPath]
 			below(q)
@@ -705,6 +750,14 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 
 func (t *translator) withoutAdapters(paths []string) []string {
 	return slices.DeleteFunc(slices.Clone(paths), func(path string) bool { _, adapted := t.adapters[path]; return adapted })
+}
+
+func (t *translator) withRuntimeSources(paths []string) []string {
+	var first []string
+	for _, q := range t.runtimeSources {
+		first = append(first, q.PkgPath)
+	}
+	return append(first, slices.DeleteFunc(slices.Clone(paths), func(path string) bool { return slices.Contains(first, path) })...)
 }
 
 // sourcesIndex records, in a crate's directory, a hash of each Rust
