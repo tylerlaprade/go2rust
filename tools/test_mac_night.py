@@ -241,6 +241,22 @@ class RunnerTest(unittest.TestCase):
             time.sleep(0.1)
         self.fail(f"process {pid} is in state {found!r}, not {state!r}")
 
+    def test_what_a_command_prints_once_it_is_being_stopped_is_not_a_result(
+        self,
+    ) -> None:
+        runner = self.runner(0.5, [0])
+        read: list[str] = []
+        stopping = mac_night.kill_all_but
+
+        def slowly(kept: set[int]) -> None:
+            time.sleep(1)
+            stopping(kept)
+
+        with patch.object(mac_night, "kill_all_but", slowly):
+            command = ["bash", "-c", "echo a ok; sleep 1; echo b run; sleep 60"]
+            self.assertIsNone(runner.run(command, Path("/"), read=read.extend))
+        self.assertEqual(read, ["a ok\n"])
+
     def test_growing_swap_stops_the_night(self) -> None:
         runner = self.runner(60, [5, 6 + mac_night.SWAP_LIMIT])
         with self.assertRaises(OutOfSwapError):

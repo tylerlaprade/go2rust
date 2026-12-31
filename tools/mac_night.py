@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import signal
@@ -215,7 +216,8 @@ class Runner:
             watcher = threading.Thread(target=self.watch, args=(kept, end, done, cut))
             watcher.start()
             try:
-                read(printed(process.stdout))
+                lines = printed(process.stdout)
+                read(itertools.takewhile(lambda _: not cut.is_set(), lines))
                 code = process.wait()
             except BaseException:
                 kill_all_but(kept)
