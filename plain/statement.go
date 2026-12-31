@@ -202,7 +202,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if len(v.Results) == 1 {
 			x := v.Results[0]
-			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && obj.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned {
+			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && e.textOf(obj.Type()) == nil && obj.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned {
 				return "return " + e.expr(x) + ";\n"
 			}
 		}
@@ -229,7 +229,10 @@ func (e *writer) stmt(s ast.Stmt) string {
 		cond := e.expr(v.Cond)
 		guard := e.messageGuard(v)
 		if guard != nil {
-			cond = "let Some(" + e.name(guard) + ") = " + e.name(guard) + ".as_ref()"
+			cond = "let Some(" + e.name(guard) + ") = " + e.name(guard)
+			if !e.copies(guard.Type()) {
+				cond += ".as_ref()"
+			}
 			e.borrows[guard] = byRef
 		}
 		code := "if " + cond + " " + e.stmt(v.Body)
@@ -352,7 +355,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if part == "_" {
 				return part
 			}
-			if !needsClone(typ) {
+			if !e.needsClone(typ) {
 				return "&" + part
 			}
 			name := strings.TrimPrefix(part, "mut ")
@@ -445,7 +448,7 @@ const (
 )
 
 func (e *writer) borrowed(x ast.Expr) borrow {
-	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
+	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && e.needsClone(e.typ(idx)) {
 		return byRef
 	}
 	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
@@ -463,7 +466,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	if e.view(loop.X) {
 		return s + ".iter().map(std::cell::Cell::get)"
 	}
-	if !needsClone(t.Elem()) {
+	if !e.needsClone(t.Elem()) {
 		return s + ".iter().copied()"
 	}
 

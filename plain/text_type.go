@@ -1,0 +1,440 @@
+package plain
+
+import (
+	"go/ast"
+	"go/token"
+	"go/types"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
+
+	"go2rust/rules"
+)
+
+type textType struct {
+	built, named, outside, compared, zeroed bool
+}
+
+type programPlan struct {
+	texts   map[*types.Named]*textType
+	failure *types.Named
+}
+
+func planProgram(pkgs []*packages.Package) *programPlan {
+	plan := &programPlan{texts: map[*types.Named]*textType{}}
+	local := map[*types.Package]bool{}
+	for _, p := range pkgs {
+		local[p.Types] = true
+		for _, name := range p.Types.Scope().Names() {
+			obj, ok := p.Types.Scope().Lookup(name).(*types.TypeName)
+			if !ok || obj.IsAlias() {
+				continue
+			}
+			if t, ok := obj.Type().(*types.Named); ok && t.TypeParams().Len() == 0 && is(t, types.IsString) && t.NumMethods() > 0 && valueMethods(t) {
+				plan.texts[t] = &textType{}
+			}
+		}
+	}
+	for _, p := range pkgs {
+		for _, obj := range p.TypesInfo.Defs {
+			switch v := obj.(type) {
+			case *types.Const:
+				if t := plan.textOf(v.Type()); t != nil {
+					t.named = true
+				}
+			case *types.Var:
+				plan.holds(v)
+			}
+		}
+		for _, f := range p.Syntax {
+			for n := range ast.Preorder(f) {
+				plan.traceText(p, n)
+			}
+		}
+	}
+	if !plan.libraryErrors(pkgs, local) {
+		plan.failure = plan.onlyError()
+	}
+	return plan
+}
+
+func valueMethods(t *types.Named) bool {
+	for m := range t.Methods() {
+		if _, pointer := types.Unalias(m.Signature().Recv().Type()).(*types.Pointer); pointer {
+			return false
+		}
+	}
+	return true
+}
+
+func (p *programPlan) textOf(t types.Type) *textType {
+	if t == nil {
+		return nil
+	}
+	named, _ := types.Unalias(t).(*types.Named)
+	return p.texts[named]
+}
+
+func (p *programPlan) holds(v *types.Var) {
+	t := v.Type()
+	if t == nil {
+		return
+	}
+	inside := v.IsField()
+	for {
+		array, ok := t.Underlying().(*types.Array)
+		if !ok {
+			break
+		}
+		t, inside = array.Elem(), true
+	}
+	if text := p.textOf(t); text != nil && inside {
+		text.compared, text.zeroed = true, true
+	}
+}
+
+func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
+	info := pkg.TypesInfo
+	switch v := n.(type) {
+	case *ast.CallExpr:
+		if len(v.Args) != 1 || !info.Types[v.Fun].IsType() {
+			return
+		}
+		to, from := info.TypeOf(v.Fun), info.TypeOf(v.Args[0])
+		if text := p.textOf(to); text != nil && !types.Identical(to, from) {
+			text.built = text.built || info.Types[v.Args[0]].Value == nil
+			text.outside = text.outside || types.Unalias(to).(*types.Named).Obj().Pkg() != pkg.Types
+		}
+		if text := p.textOf(from); text != nil && !types.Identical(to, from) {
+			text.outside = text.outside || types.Unalias(from).(*types.Named).Obj().Pkg() != pkg.Types
+		}
+	case *ast.BinaryExpr:
+		if v.Op == token.EQL || v.Op == token.NEQ {
+			p.compares(info, v.X)
+			p.compares(info, v.Y)
+		}
+	case *ast.SwitchStmt:
+		if v.Tag != nil {
+			p.compares(info, v.Tag)
+		}
+	case *ast.CaseClause:
+		for _, x := range v.List {
+			p.compares(info, x)
+		}
+	case *ast.ValueSpec:
+		if text := p.textOf(info.TypeOf(v.Names[0])); text != nil && len(v.Values) == 0 {
+			text.zeroed = true
+		}
+	case *ast.FuncType:
+		if v.Results == nil {
+			return
+		}
+		for _, result := range v.Results.List {
+			if text := p.textOf(info.TypeOf(result.Type)); text != nil && len(result.Names) > 0 {
+				text.zeroed = true
+			}
+		}
+	case ast.Expr:
+		if text := p.textOf(info.TypeOf(v)); text != nil && info.Types[v].Value != nil {
+			text.outside = text.outside || types.Unalias(info.TypeOf(v)).(*types.Named).Obj().Pkg() != pkg.Types
+		}
+	}
+}
+
+func (p *programPlan) compares(info *types.Info, x ast.Expr) {
+	t := info.TypeOf(x)
+	if text := p.textOf(t); text != nil {
+		text.compared = true
+	}
+	if failure(t) {
+		for _, text := range p.texts {
+			text.compared = true
+		}
+	}
+}
+
+func (p *programPlan) onlyError() *types.Named {
+	var only *types.Named
+	for t := range p.texts {
+		if types.Implements(t, types.Universe.Lookup("error").Type().Underlying().(*types.Interface)) {
+			if only != nil {
+				return nil
+			}
+			only = t
+		}
+	}
+	return only
+}
+
+func (p *programPlan) libraryErrors(pkgs []*packages.Package, local map[*types.Package]bool) bool {
+	for _, pkg := range pkgs {
+		dropped := map[ast.Expr]bool{}
+		for _, f := range pkg.Syntax {
+			for n := range ast.Preorder(f) {
+				switch v := n.(type) {
+				case *ast.ExprStmt:
+					dropped[v.X] = true
+				case *ast.DeferStmt:
+					dropped[v.Call] = true
+				case *ast.CallExpr:
+					fn := (&judge{Package: pkg}).callee(v)
+					if fn == nil || fn.Pkg() == nil || local[fn.Pkg()] || dropped[v] {
+						continue
+					}
+					for result := range fn.Signature().Results().Variables() {
+						if failure(result.Type()) {
+							return true
+						}
+					}
+				case *ast.Ident:
+					if o := pkg.TypesInfo.Uses[v]; isSentinel(o) && !local[o.Pkg()] {
+						return true
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+func (j *judge) singleError(t types.Type) bool {
+	named, _ := types.Unalias(t).(*types.Named)
+	return named != nil && named == j.failure
+}
+
+func (j *judge) textMethod(d *ast.FuncDecl) {
+	if d.Name.Name == "Error" && d.Body != nil && !j.calm(d.Body) {
+		j.no(d, "an Error method may panic, and fmt would carry on")
+	}
+	if obj := j.TypesInfo.Defs[d.Name]; obj.Name() == "Format" {
+		j.no(d, "a Format method changes how fmt prints it")
+	}
+}
+
+func (j *judge) calm(body ast.Node) bool {
+	for n := range ast.Preorder(body) {
+		switch v := n.(type) {
+		case *ast.IndexExpr, *ast.SliceExpr, *ast.StarExpr, *ast.TypeAssertExpr, *ast.ForStmt, *ast.FuncLit, *ast.GoStmt, *ast.DeferStmt:
+			return false
+		case *ast.SelectorExpr:
+			if sel := j.TypesInfo.Selections[v]; sel != nil && sel.Indirect() {
+				return false
+			}
+		case *ast.BinaryExpr:
+			if v.Op == token.QUO || v.Op == token.REM {
+				return false
+			}
+		case *ast.CallExpr:
+			if j.TypesInfo.Types[v.Fun].IsType() || j.builtin(v) == "len" {
+				continue
+			}
+			switch j.functionName(v) {
+			case "fmt.Sprintf", "strconv.Itoa":
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (j *judge) textUse(x ast.Expr) {
+	t := j.TypesInfo.TypeOf(x)
+	switch p := j.parents[x].(type) {
+	case *ast.ParenExpr, *ast.ValueSpec, *ast.ReturnStmt, *ast.Field, *ast.CompositeLit, *ast.KeyValueExpr, *ast.CaseClause, *ast.SwitchStmt:
+		return
+	case *ast.AssignStmt:
+		if p.Tok == token.ASSIGN || p.Tok == token.DEFINE {
+			return
+		}
+	case *ast.BinaryExpr:
+		if p.Op == token.EQL || p.Op == token.NEQ {
+			return
+		}
+	case *ast.SelectorExpr:
+		if p.Sel == x {
+			return
+		}
+		if sel := j.TypesInfo.Selections[p]; sel != nil && sel.Kind() == types.MethodVal && j.isFunction(p) {
+			return
+		}
+	case *ast.CallExpr:
+		if j.TypesInfo.Types[p.Fun].IsType() {
+			return
+		}
+		if fn := j.callee(p); fn != nil && fn.Pkg() != nil && (fn.Pkg() == j.Types || j.local[fn.Pkg().Path()] != "") {
+			return
+		}
+	}
+	j.no(x, "a text type with methods is used as plain text, "+t.String())
+}
+
+func (j *judge) singleErrorIs(c *ast.CallExpr) {
+	for m := range j.failure.Methods() {
+		if m.Name() == "Is" || m.Name() == "Unwrap" {
+			j.no(c, "errors.Is may call a method of the program's own error")
+		}
+	}
+}
+
+func (j *judge) tupleStore(c *ast.CallExpr, tuple *types.Tuple) {
+	var to []types.Type
+	switch p := j.parents[c].(type) {
+	case *ast.AssignStmt:
+		for _, x := range p.Lhs {
+			to = append(to, j.TypesInfo.TypeOf(x))
+		}
+	case *ast.ReturnStmt:
+		for n := j.parents[p]; n != nil; n = j.parents[n] {
+			if f, ok := n.(*ast.FuncDecl); ok {
+				for v := range j.TypesInfo.Defs[f.Name].(*types.Func).Signature().Results().Variables() {
+					to = append(to, v.Type())
+				}
+			}
+		}
+	}
+	for i, t := range to {
+		if failure(t) && i < tuple.Len() && !failure(tuple.At(i).Type()) {
+			j.no(c, "a call's result becomes an error on the way out")
+		}
+	}
+}
+
+func (e *writer) copies(t types.Type) bool {
+	text := e.textOf(t)
+	if e.failure != nil && failure(t) {
+		text = e.textOf(e.failure)
+	}
+	return text != nil && !text.built
+}
+
+func (e *writer) textDeclaration(name, prefix string, text *textType) string {
+	derives := []string{"Clone"}
+	inner := "String"
+	switch {
+	case !text.built:
+		derives = append(derives, "Copy")
+		inner = "&'static str"
+	case text.named:
+		inner = "std::borrow::Cow<'static, str>"
+	}
+	if text.zeroed {
+		derives = append(derives, "Default")
+	}
+	if text.compared {
+		derives = append(derives, "PartialEq")
+	}
+	if text.outside {
+		inner = "pub " + inner
+	}
+	return "#[derive(" + strings.Join(derives, ", ") + ")]\n" + prefix + "struct " + name + "(" + inner + ");\n"
+}
+
+func (e *writer) textLiteral(t types.Type, value string) string {
+	literal, text := rules.TextLiteral(value), e.textOf(t)
+	switch {
+	case !text.built:
+	case text.named:
+		literal = "std::borrow::Cow::Borrowed(" + literal + ")"
+	default:
+		literal += ".to_string()"
+	}
+	return e.rust(t) + "(" + literal + ")"
+}
+
+func (e *writer) textConversion(c *ast.CallExpr) string {
+	to, from := e.typ(c), e.typ(c.Args[0])
+	if types.Identical(to, from) {
+		return ""
+	}
+	value := e.value(c.Args[0])
+	if text := e.textOf(from); text != nil {
+		value = e.expr(c.Args[0]) + ".0"
+		if text.built && !text.named {
+			value += ".clone()"
+		} else {
+			value += ".to_string()"
+		}
+	}
+	if text := e.textOf(to); text != nil {
+		if text.named {
+			value += ".into()"
+		}
+		return e.rust(to) + "(" + value + ")"
+	}
+	if e.textOf(from) == nil {
+		return ""
+	}
+	return value
+}
+
+func (e *writer) wordsOf(x ast.Expr) (string, bool) {
+	c, ok := ast.Unparen(x).(*ast.CallExpr)
+	if !ok || !e.TypesInfo.Types[c.Fun].IsType() || e.TypesInfo.Types[c].Value != nil || e.textOf(e.typ(c)) != nil {
+		return "", false
+	}
+	text := e.textOf(e.typ(c.Args[0]))
+	if text == nil {
+		return "", false
+	}
+	return e.expr(c.Args[0]) + ".0", text.built
+}
+
+func (e *writer) compareWords(v *ast.BinaryExpr) string {
+	side := func(x ast.Expr) (string, bool) {
+		if words, _ := e.wordsOf(x); words != "" {
+			return words, true
+		}
+		if e.TypesInfo.Types[x].Value == nil && e.borrowed(x) == byRef {
+			return "*" + e.expr(x), false
+		}
+		return e.expr(x), false
+	}
+	left, one := side(v.X)
+	right, two := side(v.Y)
+	if !one && !two {
+		return ""
+	}
+	return "(" + left + " " + v.Op.String() + " " + right + ")"
+}
+
+func (e *writer) receiver(v *types.Var) string {
+	if text := e.textOf(v.Type()); text != nil {
+		if text.built {
+			e.borrows[v] = byRef
+			return "&self"
+		}
+		return "self"
+	}
+	return "mut self"
+}
+
+func (e *writer) compareFailures(v *ast.BinaryExpr) string {
+	if e.failure == nil || !failure(e.typ(v.X)) && !failure(e.typ(v.Y)) {
+		return ""
+	}
+	borrows := e.borrowed(v.X) == byRef || e.borrowed(v.Y) == byRef
+	side := func(x ast.Expr) string {
+		s := e.expr(x)
+		switch {
+		case e.borrowed(x) == byRef:
+			return "Some(" + s + ")"
+		case !failure(e.typ(x)) && borrows:
+			return "Some(&" + s + ")"
+		case !failure(e.typ(x)):
+			return "Some(" + e.plainValue(x) + ")"
+		case borrows:
+			return s + ".as_ref()"
+		}
+		return s
+	}
+	return "(" + side(v.X) + " " + v.Op.String() + " " + side(v.Y) + ")"
+}
+
+func (e *writer) describeOnly(x ast.Expr) string {
+	s := e.expr(x)
+	if !e.copies(e.failure) {
+		s += ".as_ref()"
+	}
+	return s + `.map_or("<nil>".to_string(), |err| err.Error())`
+}

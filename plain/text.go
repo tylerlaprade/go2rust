@@ -104,6 +104,9 @@ func (e *writer) emptyComparison(x *ast.BinaryExpr) string {
 	if x.Op == token.NEQ {
 		neg = "!"
 	}
+	if words, _ := e.wordsOf(other); words != "" {
+		return neg + words + ".is_empty()"
+	}
 	return neg + e.expr(other) + ".is_empty()"
 }
 

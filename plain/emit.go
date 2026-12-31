@@ -38,9 +38,10 @@ func Emit(pkgs ...*packages.Package) Translation {
 		local[p.PkgPath] = name
 		names = append(names, name)
 	}
+	plan := planProgram(pkgs)
 	judges := make([]*judge, len(pkgs))
 	for i, p := range pkgs {
-		j := inspectProgram(p, local)
+		j := inspectProgram(p, local, plan)
 		judges[i] = j
 		if len(p.Syntax) > 0 {
 			name := names[i]
@@ -343,16 +344,20 @@ func (e *writer) rust(t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked type %s", t))
 }
 
-func (e *writer) clone(t types.Type) bool { return e.record(t) || needsClone(t) }
-func needsClone(t types.Type) bool {
+func (e *writer) clone(t types.Type) bool { return e.record(t) || e.needsClone(t) }
+
+func (e *writer) needsClone(t types.Type) bool {
+	if e.copies(t) {
+		return false
+	}
 	switch v := t.Underlying().(type) {
 	case *types.Basic:
 		return v.Info()&types.IsString != 0
 	case *types.Array:
-		return needsClone(v.Elem())
+		return e.needsClone(v.Elem())
 	case *types.Struct:
 		for f := range v.Fields() {
-			if needsClone(f.Type()) {
+			if e.needsClone(f.Type()) {
 				return true
 			}
 		}
@@ -364,6 +369,9 @@ func needsClone(t types.Type) bool {
 func (e *writer) zero(t types.Type) string {
 	if failure(t) {
 		return "None"
+	}
+	if e.textOf(t) != nil {
+		return "Default::default()"
 	}
 	switch v := t.Underlying().(type) {
 	case *types.Basic:
@@ -380,7 +388,7 @@ func (e *writer) zero(t types.Type) string {
 	case *types.Slice:
 		return "Vec::new()"
 	case *types.Array:
-		if !needsClone(t) && long(t) {
+		if !e.needsClone(t) && long(t) {
 			return fmt.Sprintf("[%s; %d]", e.zero(v.Elem()), v.Len())
 		}
 	}
@@ -441,7 +449,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 					derives := "Clone, Default, PartialEq"
 					if e.fieldReadsOnly(t) {
 						derives = "Default"
-					} else if !needsClone(t) {
+					} else if !e.needsClone(t) {
 						derives = "Clone, Copy, Default, PartialEq"
 					}
 					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)
@@ -453,6 +461,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 						fmt.Fprintf(&out, "%s%s: %s,\n", access, e.name(f), e.rust(f.Type()))
 					}
 					out.WriteString("}\n")
+				} else if text := e.textOf(t); text != nil && !obj.IsAlias() {
+					out.WriteString(e.textDeclaration(name, prefix, text))
 				} else {
 					underlying := t.Underlying()
 					if obj.IsAlias() {
@@ -490,7 +500,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
 		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
-		args = append(args, "mut self")
+		args = append(args, e.receiver(sig.Recv()))
 	}
 	for v := range sig.Params().Variables() {
 		name := e.name(v)

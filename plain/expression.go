@@ -23,8 +23,18 @@ func (e *writer) values(xs []ast.Expr) []string {
 }
 
 func (e *writer) value(x ast.Expr) string {
+	if e.singleError(e.typ(x)) && e.errorDestination(x) {
+		return "Some(" + e.plainValue(x) + ")"
+	}
+	return e.plainValue(x)
+}
+
+func (e *writer) plainValue(x ast.Expr) string {
 	s := e.expr(x)
 	tv := e.TypesInfo.Types[x]
+	if tv.Value != nil && e.textOf(tv.Type) != nil {
+		return s
+	}
 	if tv.Value != nil && tv.Value.Kind() == constant.String {
 		if constant.StringVal(tv.Value) == "" {
 			return "String::new()"
@@ -41,6 +51,12 @@ func (e *writer) value(x ast.Expr) string {
 }
 
 func (e *writer) ref(x ast.Expr) string {
+	if words, built := e.wordsOf(x); words != "" {
+		if built {
+			return "&" + words
+		}
+		return words
+	}
 	s := e.expr(x)
 	if tv := e.TypesInfo.Types[x]; tv.Value != nil && tv.Value.Kind() == constant.String {
 		return s
@@ -112,6 +128,9 @@ func (e *writer) expr(x ast.Expr) string {
 				return e.name(c)
 			}
 		}
+		if e.textOf(tv.Type) != nil {
+			return e.textLiteral(tv.Type, constant.StringVal(tv.Value))
+		}
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
 		}
@@ -146,7 +165,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		if m, ok := e.typ(v.X).Underlying().(*types.Map); ok {
 			copy := "copied"
-			if needsClone(m.Elem()) {
+			if e.needsClone(m.Elem()) {
 				copy = "cloned"
 			}
 			read := e.expr(v.X) + ".get(" + e.ref(v.Index) + ")." + copy + "()"
@@ -219,6 +238,12 @@ func (e *writer) expr(x ast.Expr) string {
 		if err := e.errorCheck(v); err != "" {
 			return err
 		}
+		if err := e.compareFailures(v); err != "" {
+			return err
+		}
+		if e.textOf(e.typ(v.X)) != nil {
+			return binary(v.Op, e.typ(v.X), e.expr(v.X), e.expr(v.Y), nil)
+		}
 		if e.unsigned[e.object(v.X)] || e.unsigned[e.object(v.Y)] {
 			return "(" + e.index(v.X) + " " + v.Op.String() + " " + e.index(v.Y) + ")"
 		}
@@ -231,6 +256,9 @@ func (e *writer) expr(x ast.Expr) string {
 			}
 			if empty := e.emptyComparison(v); empty != "" {
 				return empty
+			}
+			if words := e.compareWords(v); words != "" {
+				return words
 			}
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
@@ -381,6 +409,9 @@ func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) st
 func (e *writer) apply(c *ast.CallExpr) string {
 	if e.TypesInfo.Types[c.Fun].IsType() {
 		x := c.Args[0]
+		if converted := e.textConversion(c); converted != "" {
+			return converted
+		}
 		if types.Identical(e.typ(x).Underlying(), e.typ(c).Underlying()) {
 			return e.value(x)
 		}
@@ -422,7 +453,11 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				name = e.rust(sel.Recv()) + "::" + e.name(obj)
 			} else {
 				path := sel.Index()
-				name = e.fields(e.value(f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
+				base := e.value(f.X)
+				if e.textOf(sel.Recv()) != nil {
+					base = e.expr(f.X)
+				}
+				name = e.fields(base, sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
 			}
 		} else {
 			if e.local[obj.Pkg().Path()] == "" {

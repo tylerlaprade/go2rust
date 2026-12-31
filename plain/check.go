@@ -66,10 +66,11 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	return inspectProgram(p, nil)
+	return inspectProgram(p, nil, planProgram([]*packages.Package{p}))
 }
-func inspectProgram(p *packages.Package, local map[string]string) *judge {
-	j := &judge{Package: p, local: local, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
+
+func inspectProgram(p *packages.Package, local map[string]string, plan *programPlan) *judge {
+	j := &judge{Package: p, programPlan: plan, local: local, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
 		return j
@@ -113,6 +114,7 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 }
 
 type judge struct {
+	*programPlan
 	recordPlan
 	slicePlan
 	readerPlan
@@ -313,7 +315,9 @@ func (j *judge) statement(n ast.Node) {
 		}
 	case *ast.FuncDecl:
 		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
-			if _, ok := recv.Type().Underlying().(*types.Struct); !ok {
+			if j.textOf(recv.Type()) != nil {
+				j.textMethod(n)
+			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
@@ -329,7 +333,7 @@ func (j *judge) statement(n ast.Node) {
 				j.no(name, "it has a package variable")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
-				if _, unnamed := c.Type().(*types.Basic); !unnamed {
+				if _, unnamed := c.Type().(*types.Basic); !unnamed && j.textOf(c.Type()) == nil {
 					j.no(name, "a constant is text of a named type")
 				}
 			}
@@ -467,9 +471,12 @@ func (j *judge) expression(e ast.Expr) {
 	}
 	tv := j.TypesInfo.Types[e]
 	if tv.Type != nil && !tv.IsNil() && !failure(tv.Type) && !tv.IsType() && j.errorDestination(e) {
-		if _, tuple := tv.Type.(*types.Tuple); !tuple {
+		if _, tuple := tv.Type.(*types.Tuple); !tuple && !j.singleError(tv.Type) {
 			j.no(e, "a user-defined value is stored as an error")
 		}
+	}
+	if tv.Type != nil && !tv.IsType() && j.textOf(tv.Type) != nil {
+		j.textUse(e)
 	}
 	if id, ok := e.(*ast.Ident); ok && j.TypesInfo.ObjectOf(id) != nil {
 		o := j.TypesInfo.ObjectOf(id)
@@ -726,6 +733,7 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {
 		if all, ok := t.(*types.Tuple); ok {
+			j.tupleStore(c, all)
 			for v := range all.Variables() {
 				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) {
 					j.no(c, "no rule covers the type "+v.Type().String())

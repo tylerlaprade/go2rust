@@ -96,6 +96,14 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	s := e.expr(x)
+	if words, _ := e.wordsOf(x); words != "" {
+		s = words
+	}
+	if e.failure != nil && failure(e.typ(x)) {
+		d.WriteString(form)
+		d.args = append(d.args, s+".Error()")
+		return
+	}
 	if call, ok := x.(*ast.CallExpr); ok {
 		if f, ok := call.Fun.(*ast.SelectorExpr); ok {
 			o := e.TypesInfo.Uses[f.Sel]

@@ -180,11 +180,11 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		old := place
 		if key != "" {
 			copy := "copied"
-			if needsClone(t) {
+			if e.needsClone(t) {
 				copy = "cloned"
 			}
 			old += ".get(&" + key + ")." + copy + "().unwrap_or_default()"
-		} else if needsClone(t) {
+		} else if e.needsClone(t) {
 			old += ".clone()"
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)

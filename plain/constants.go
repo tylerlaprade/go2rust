@@ -68,7 +68,13 @@ func (e *writer) finishConstants(files []File) {
 			if is(c.Type(), types.IsString) {
 				typ = "&str"
 			}
-			value := literal(c.Val(), c.Type())
+			value := ""
+			if e.textOf(c.Type()) != nil {
+				typ = e.rust(c.Type())
+				value = e.textLiteral(c.Type(), constant.StringVal(c.Val()))
+			} else {
+				value = literal(c.Val(), c.Type())
+			}
 			if is(c.Type(), types.IsInteger) {
 				value = constant.ToInt(c.Val()).ExactString()
 			}
