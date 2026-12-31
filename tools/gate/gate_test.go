@@ -655,7 +655,7 @@ func TestAFixtureThatWasRightStaysRightAndPlain(t *testing.T) {
 			problems, err := g.fixtureRegressions(before, []program{{name: "sample", module: module, inModule: "."}},
 				[]written{{usesLibrary: test.hadLibrary}}, []written{{usesLibrary: true}})
 			if test.name == "no repository" || test.name == "Cargo offline" {
-				if err == nil || !strings.Contains(err.Error(), "could not build") {
+				if err == nil || !strings.Contains(err.Error(), "could not check") {
 					t.Fatalf("wanted a checker failure, got %v", err)
 				}
 				return

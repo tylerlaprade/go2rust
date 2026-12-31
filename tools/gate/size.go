@@ -111,7 +111,7 @@ func (g *gate) compile(t *translator, p program) (string, error) {
 		if complaints := errorsIn(out); complaints != "" {
 			return "", &rejected{complaints, err}
 		}
-		return "", fmt.Errorf("Cargo could not build %s: %w", p.name, err)
+		return "", fmt.Errorf("Cargo could not check %s: %w", p.name, err)
 	}
 	for line := range bytes.Lines(out) {
 		var message struct{ Executable string }
