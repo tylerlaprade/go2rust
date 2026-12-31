@@ -155,6 +155,11 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	if err != nil {
 		t.Fatal(printed, err)
 	}
+	reader, err := filepath.Abs(filepath.Join("..", "..", "go_input"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	needsReader := false
 	settings := "[workspace]\nresolver = \"3\"\nmembers = [\"*\"]\nexclude = [\"target\"]\n"
 	binaries := map[string]string{}
 	for name := range programs {
@@ -165,9 +170,16 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 			}
 		}
 		binaries[name] = programName.FindStringSubmatch(written["Cargo.toml"])[1]
+		needsReader = needsReader || strings.Contains(written["Cargo.toml"], "\ngo_input = ")
 		if strings.HasSuffix(written["Cargo.toml"], overflowsAsGoDoes) {
 			settings += "\n[profile.dev.package." + binaries[name] + "]\noverflow-checks = false\n"
 		}
+	}
+	if needsReader {
+		if _, err := os.Stat(filepath.Join(reader, "Cargo.toml")); err != nil {
+			t.Fatalf("these programs read input through go_input, which has to be at %s until it's published: %v", reader, err)
+		}
+		settings += fmt.Sprintf("\n[patch.crates-io]\ngo_input = { path = %q }\n", reader)
 	}
 	if err := writeBelow(workspace, "Cargo.toml", []byte(settings)); err != nil {
 		t.Fatal(err)

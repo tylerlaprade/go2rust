@@ -22,6 +22,7 @@ type Translation struct {
 	Helpers   map[string]string
 	Overflows bool
 	Random    bool
+	GoInput   bool
 	GoNotice  bool
 	Refusals  []Refusal
 }
@@ -88,7 +89,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	var files []File
 	helpers := map[string]string{}
-	var random, notice bool
+	var random, goInput, notice bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
@@ -124,6 +125,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 		e.finishConstants(files[start:])
 		random = random || e.random
+		goInput = goInput || e.goInput
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
 		notice = notice || e.methods.growth
@@ -133,7 +135,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		return Translation{Refusals: reasons}
 	}
 	overflows := finish(files)
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -262,6 +264,7 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
+	goInput       bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
 	helpers       map[string]string
