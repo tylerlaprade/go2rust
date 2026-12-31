@@ -30,7 +30,7 @@ func (j *judge) namesStderr(id *ast.Ident) bool {
 
 func (j *judge) printsText(c ast.Expr) bool {
 	name := j.functionName(c)
-	return printsTo(name) || slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf"}, name)
+	return printsTo(name) || j.builtin(c) == "panic" || slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf"}, name)
 }
 
 func (e *writer) printError(c *ast.CallExpr) string {

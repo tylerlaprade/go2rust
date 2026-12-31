@@ -668,7 +668,7 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "print", "println"}, o.Name()) {
+		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "panic", "print", "println"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
@@ -718,6 +718,10 @@ func (j *judge) call(c *ast.CallExpr) {
 	if name := j.builtin(c); name != "" {
 		if name == "print" || name == "println" {
 			j.printsPlainly(c)
+			return
+		}
+		if name == "panic" {
+			j.panics(c)
 			return
 		}
 		j.manages(c, name)

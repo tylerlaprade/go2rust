@@ -467,6 +467,8 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}
+		case "panic":
+			return e.panic(c)
 		case "print", "println":
 			return e.errorWords(c.Args, name == "println")
 		case "delete":
