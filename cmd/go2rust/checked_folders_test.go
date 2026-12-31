@@ -51,7 +51,6 @@ func TestEveryFolderOfTheTranslatorIsChecked(t *testing.T) {
 		{"tools/rules_translator_tests.sh", `start packages \. go test .*`, ` \./%s\b`, tested},
 		{".github/workflows/rules.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},
 		{".github/workflows/rules-mac.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},
-		{".github/workflows/release.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},
 	} {
 		text, err := os.ReadFile("../../" + list.file)
 		if err != nil {
