@@ -36,9 +36,7 @@ func (e *writer) picksEntry(loop *ast.RangeStmt) bool {
 			if e.TypesInfo.Types[v.Fun].IsType() || e.builtin(v) == "append" || e.builtin(v) == "len" {
 				continue
 			}
-			switch e.functionName(v) {
-			case "fmt.Print", "fmt.Println", "fmt.Printf":
-			default:
+			if !e.printsText(v) {
 				return true
 			}
 		case *ast.BranchStmt:

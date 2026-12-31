@@ -437,10 +437,13 @@ func (j *judge) changed(e ast.Expr) {
 }
 
 func (j *judge) expression(e ast.Expr) {
-	if j.handles[e] {
+	if s, ok := e.(*ast.SelectorExpr); j.handles[e] || ok && j.namesStderr(s.Sel) {
 		return
 	}
 	if id, ok := e.(*ast.Ident); ok {
+		if j.namesStderr(id) {
+			return
+		}
 		if j.fileUse(id) || j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
 			return
 		}
@@ -743,6 +746,13 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
 	if _, alone := j.parents[c].(*ast.ExprStmt); !alone && name != "Sprintf" {
 		j.no(c, "it asks how much was printed")
+	}
+	if printsTo("fmt." + name) {
+		if !j.isStderr(args[0]) {
+			j.no(args[0], "it prints to something other than standard output or standard error")
+			return
+		}
+		args, name = args[1:], "P"+strings.TrimPrefix(name, "Fp")
 	}
 	if c.Ellipsis.IsValid() {
 		j.no(c, "it prints a list of things")

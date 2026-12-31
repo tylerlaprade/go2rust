@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"slices"
 	"strings"
 )
 
@@ -80,7 +79,7 @@ func (j *judge) testsScan(id *ast.Ident, err types.Object) bool {
 	case *ast.BinaryExpr:
 		return j.TypesInfo.Types[use.X].IsNil() || j.TypesInfo.Types[use.Y].IsNil()
 	case *ast.CallExpr:
-		if name := j.functionName(use); name != "fmt.Println" && name != "fmt.Printf" {
+		if !j.printsText(use) {
 			return false
 		}
 		body := j.parents[j.parents[use]]
@@ -151,7 +150,7 @@ func (e *writer) scannedUntyped(x types.Object) bool {
 		case *ast.BinaryExpr:
 			plain = plain && isComparison(use.Op.String())
 		case *ast.CallExpr:
-			plain = plain && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf"}, e.functionName(use))
+			plain = plain && e.printsText(use)
 		default:
 			plain = false
 		}

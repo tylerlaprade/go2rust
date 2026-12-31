@@ -43,6 +43,9 @@ func libraryFunctions() map[string]libraryRule {
 		"strings.TrimSpace":  methodCall("trim().to_string"),
 		"fmt.Printf":         (*writer).printf,
 		"fmt.Println":        (*writer).println,
+		"fmt.Fprint":         (*writer).printError,
+		"fmt.Fprintf":        (*writer).printError,
+		"fmt.Fprintln":       (*writer).printError,
 		"fmt.Sprintf":        (*writer).sprintf,
 	}
 }
@@ -138,9 +141,10 @@ func (e *writer) println(c *ast.CallExpr) string {
 	return d.write("println")
 }
 
-func (e *writer) pattern(c *ast.CallExpr, format string) *display {
+func (e *writer) pattern(args []ast.Expr) *display {
 	d := &display{}
-	args := c.Args[1:]
+	format := constant.StringVal(e.TypesInfo.Types[args[0]].Value)
+	args = args[1:]
 	for {
 		before, after, found := strings.Cut(format, "%")
 		d.WriteString(braced(before))
@@ -163,10 +167,7 @@ func (e *writer) printf(c *ast.CallExpr) string {
 	if s == "" {
 		return ""
 	}
-	if line, ok := strings.CutSuffix(s, "\n"); ok {
-		return e.pattern(c, line).write("println")
-	}
-	return e.prompt(c, e.pattern(c, s))
+	return e.prompt(c, e.pattern(c.Args))
 }
 
 func (e *writer) prompt(c *ast.CallExpr, d *display) string {
@@ -187,5 +188,5 @@ func (e *writer) sprintf(c *ast.CallExpr) string {
 	if s == "" {
 		return "String::new()"
 	}
-	return e.pattern(c, s).write("format")
+	return e.pattern(c.Args).write("format")
 }
