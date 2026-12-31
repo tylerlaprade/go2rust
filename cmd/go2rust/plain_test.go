@@ -482,7 +482,7 @@ func main() {
 // of two lines.
 
 /// limit has a comment.
-const limit: isize = 3; // and one beside it
+const LIMIT: isize = 3; // and one beside it
 
 /// double has a comment
 /// of two lines.
@@ -493,7 +493,7 @@ fn double(n: isize) -> isize {
 
 fn main() {
     // Above a loop.
-    for i in 0isize..limit {
+    for i in 0isize..LIMIT {
         // First in a loop.
         println!("{}", double(i)); // beside a print
         // Last in a loop.
@@ -556,7 +556,7 @@ func TestValue(t *testing.T){}
 	}
 	files := readTree(t, out)
 	module := files["src/mathpart.rs"]
-	if !strings.Contains(printed, "mathpart/public_test.go") || !strings.Contains(printed, "left out") || !strings.Contains(module, "pub fn Double") || !strings.Contains(module, "fn plus") || strings.Contains(module, "pub fn plus") || !strings.Contains(files["src/main.rs"], "mod mathpart;") {
+	if !strings.Contains(printed, "mathpart/public_test.go") || !strings.Contains(printed, "left out") || !strings.Contains(module, "pub fn double") || !strings.Contains(module, "fn plus") || strings.Contains(module, "pub fn plus") || !strings.Contains(files["src/main.rs"], "mod mathpart;") {
 		t.Fatalf("%s\n%v", printed, files)
 	}
 }
@@ -673,7 +673,7 @@ func main() { fmt.Println(at(1, 2).x + at(3, 4).y) }
 	if err := writeProgram(dir, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false); err != nil {
 		t.Fatal(err)
 	}
-	if rust := readTree(t, out)["src/main.rs"]; !strings.Contains(rust, "point { x, y: z }") {
+	if rust := readTree(t, out)["src/main.rs"]; !strings.Contains(rust, "Point { x, y: z }") {
 		t.Error(rust)
 	}
 }
@@ -751,7 +751,7 @@ func TestPlainItemsStandApart(t *testing.T) {
 	got := readTree(t, out)["src/main.rs"]
 	for _, want := range []string{
 		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\n\nconst ",
-		";\nconst second: &str = \">\"; // the end\n\n#[derive(",
+		";\nconst SECOND: &str = \">\"; // the end\n\n#[derive(",
 		"}\n\nfn main() {",
 	} {
 		if !strings.Contains(got, want) {
