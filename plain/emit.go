@@ -205,7 +205,7 @@ func finish(files []File) bool {
 	ends := make([]string, len(files))
 	for i, f := range files {
 		list, end := parse(f.Rust)
-		list = tidied(list)
+		list = tidied(withoutSpareLabels(withoutLabeledBodies(list)))
 		list, vars := settled(list)
 		p.files = append(p.files, list)
 		p.variables = append(p.variables, vars...)

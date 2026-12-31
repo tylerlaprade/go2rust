@@ -49,7 +49,7 @@ func TestNamesThatOnlyLookAlikeStand(t *testing.T) {
 
 func TestLabelsStayApart(t *testing.T) {
 	for _, c := range []struct{ code, want string }{
-		{`outerLoop: for i := 0; i < 3; i++ { for { continue outerLoop } }`, "break 'outer_loop_body;"},
+		{`outerLoop: for i := 0; i < 3; i++ { for { continue outerLoop } }`, "continue 'outer_loop;"},
 		{`Loop: for { for { break Loop } }`, "break 'loop_;"},
 		{`outerLoop: for { OuterLoop: for { for { if true { break outerLoop }; break OuterLoop } } }`, "break 'outerLoop;"},
 		{`outerLoop: for { OuterLoop: for { for { if true { break outerLoop }; break OuterLoop } } }`, "break 'OuterLoop;"},
