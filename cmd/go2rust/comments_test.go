@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"go/ast"
 	"go/scanner"
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -251,6 +253,55 @@ func TestADocCommentReadsAsRustDocumentation(t *testing.T) {
 	}
 	if got := c.rust("//"); got != doc {
 		t.Errorf("the plain comment became\n%s\nwant\n%s", got, doc)
+	}
+}
+
+func TestRustdocCompilesNoGoComment(t *testing.T) {
+	docs := []string{
+		"Every minute is\n\n* * * * *\n    not rust at all",
+		"A line:\n\n- - -\n    not rust at all",
+		"List:\n\n- # Title\n      not rust at all",
+		"List:\n\n-     first bit\n      not rust at all",
+		"List:\n\n- item\n    goes on over here",
+		"List:\n\n- item\n\tgoes on over here",
+		"List:\n\n- item\n  goes on\n    and on",
+		"List:\n\n- item\n    - nested goes\n      on here",
+		"List:\n\n- item\n          - nested far in\n          - and again\n- next",
+		"List:\n\n- 1. both\n        goes on",
+		"List:\n  - item\n    goes on\n 10. ten\n     goes on",
+		"List:\n\n- run this:\n\tnot rust at all\n\tnot rust again\n- next",
+		"List:\n  - item\n\n\tnot rust at all\n\n  - next",
+		"Text:\n\n  \tnot rust at all",
+		"Math:\n\n- 1 is minus one\n    not rust at all",
+		"Text\n* a * b\n\tnot rust at all\n\n\tnot rust again",
+		"In\n1999. That year\n    not rust at all",
+	}
+	var b strings.Builder
+	b.WriteString("pub struct Schedules {\n")
+	for i, doc := range docs {
+		c := &goComment{}
+		for _, line := range strings.Split(doc, "\n") {
+			if line != "" && line[0] != '\t' {
+				line = " " + line
+			}
+			c.lines = append(c.lines, &ast.Comment{Text: "//" + line})
+		}
+		fmt.Fprintf(&b, "%spub cron%d: u8,\n", c.rust("///"), i)
+	}
+	b.WriteString("}\n")
+	dir := writeModule(t, map[string]string{
+		"Cargo.toml": "[package]\nname = \"documented\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+		"src/lib.rs": b.String(),
+	})
+	doctests := exec.Command("rustdoc", "--test", "--edition", "2024", "src/lib.rs")
+	doctests.Dir = dir
+	if out, err := doctests.CombinedOutput(); err != nil || !strings.Contains(string(out), "running 0 tests") {
+		t.Errorf("%v\n%s\n%s", err, out, b.String())
+	}
+	clippy := exec.Command("cargo", "clippy", "--quiet", "--", "-D", "warnings")
+	clippy.Dir = dir
+	if out, err := clippy.CombinedOutput(); err != nil {
+		t.Errorf("%v\n%s", err, out)
 	}
 }
 
