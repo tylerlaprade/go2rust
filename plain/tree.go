@@ -7,13 +7,12 @@ import (
 )
 
 type node struct {
-	literal          bool
 	space, text, end string
 	kids             []*node
 }
 
 var (
-	lexeme  = regexp.MustCompile(`^b"(?:[^"\\]|\\.)*"|^(?:r#)?[\pL_][\pL\pN_]*|^[0-9](?:[\pL\pN_]|\.[0-9]|[eE]-)*|^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|<<=|>>=|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
+	lexeme  = regexp.MustCompile(`^b"(?:[^"\\]|\\.)*"|^(?:r#)?[\pL_][\pL\pN_\x{2068}]*|^[0-9](?:[\pL\pN_]|\.[0-9]|[eE]-)*|^"(?:[^"\\]|\\.)*"|^'(?:[^'\\]|\\.[^']*)'|^'[\pL_][\pL\pN_]*|^(?:\.\.=|::|->|=>|<<=|>>=|==|!=|<=|>=|&&|\|\||\.\.|[-+*/%&|^]=)|^[^\s]`)
 	between = regexp.MustCompile(`^(?:\s+|//[^\n]*|/\*(?s:.*?)\*/\n?)`)
 	word    = regexp.MustCompile(`^(?:r#)?[\pL_]`)
 )
@@ -31,6 +30,10 @@ func parse(rust string) ([]*node, string) {
 		}
 		t := lexeme.FindString(rust)
 		rust = rust[len(t):]
+		if (t == "<" || t == ">" && in.text != "<") && space != "" && strings.HasPrefix(rust, t+" ") {
+			rust = rust[1:]
+			t += t
+		}
 		angle := t == "<" && space == "" && len(in.kids) > 0 && slices.Contains(genericTypes, in.kids[len(in.kids)-1].text)
 		switch {
 		case t == "(" || t == "[" || t == "{" || angle:
@@ -56,7 +59,7 @@ func write(b *strings.Builder, list []*node) {
 	for i, n := range list {
 		b.WriteString(n.space)
 		text := n.text
-		if i > 0 && isComparison(list[i-1].text) || i+1 < len(list) && isComparison(list[i+1].text) {
+		if isWholeSide(list, i) || isShiftCount(list, i) {
 			if parts := number.FindStringSubmatch(text); parts != nil {
 				text = parts[1]
 			}
@@ -81,11 +84,13 @@ func matches(list []*node, texts ...string) bool {
 	return true
 }
 
-func split(list []*node) [][]*node {
+func split(list []*node) [][]*node { return splitAt(list, ",") }
+
+func splitAt(list []*node, separator string) [][]*node {
 	var parts [][]*node
 	start := 0
 	for i, n := range list {
-		if n.text == "," {
+		if n.text == separator {
 			parts = append(parts, list[start:i])
 			start = i + 1
 		}

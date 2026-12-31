@@ -35,6 +35,9 @@ func (e *writer) value(x ast.Expr) string {
 		return s + ".to_string()"
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
+		if e.hasMethod(tv.Type, "clone") {
+			return "Clone::clone(" + e.ref(x) + ")"
+		}
 		return s + ".clone()"
 	}
 	return s
@@ -103,14 +106,57 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 	return false
 }
 
+func (e *writer) namedConstant(x ast.Expr) *types.Const {
+	var id *ast.Ident
+	switch x := x.(type) {
+	case *ast.Ident:
+		id = x
+	case *ast.SelectorExpr:
+		id = x.Sel
+	default:
+		return nil
+	}
+	c, ok := e.TypesInfo.Uses[id].(*types.Const)
+	if !ok || c.Pkg() == nil || c.Pkg() != e.Package.Types && e.local[c.Pkg().Path()] == "" || !representable(c) {
+		return nil
+	}
+	return c
+}
+
+func (e *writer) constantNameAs(x ast.Expr, t types.Type) string {
+	c := e.namedConstant(ast.Unparen(x))
+	if c == nil || !types.Identical(types.Default(c.Type()), t) && (!is(c.Type(), types.IsInteger) || !fits(c.Val(), t)) {
+		return ""
+	}
+	e.constants[c] = true
+	return e.constantAs(c, t)
+}
+
+func (e *writer) constantName(x ast.Expr) string {
+	c := e.namedConstant(x)
+	if c == nil || !types.Identical(types.Default(c.Type()), types.Default(e.typ(x))) {
+		return ""
+	}
+	e.constants[c] = true
+	return e.name(c)
+}
+
 func (e *writer) expr(x ast.Expr) string {
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
-		if id, ok := x.(*ast.Ident); ok {
-			if c, ok := e.TypesInfo.Uses[id].(*types.Const); ok && c.Pkg() == e.Package.Types && representable(c) && types.Identical(types.Default(c.Type()), types.Default(tv.Type)) {
-				e.constants[c] = true
-				return e.name(c)
+		if e.durations && duration(tv.Type) {
+			return e.constantWait(x)
+		}
+		if name := e.constantNameAs(x, types.Default(tv.Type)); name != "" {
+			return name
+		}
+		if lit, ok := ast.Unparen(x).(*ast.BasicLit); ok && lit.Kind == token.CHAR {
+			if text := e.characterValue(lit); text != "" {
+				return text
 			}
+		}
+		if text := e.constantOperation(x, types.Default(tv.Type), e.numberInContext(x)); text != "" {
+			return text
 		}
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
@@ -120,7 +166,7 @@ func (e *writer) expr(x ast.Expr) string {
 	switch v := x.(type) {
 	case *ast.Ident:
 		if tv.IsNil() {
-			return "None"
+			return e.nilValue(v)
 		}
 		if obj := e.TypesInfo.ObjectOf(v); isSentinel(obj) {
 			return "Some(" + e.name(obj) + "())"
@@ -131,7 +177,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		return e.name(obj)
 	case *ast.ParenExpr:
-		return e.expr(v.X)
+		return "(" + e.expr(v.X) + ")"
 	case *ast.SliceExpr:
 		return e.sliced(v)
 	case *ast.IndexExpr:
@@ -276,7 +322,17 @@ func (e *writer) fields(s string, t types.Type, path []int) string {
 
 func (e *writer) index(x ast.Expr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
-		return constant.ToInt(k).ExactString()
+		text := e.constantNameAs(x, types.Default(e.typ(x)))
+		if text == "" {
+			text = e.constantOperation(x, types.Default(e.typ(x)), true)
+		}
+		switch {
+		case text == "":
+			return constant.ToInt(k).ExactString()
+		case is(e.typ(x), types.IsInteger) && types.Identical(types.Default(e.typ(x)), types.Typ[types.Uint]) || !e.namesAConstant(x):
+			return text
+		}
+		return "(" + text + " as usize)"
 	}
 	if e.unsigned[e.object(x)] || e.drawn[e.object(x)] {
 		return e.expr(x)
@@ -500,4 +556,37 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		}
 	}
 	return "(" + list + ".len() " + op.String() + " " + n + ")"
+}
+
+func (e *writer) nilValue(x ast.Expr) string {
+	at := e.parents[x]
+	for {
+		group, ok := at.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		x, at = group, e.parents[group]
+	}
+	var wanted types.Type
+	switch at := at.(type) {
+	case *ast.CallExpr:
+		if fn := e.callee(at); fn != nil {
+			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
+				wanted = fn.Signature().Params().At(i).Type()
+			}
+		}
+	case *ast.ReturnStmt:
+		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
+			wanted = rs.At(slices.Index(at.Results, x)).Type()
+		}
+	}
+	if wanted != nil {
+		switch wanted.Underlying().(type) {
+		case *types.Slice:
+			return "vec![]"
+		case *types.Map:
+			return "Default::default()"
+		}
+	}
+	return "None"
 }

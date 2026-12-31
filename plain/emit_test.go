@@ -52,7 +52,7 @@ func main(){s:=fmt.Sprintf(format, width); fmt.Println(s,width); x:=width; fmt.P
 		t.Fatal(out.Refusals)
 	}
 	rust := out.Files[0].Rust
-	if strings.Contains(rust, "const format") || !strings.Contains(rust, "const unused") || !strings.Contains(rust, "const width") || !strings.Contains(rust, "dead_code") {
+	if strings.Contains(rust, "const FORMAT") || !strings.Contains(rust, "const UNUSED") || !strings.Contains(rust, "const WIDTH") {
 		t.Fatal(rust)
 	}
 }
@@ -66,7 +66,7 @@ func main(){_ = New()}`)
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	if strings.Contains(out.Files[0].Rust, "pub fn New") || !strings.Contains(out.Files[0].Rust, "non_snake_case") {
+	if strings.Contains(out.Files[0].Rust, "pub fn new") || !strings.Contains(out.Files[0].Rust, "fn new() -> State") || strings.Contains(out.Files[0].Rust, "non_snake_case") {
 		t.Fatal(out.Files[0].Rust)
 	}
 }
@@ -79,7 +79,7 @@ func main(){var values [33]small; values[32]++}`)
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	if rust := out.Files[0].Rust; !strings.Contains(rust, "[small; 33]") || strings.Contains(rust, "dead_code") {
+	if rust := out.Files[0].Rust; !strings.Contains(rust, "[Small; 33]") || strings.Contains(rust, "dead_code") {
 		t.Fatal(rust)
 	}
 }
