@@ -3,13 +3,13 @@ use std::path::Path;
 use std::process::Command;
 
 const EXPORTS: &str = "\
-function count
-function is_eof
-function scan_like_go
-function scan_line_like_go
+function go_input::Error::count
+function go_input::Error::is_eof
+function go_input::scan_like_go
+function go_input::scan_line_like_go
 module go_input
-struct Error
-trait Value
+struct go_input::Error
+trait go_input::Value
 ";
 
 #[test]
