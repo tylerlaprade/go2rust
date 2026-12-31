@@ -196,6 +196,13 @@ class Macs(unittest.TestCase):
         self.assertGreater(len(found), 2)
         return found
 
+    def judged(self) -> dict[str, str]:
+        found = self.workflows()
+        trial = found.pop("trial.yml")
+        self.assertIn("\non:\n  workflow_dispatch:\n", trial)
+        self.assertNotIn("mac-verdict", trial)
+        return found
+
     def test_no_push_asks_for_a_mac(self) -> None:
         for name, text in self.workflows().items():
             with self.subTest(name):
@@ -213,7 +220,7 @@ class Macs(unittest.TestCase):
                 )
 
     def test_the_verdict_waits_for_every_other_job(self) -> None:
-        for name, text in self.workflows().items():
+        for name, text in self.judged().items():
             with self.subTest(name):
                 jobs = re.findall(r"(?m)^  ([\w-]+):\n", text.split("\njobs:\n", 1)[1])
                 verdict = text.split("\n  verdict:\n", 1)[1]
@@ -249,13 +256,13 @@ class Macs(unittest.TestCase):
         )
         self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 2)
 
-    def test_retries_name_every_workflow_that_uses_a_mac(self) -> None:
+    def test_retries_name_every_workflow_with_a_verdict(self) -> None:
         text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
         listed = re.search(r"workflows: \[(.+)\]\n", text)
         self.assertIsNotNone(listed)
         names = {
             text.splitlines()[0].removeprefix("name: ")
-            for text in self.workflows().values()
+            for text in self.judged().values()
         }
         self.assertEqual(set(listed[1].split(", ")), names)
 
