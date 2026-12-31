@@ -212,6 +212,53 @@ class Macs(unittest.TestCase):
                     rule,
                 )
 
+    def test_the_verdict_waits_for_every_other_job(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                jobs = re.findall(r"(?m)^  ([\w-]+):\n", text.split("\njobs:\n", 1)[1])
+                verdict = text.split("\n  verdict:\n", 1)[1]
+                needed = re.match(r"    needs: \[(.+)\]\n", verdict)
+                self.assertIsNotNone(needed)
+                self.assertEqual([*needed[1].split(", "), "verdict"], jobs)
+                self.assertIn("    if: ${{ !cancelled() }}\n", verdict)
+                self.assertIn("- uses: ./.github/actions/mac-verdict\n", verdict)
+
+    def test_debug_and_release_runs_have_statuses_of_their_own(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                profiles = re.findall(r"(?m)^ +profile: (\$.+)$", text)
+                named = re.findall(
+                    r"mac-verdict\n        with:\n          profile: (.+)\n", text
+                )
+                self.assertEqual(profiles, named * 2)
+
+    def test_a_mac_job_leaves_the_result_to_the_verdict(self) -> None:
+        for name, systems in (
+            ("rules-mac.yml", ["true", "true"]),
+            ("rules-daily.yml", ["${{ startsWith(matrix.os, 'macos') }}"]),
+            ("fixtures.yml", ["${{ startsWith(inputs.os, 'macos') }}"]),
+        ):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                self.assertEqual(
+                    re.findall(r"(?m)^    continue-on-error: (.+)$", text), systems
+                )
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        on_a_mac = re.findall(
+            r"(?m)^    runs-on: (?:macos-.+|\$\{\{ matrix\.os \}\})\n(.+)$", text
+        )
+        self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 2)
+
+    def test_retries_name_every_workflow_that_uses_a_mac(self) -> None:
+        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
+        listed = re.search(r"workflows: \[(.+)\]\n", text)
+        self.assertIsNotNone(listed)
+        names = {
+            text.splitlines()[0].removeprefix("name: ")
+            for text in self.workflows().values()
+        }
+        self.assertEqual(set(listed[1].split(", ")), names)
+
     def test_heavy_checks_stay_off_the_mac_here(self) -> None:
         self.assertIn(
             "XFAIL/thousands_of_goroutines_wait_at_once",
@@ -232,17 +279,6 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(sorted(",".join(days).split(",")), list("0123456"))
         self.assertIn('shards: "[0]"', text)
         self.assertIn("selfhost: true", text)
-
-    def test_scheduled_runs_retry_when_github_has_no_mac(self) -> None:
-        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
-        self.assertIn("workflows: [Mac fixtures, Translator daily]\n", text)
-        for file, name in (
-            ("mac-fixtures.yml", "Mac fixtures"),
-            ("rules-daily.yml", "Translator daily"),
-        ):
-            with self.subTest(file):
-                named = (WORKFLOWS / file).read_text(encoding="utf-8")
-                self.assertTrue(named.startswith(f"name: {name}\n"))
 
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
         named = {

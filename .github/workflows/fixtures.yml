@@ -84,6 +84,7 @@ jobs:
     needs: selfhost
     if: ${{ !cancelled() }}
     runs-on: ${{ inputs.os }}
+    continue-on-error: ${{ startsWith(inputs.os, 'macos') }}
     timeout-minutes: ${{ inputs.minutes }}
     strategy:
       fail-fast: false

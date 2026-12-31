@@ -29,8 +29,11 @@ on:
       - "go.mod"
       - "go.sum"
       - ".github/actions/go-setup/**"
+      - ".github/actions/mac-verdict/**"
       - ".github/actions/rules-setup/**"
       - "tools/retry.sh"
+      - "tools/mac_verdict.py"
+      - "tools/retry_mac_fixtures.py"
       - ".github/workflows/rules-mac.yml"
   workflow_dispatch:
 
@@ -59,6 +62,7 @@ jobs:
     name: mac (${{ matrix.os }}, ${{ matrix.part }})
     needs: translate
     runs-on: ${{ matrix.os }}
+    continue-on-error: true
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -146,6 +150,7 @@ jobs:
 
   trimmed:
     runs-on: macos-15-intel
+    continue-on-error: true
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -170,3 +175,17 @@ jobs:
         id: setup
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
+
+  verdict:
+    needs: [translate, mac, trimmed, selfhost]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-verdict

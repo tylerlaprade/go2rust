@@ -5,17 +5,29 @@ from unittest.mock import Mock
 
 from retry_mac_fixtures import retry
 
-RUN = {"conclusion": "failure", "run_attempt": 1}
-NO_MAC = {"id": 17, "conclusion": "cancelled", "runner_id": 0, "steps": []}
+RUN = {"conclusion": "cancelled", "run_attempt": 1}
+NO_MAC = {
+    "id": 17,
+    "name": "mac",
+    "conclusion": "cancelled",
+    "runner_id": 0,
+    "steps": [],
+}
+PASSED = {"name": "linux", "conclusion": "success"}
+VERDICT = {"name": "verdict", "conclusion": "cancelled", "runner_id": 5, "steps": [{}]}
 FAILURE = {
     "annotation_level": "failure",
     "message": "The job was not acquired by Runner of type hosted even after multiple attempts",
+}
+A_DAY = {
+    "annotation_level": "failure",
+    "message": "The job has exceeded the maximum execution time while awaiting a runner for 24h0m0s",
 }
 
 
 class RetryMacFixtures(unittest.TestCase):
     def test_only_the_job_that_never_started(self) -> None:
-        jobs = [{"conclusion": "success"}, NO_MAC, {"conclusion": "skipped"}]
+        jobs = [PASSED, NO_MAC, dict(PASSED, conclusion="skipped"), VERDICT]
         for attempt in (1, 2):
             api = Mock(
                 side_effect=[
@@ -30,16 +42,24 @@ class RetryMacFixtures(unittest.TestCase):
 
     def test_stop_at_three_and_ignore_old_events(self) -> None:
         for attempt in (1, 3):
-            api = Mock(return_value=dict(RUN, run_attempt=3))
+            api = Mock(side_effect=[dict(RUN, run_attempt=3), {"jobs": [NO_MAC]}])
             retry(api, 9, attempt)
-            self.assertLessEqual(api.call_count, 1)
+            self.assertFalse(any("post" in c.kwargs for c in api.call_args_list))
 
-    def test_never_retry_a_real_failure_or_an_unexplained_cancellation(self) -> None:
+    def test_a_failure_in_a_canceled_run_is_not_hidden(self) -> None:
+        for conclusion in ("failure", "timed_out"):
+            for attempt in (1, 3):
+                jobs = [NO_MAC, dict(PASSED, conclusion=conclusion), VERDICT]
+                api = Mock(side_effect=[dict(RUN, run_attempt=attempt), {"jobs": jobs}])
+                with self.assertRaisesRegex(SystemExit, "these failed: .'linux'"):
+                    retry(api, 9, attempt)
+
+    def test_never_retry_an_unexplained_cancellation(self) -> None:
         for jobs, notes in (
-            ([NO_MAC, {"conclusion": "failure"}], [FAILURE]),
             ([dict(NO_MAC, runner_id=5)], [FAILURE]),
             ([dict(NO_MAC, steps=[{}])], [FAILURE]),
             ([NO_MAC], []),
+            ([NO_MAC], [A_DAY]),
             ([NO_MAC], [FAILURE, dict(FAILURE, message="another error")]),
         ):
             api = Mock(side_effect=[RUN, {"jobs": jobs}, notes])

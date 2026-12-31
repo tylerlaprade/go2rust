@@ -33,6 +33,7 @@ jobs:
   language-tests:
     name: Go's language tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -103,3 +104,17 @@ jobs:
       selfhost: true
       random-cases: true
       skipped-drops: true
+
+  verdict:
+    needs: [fixtures, own-library, language-tests, program-size, fixture-sizes, skipped-drops]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-verdict
