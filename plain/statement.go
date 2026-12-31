@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"go/types"
 	"strings"
+	"unicode/utf8"
 
 	"go2rust/facts"
 	"go2rust/rules"
@@ -335,10 +336,17 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = s + ".char_indices().map(|(i, _)| i as isize)"
 		case k == "_":
 			pattern = a
-			over = s + ".chars().map(|c| c as i32)"
+			over = s + ".chars()"
+			if !e.characters[e.object(v.Value)] {
+				over += ".map(|c| c as i32)"
+			}
 		default:
 			pattern = tuple([]string{k, a})
-			over = s + ".char_indices().map(|(i, c)| (i as isize, c as i32))"
+			value := "c as i32"
+			if e.characters[e.object(v.Value)] {
+				value = "c"
+			}
+			over = s + ".char_indices().map(|(i, c)| (i as isize, " + value + "))"
 		}
 	case *types.Slice, *types.Array:
 		if a == "_" {
@@ -494,6 +502,9 @@ func (e *writer) casePattern(x ast.Expr) string {
 		return name
 	}
 	tv := e.TypesInfo.Types[x]
+	if r, ok := e.character(x); ok && (e.besideACharacter(x) || r < utf8.RuneSelf && types.Identical(tv.Type.Underlying(), types.Typ[types.Uint8])) {
+		return e.characterValue(ast.Unparen(x).(*ast.BasicLit))
+	}
 	if is(tv.Type, types.IsInteger) {
 		return constant.ToInt(tv.Value).ExactString()
 	}

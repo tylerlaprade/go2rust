@@ -122,6 +122,11 @@ func (e *writer) expr(x ast.Expr) string {
 		if name := e.constantName(x); name != "" {
 			return name
 		}
+		if lit, ok := ast.Unparen(x).(*ast.BasicLit); ok && lit.Kind == token.CHAR {
+			if text := e.characterValue(lit); text != "" {
+				return text
+			}
+		}
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
 		}

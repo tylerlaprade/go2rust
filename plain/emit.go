@@ -100,6 +100,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.countParameters()
 		e.planSets()
 		e.indexDraws()
+		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		start := len(files)
 		for k, f := range p.Syntax {
@@ -268,6 +269,7 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
+	characters    map[types.Object]bool
 	goInput       bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
