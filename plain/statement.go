@@ -44,13 +44,17 @@ func (e *writer) statements(list []ast.Stmt) string {
 					}
 				}
 			}
+			if e.testedNext[assign] {
+				b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
+				continue
+			}
 			if read, ok := e.reads[assign]; ok {
 				if read.used {
 					b.WriteString(e.resultBranch(assign, read))
 					i++
 					continue
 				}
-				bind := "let Ok(" + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				bind := "let Ok(mut " + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
 				continue
@@ -291,8 +295,15 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
-		if _, ok := e.scanTests[v]; ok {
-			code := e.scanFailure(v)
+		_, scanned := e.scanTests[v]
+		_, changed := e.fileTests[v]
+		if scanned || changed {
+			code := ""
+			if scanned {
+				code = e.scanFailure(v)
+			} else {
+				code = e.fileFailure(v)
+			}
 			if v.Else != nil {
 				code += "else " + e.stmt(v.Else)
 			}

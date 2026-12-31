@@ -77,7 +77,7 @@ func (j *judge) planBytes() {
 		case *ast.AssignStmt:
 			target = j.newLocal(x)
 		case *ast.CallExpr:
-			if j.builtin(p) == "len" || j.printsText(p) {
+			if j.builtin(p) == "len" || j.printsText(p) || j.functionName(p) == "os.WriteString" {
 				continue
 			}
 			target = j.textParameter(p, x)

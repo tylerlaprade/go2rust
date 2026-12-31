@@ -2,18 +2,19 @@ package plain
 
 import (
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"maps"
 	"slices"
-	"strings"
 
 	"go2rust/rules"
 )
 
 type filePlan struct {
 	files      map[types.Object]bool
+	created    map[types.Object]bool
+	fileTests  map[*ast.IfStmt]fileTest
+	testedNext map[*ast.AssignStmt]bool
 	scanners   map[types.Object]*ast.ForStmt
 	handles    map[ast.Node]bool
 	pathArgs   map[types.Object]bool
@@ -38,12 +39,7 @@ func (j *judge) newLocal(x ast.Expr) *types.Var {
 
 func (j *judge) openResult(c *ast.CallExpr) {
 	path := c.Args[0]
-	if !j.isArgIndex(path) && !j.pathArgs[j.object(path)] {
-		text := j.TypesInfo.Types[path].Value
-		if text == nil || strings.IndexByte(constant.StringVal(text), 0) >= 0 {
-			j.no(path, "the path may contain a zero byte")
-		}
-	}
+	j.fixedPath(path)
 	s, branch := j.checkedFirst(c)
 	if s == nil {
 		j.no(c, "the file and its error need a separate check")
@@ -58,7 +54,11 @@ func (j *judge) openResult(c *ast.CallExpr) {
 			if ok && j.object(sel.X) == branch.value {
 				j.handles[closeFile] = true
 				j.fileMethod(closeFile.Call)
-				j.files[branch.value] = false
+				if j.functionName(c) == "os.Create" {
+					j.created[branch.value] = true
+				} else {
+					j.files[branch.value] = false
+				}
 				j.filePaths[branch.value] = path
 				j.reads[s] = branch
 				if branch.used {
@@ -83,8 +83,10 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 	switch j.functionName(c) {
 	case "os.Read":
 		j.inputRead(c)
-	case "os.Open":
+	case "os.Open", "os.Create":
 		j.openResult(c)
+	case "os.Remove", "os.WriteString":
+		j.changesFile(c)
 	case "bufio.NewScanner":
 		if j.isStandardInput(c.Args[0]) {
 			j.scansInput(c)
@@ -136,6 +138,9 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 func (j *judge) planFiles() {
 	j.filePlan = filePlan{
 		files:      map[types.Object]bool{},
+		created:    map[types.Object]bool{},
+		fileTests:  map[*ast.IfStmt]fileTest{},
+		testedNext: map[*ast.AssignStmt]bool{},
 		scanners:   map[types.Object]*ast.ForStmt{},
 		handles:    map[ast.Node]bool{},
 		pathArgs:   map[types.Object]bool{},
@@ -157,7 +162,7 @@ func (j *judge) planFiles() {
 					if v := j.newLocal(x); v != nil {
 						j.pathArgs[v] = true
 						j.paths[x.X] = true
-					} else if call, ok := j.parents[x].(*ast.CallExpr); ok && j.functionName(call) == "os.Open" {
+					} else if call, ok := j.parents[x].(*ast.CallExpr); ok && takesPath[j.functionName(call)] {
 						j.paths[x.X] = true
 					}
 				}
@@ -182,12 +187,12 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known {
+	if _, known := j.scanners[obj]; known || j.created[obj] {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]
 	if j.pathArgs[v] {
-		if c, ok := j.parents[id].(*ast.CallExpr); !ok || j.functionName(c) != "os.Open" && j.functionName(c) != "os.ReadFile" {
+		if c, ok := j.parents[id].(*ast.CallExpr); !ok || !takesPath[j.functionName(c)] {
 			j.no(id, "an argument used as a path may contain arbitrary bytes")
 		}
 		return true
@@ -208,12 +213,39 @@ func (j *judge) settlePathErrors() {
 
 func (e *writer) openFile(c *ast.CallExpr) string {
 	result := "std::io::Result<std::fs::File>"
+	name, options := "open_file", `options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const BACKUP_SEMANTICS: u32 = 0x02000000;
+        options.custom_flags(BACKUP_SEMANTICS).share_mode(3);
+    }`
+	create := e.functionName(c) == "os.Create"
+	if create {
+		name, options = "create_file", `options.read(true).write(true).create(true).truncate(true);
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);`
+	}
 	open := "options.open(path)"
 	if len(e.pathErrors) > 0 {
 		e.helpers["message"] = errorMessage
-		text, failed := "String", `format!("open {}: {}", path.display(), message(&error))`
+		reason := "message(&error)"
+		if create {
+			reason = "reason"
+		}
+		text, failed := "String", `format!("open {}: {}", path.display(), `+reason+`)`
 		if e.bytePaths() {
-			text, failed = "Vec<u8>", `[b"open ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
+			text, failed = "Vec<u8>", `[b"open ", path.as_encoded_bytes(), b": ", `+reason+`.as_bytes()].concat()`
+		}
+		if create {
+			failed = `{
+        let reason = if cfg!(windows) && std::path::Path::new(path).is_dir() {
+            "is a directory".to_string()
+        } else {
+            message(&error)
+        };
+        ` + failed + `
+    }`
 		}
 		result = "Result<std::fs::File, " + text + ">"
 		open = `let opened = if path.is_empty() {
@@ -223,26 +255,20 @@ func (e *writer) openFile(c *ast.CallExpr) string {
     };
     opened.map_err(|error| ` + failed + `)`
 	}
-	e.helpers["open_file"] = `
-pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
+	e.helpers[name] = `
+pub(super) fn ` + name + `(path: &std::ffi::OsStr) -> ` + result + ` {
     let mut options = std::fs::File::options();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const BACKUP_SEMANTICS: u32 = 0x02000000;
-        options.custom_flags(BACKUP_SEMANTICS);
-    }
+    ` + options + `
     ` + open + `
 }`
 	path := c.Args[0]
 	if e.pathArgs[e.object(path)] {
-		return "open_file(" + e.ref(path) + ")"
+		return name + "(" + e.ref(path) + ")"
 	}
 	if x, ok := path.(*ast.IndexExpr); ok && e.isArgList(x.X) {
-		return "open_file(&" + e.expr(path) + ")"
+		return name + "(&" + e.expr(path) + ")"
 	}
-	return "open_file(std::ffi::OsStr::new(" + e.ref(path) + "))"
+	return name + "(std::ffi::OsStr::new(" + e.ref(path) + "))"
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {

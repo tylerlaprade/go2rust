@@ -1,0 +1,184 @@
+package plain
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"slices"
+	"strings"
+)
+
+type fileTest struct {
+	call *ast.CallExpr
+	err  *types.Var
+}
+
+var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true}
+
+func (j *judge) fixedPath(path ast.Expr) {
+	if j.isArgIndex(path) || j.pathArgs[j.object(path)] {
+		return
+	}
+	text := j.TypesInfo.Types[path].Value
+	if text == nil || strings.IndexByte(constant.StringVal(text), 0) >= 0 {
+		j.no(path, "the path may contain a zero byte")
+	}
+}
+
+func (j *judge) changesFile(c *ast.CallExpr) {
+	path := ast.Expr(nil)
+	if j.functionName(c) == "os.Remove" {
+		path = c.Args[0]
+		j.fixedPath(path)
+		j.handles[c] = true
+	} else {
+		file := j.object(c.Fun.(*ast.SelectorExpr).X)
+		if !j.created[file] {
+			j.no(c, "the file it writes to isn't one the function creates")
+			return
+		}
+		path = j.filePaths[file]
+		j.fileMethod(c)
+	}
+	if _, alone := j.parents[c].(*ast.ExprStmt); alone {
+		return
+	}
+	test, err := j.failureTested(c)
+	if test == nil {
+		j.no(c, "the error isn't tested where it's returned")
+		return
+	}
+	j.fileTests[test] = fileTest{c, err}
+	if err != nil {
+		j.pathErrors[err] = j.TypesInfo.Types[path].Value == nil
+	}
+	if set := j.parents[c].(*ast.AssignStmt); test.Init != set {
+		j.testedNext[set] = true
+	}
+}
+
+func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
+	set, ok := j.parents[c].(*ast.AssignStmt)
+	if !ok || set.Tok != token.DEFINE || len(set.Rhs) != 1 {
+		return nil, nil
+	}
+	last := len(set.Lhs) - 1
+	for _, x := range set.Lhs[:last] {
+		if x.(*ast.Ident).Name != "_" {
+			return nil, nil
+		}
+	}
+	err, _ := j.TypesInfo.Defs[set.Lhs[last].(*ast.Ident)].(*types.Var)
+	if err == nil || err.Name() == "_" {
+		return nil, nil
+	}
+	test, ok := j.parents[set].(*ast.IfStmt)
+	if block, inBlock := j.parents[set].(*ast.BlockStmt); inBlock {
+		if i := slices.Index(block.List, ast.Stmt(set)); i+1 < len(block.List) {
+			test, ok = block.List[i+1].(*ast.IfStmt)
+			ok = ok && test.Init == nil
+		}
+	}
+	if !ok || test.Init != nil && test.Init != set {
+		return nil, nil
+	}
+	cmp, ok := test.Cond.(*ast.BinaryExpr)
+	if !ok || cmp.Op != token.NEQ || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
+		return nil, nil
+	}
+	used := false
+	for n := range ast.Preorder(j.parents[set]) {
+		id, ok := n.(*ast.Ident)
+		if !ok || j.TypesInfo.Uses[id] != err || id == ast.Unparen(cmp.X) {
+			continue
+		}
+		call, ok := j.parents[id].(*ast.CallExpr)
+		if !ok || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
+			return nil, nil
+		}
+		used = true
+	}
+	if !used {
+		return test, nil
+	}
+	return test, err
+}
+
+func (e *writer) fileFailure(test *ast.IfStmt) string {
+	t := e.fileTests[test]
+	call := e.expr(t.call)
+	if t.err == nil {
+		return "if " + call + ".is_err() " + e.stmt(test.Body)
+	}
+	action, path := "remove", t.call.Args[0]
+	if e.functionName(t.call) != "os.Remove" {
+		action, path = "write", e.filePaths[e.object(t.call.Fun.(*ast.SelectorExpr).X)]
+	}
+	e.helpers["message"] = errorMessage
+	e.helpers["file_error"] = fileError
+	if e.bytePaths() {
+		e.helpers["file_error"] = fileErrorBytes
+	}
+	call += ".map_err(|error| file_error(\"" + action + "\", " + e.pathRef(path) + ", &error))"
+	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+}
+
+func (e *writer) pathRef(path ast.Expr) string {
+	if x, ok := path.(*ast.IndexExpr); ok && e.isArgList(x.X) {
+		return "&" + e.expr(path)
+	}
+	return e.ref(path)
+}
+
+func (e *writer) removeFile(c *ast.CallExpr) string {
+	e.helpers["remove"] = removeFile
+	return e.unread(c, "remove("+e.pathRef(c.Args[0])+")")
+}
+
+func (e *writer) writeText(c *ast.CallExpr) string {
+	if e.helpers["write"] == "" {
+		e.helpers["write"] = "use std::io::Write;"
+	}
+	parts := e.byteParts(c.Args[0], "&%s")
+	text := parts[0]
+	if len(parts) > 1 {
+		parts[0] = strings.TrimPrefix(text, "&") + ".as_slice()"
+		text = "&[" + strings.Join(parts, ", ") + "].concat()"
+	}
+	return e.unread(c, e.expr(c.Fun.(*ast.SelectorExpr).X)+".write_all("+text+")")
+}
+
+func (e *writer) unread(c *ast.CallExpr, code string) string {
+	if _, alone := e.parents[c].(*ast.ExprStmt); alone {
+		return "let _ = " + code
+	}
+	return code
+}
+
+const fileError = `
+pub(super) fn file_error(action: &str, path: &str, error: &std::io::Error) -> String {
+    format!("{action} {path}: {}", message(error))
+}
+`
+
+const fileErrorBytes = `
+pub(super) fn file_error(action: &str, path: impl AsRef<std::ffi::OsStr>, error: &std::io::Error) -> Vec<u8> {
+    let path = path.as_ref().as_encoded_bytes();
+    [action.as_bytes(), b" ", path, b": ", message(error).as_bytes()].concat()
+}
+`
+
+const removeFile = `
+pub(super) fn remove(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
+    use std::{fs, io::ErrorKind};
+    let path = path.as_ref();
+    let Err(error) = fs::remove_file(path) else {
+        return Ok(());
+    };
+    match fs::remove_dir(path) {
+        Err(second) if second.kind() == ErrorKind::NotADirectory => Err(error),
+        result => result,
+    }
+}
+`
