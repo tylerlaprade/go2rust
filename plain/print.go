@@ -81,6 +81,12 @@ type display struct {
 }
 
 func (d *display) show(e *writer, x ast.Expr, form string) {
+	if sum, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && form == "{}" && e.TypesInfo.Types[x].Value != nil && is(e.typ(x), types.IsString) && e.namesAConstant(x) {
+		d.show(e, sum.X, form)
+		d.show(e, sum.Y, form)
+		return
+	}
+	x = ast.Unparen(x)
 	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:

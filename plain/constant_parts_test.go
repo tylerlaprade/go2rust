@@ -38,7 +38,7 @@ func main() {
 		"n + HALF as i64",
 		"[0; (LIMIT * 2) as usize]",
 		"list[(HALF - 1) as usize] = HALF + 1",
-		"{LIMIT} false x! ",
+		"{LIMIT} false {TEXT}! ",
 		"std::process::exit(CODE as i32)",
 	} {
 		if !strings.Contains(rust, want) {
