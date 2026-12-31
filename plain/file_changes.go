@@ -34,8 +34,13 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 		j.handles[c] = true
 	} else {
 		file := j.object(c.Fun.(*ast.SelectorExpr).X)
-		if !j.created[file] {
+		if j.writers[file] != nil {
+			file = j.writers[file]
+		} else if !j.created[file] {
 			j.no(c, "the file it writes to isn't one the function creates")
+			return
+		} else if at := j.wrapped[file]; at != 0 && at < c.Pos() {
+			j.no(c, "a writer already writes to this file")
 			return
 		}
 		path = j.filePaths[file]
@@ -52,8 +57,12 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 	}
 	j.fileTests[test] = fileTest{c, err}
 	if err != nil {
-		if _, call := ast.Unparen(path).(*ast.CallExpr); call {
-			j.no(c, "the path is worked out again for its error")
+		if j.functionName(c) == "os.Remove" {
+			if _, call := ast.Unparen(path).(*ast.CallExpr); call {
+				j.no(c, "the path is worked out again for its error")
+			}
+		} else {
+			j.keepsPathOf(j.writtenFile(c))
 		}
 		j.pathErrors[err] = j.TypesInfo.Types[path].Value == nil
 	}
@@ -115,16 +124,18 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 	if t.err == nil {
 		return "if " + call + ".is_err() " + e.stmt(test.Body)
 	}
-	action, path := "remove", t.call.Args[0]
-	if e.functionName(t.call) != "os.Remove" {
-		action, path = "write", e.filePaths[e.object(t.call.Fun.(*ast.SelectorExpr).X)]
+	action, path := "write", ""
+	if e.functionName(t.call) == "os.Remove" {
+		action, path = "remove", e.pathRef(t.call.Args[0])
+	} else {
+		path = e.namedPath(e.writtenFile(t.call))
 	}
 	e.helpers["message"] = errorMessage
 	e.helpers["file_error"] = fileError
 	if e.bytePaths() {
 		e.helpers["file_error"] = fileErrorBytes
 	}
-	call += ".map_err(|error| file_error(\"" + action + "\", " + e.pathRef(path) + ", &error))"
+	call += ".map_err(|error| file_error(\"" + action + "\", " + path + ", &error))"
 	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
 }
 
@@ -138,15 +149,53 @@ func (e *writer) pathRef(path ast.Expr) string {
 	return e.ref(path)
 }
 
+func (j *judge) writtenFile(c *ast.CallExpr) types.Object {
+	file := j.object(c.Fun.(*ast.SelectorExpr).X)
+	if j.writers[file] != nil {
+		return j.writers[file]
+	}
+	return file
+}
+
+func (j *judge) keepsPathOf(file types.Object) {
+	if _, call := ast.Unparen(j.filePaths[file]).(*ast.CallExpr); call {
+		j.keptPath[file] = "path"
+	}
+}
+
+func (e *writer) keepPath(file types.Object) string {
+	if e.keptPath[file] == "" {
+		return ""
+	}
+	name := e.name(file) + "_path"
+	if e.taken(unmarked(name)) {
+		name = e.temp("path")
+	}
+	e.keptPath[file] = name
+	return "let " + name + " = " + e.value(e.filePaths[file]) + ";\n"
+}
+
+func (e *writer) namedPath(file types.Object) string {
+	if name := e.keptPath[file]; name != "" {
+		return "&" + name
+	}
+	return e.pathRef(e.filePaths[file])
+}
+
+func (e *writer) openedPath(c *ast.CallExpr) string {
+	if set, ok := e.parents[c].(*ast.AssignStmt); ok {
+		return e.namedPath(e.object(set.Lhs[0]))
+	}
+	return e.pathRef(c.Args[0])
+}
+
 func (e *writer) removeFile(c *ast.CallExpr) string {
 	e.helpers["remove"] = removeFile
 	return e.unread(c, "remove("+e.pathRef(c.Args[0])+")")
 }
 
 func (e *writer) writeText(c *ast.CallExpr) string {
-	if e.helpers["write"] == "" {
-		e.helpers["write"] = "use std::io::Write;"
-	}
+	e.importsWrite()
 	parts := e.byteParts(c.Args[0], "&%s")
 	text := parts[0]
 	if len(parts) > 1 {

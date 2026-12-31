@@ -147,7 +147,7 @@ func (j *judge) onlyLooks(plan looks, id *ast.Ident) bool {
 		if v := j.parameter(p, x); v != nil {
 			return plan.lent[v]
 		}
-		return !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi", "os.WriteString"}, j.functionName(p))
+		return !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi"}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
 	}
 	return part
 }

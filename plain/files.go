@@ -84,7 +84,9 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.inputRead(c)
 	case "os.Open", "os.Create":
 		j.openResult(c)
-	case "os.Remove", "os.WriteString":
+	case "bufio.NewWriter":
+		j.newWriter(c)
+	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
 		j.changesFile(c)
 	case "bufio.NewScanner":
 		if j.isStandardInput(c.Args[0]) {
@@ -152,6 +154,7 @@ func (j *judge) planFiles() {
 		keepsError:   map[types.Object]bool{},
 		scanTests:    map[*ast.IfStmt]scanTest{},
 	}
+	j.writerPlan = writerPlan{map[types.Object]types.Object{}, map[types.Object]token.Pos{}, map[types.Object]bool{}, map[types.Object]string{}}
 	for _, f := range j.Syntax {
 		j.planReader(f)
 	}
@@ -179,6 +182,7 @@ func (j *judge) planFiles() {
 		}
 	}
 	j.settlePathErrors()
+	j.settleWriters()
 	if len(j.scanners) > 0 {
 		j.planBytes()
 	}
@@ -189,7 +193,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known || j.created[obj] {
+	if _, known := j.scanners[obj]; known || j.created[obj] || j.writers[obj] != nil {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]
@@ -264,7 +268,7 @@ pub(super) fn ` + name + `(path: impl AsRef<std::path::Path>) -> ` + result + ` 
     ` + options + `
     ` + open + `
 }`
-	return name + "(" + e.pathRef(c.Args[0]) + ")"
+	return name + "(" + e.openedPath(c) + ")"
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
@@ -273,9 +277,8 @@ func (e *writer) newScanner(c *ast.CallExpr) string {
 		e.helpers["standard_input"] = standardInput
 	} else {
 		from = "&" + e.expr(c.Args[0])
-		path := e.scannedPaths[e.newLocal(c)]
-		text = e.ref(path)
-		if e.isArgIndex(path) {
+		text = e.namedPath(e.object(c.Args[0]))
+		if path := e.scannedPaths[e.newLocal(c)]; e.isArgIndex(path) {
 			text = e.expr(path)
 		}
 	}
