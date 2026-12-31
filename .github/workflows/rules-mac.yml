@@ -94,6 +94,11 @@ jobs:
       - name: Runtime tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: cd rt && cargo test
+      - name: Tests of the fixture runner
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
+        run: |
+          git fetch -q --no-tags --unshallow --filter=blob:none
+          go test ./tools/go-truth
       - name: Translator tests
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: tools/rules_translator_tests.sh rest
