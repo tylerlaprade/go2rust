@@ -51,7 +51,7 @@ func (j *judge) scanFailed(c *ast.CallExpr, scanner types.Object) {
 				if call, ok := j.parents[n].(*ast.CallExpr); !ok || !j.printsText(call) {
 					j.no(n, "a scanner's error is used for more than printing")
 				}
-			} else if line[n.Name] {
+			} else if used := j.TypesInfo.Uses[n]; used != nil && line[unmarked(j.rustName(used))] {
 				j.no(n, "a branch on a scanner's error uses the name of a line")
 			}
 		}
@@ -116,7 +116,7 @@ func (j *judge) lineNames(loop *ast.ForStmt, scanner types.Object) map[string]bo
 	for n := range ast.Preorder(loop.Body) {
 		if c, ok := n.(*ast.CallExpr); ok && j.functionName(c) == "bufio.Text" && j.object(c.Fun.(*ast.SelectorExpr).X) == scanner {
 			if v := j.newLocal(c); v != nil {
-				names[v.Name()] = true
+				names[unmarked(j.rustName(v))] = true
 			}
 		}
 	}

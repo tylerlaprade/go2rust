@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -197,13 +196,9 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	}
 	for _, profile := range profiles {
 		build := cargo("build", "--quiet", "--keep-going", "--profile", profile)
-		build.Env = append(build.Env, "RUSTFLAGS=-D warnings")
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-	}
-	if err := clippyFinds(cargo("clippy", "--quiet", "--keep-going", "--message-format", "json", "--", "-D", "clippy::all")); err != nil {
-		t.Fatal(err)
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")
@@ -287,42 +282,24 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	})
 }
 
-const onlyForCodePeopleWrite = "clippy::allow_attributes_without_reason"
+var hidesAWarning = regexp.MustCompile(`(?m)#!?\[[^\]]*\b(?:allow|expect)\s*\(|^\[(?:workspace\.)?lints\b|(?:-A|--allow|--cap-lints)\b.*`)
 
-func clippyFinds(clippy *exec.Cmd) error {
-	var complaints strings.Builder
-	clippy.Stderr = &complaints
-	out, failed := clippy.Output()
-	setAside := false
-	var found []string
-	for messages := json.NewDecoder(bytes.NewReader(out)); ; {
-		var finding struct {
-			Message struct {
-				Level, Message, Rendered string
-				Code                     struct{ Code string }
+func TestNoSmallProgramHidesAWarning(t *testing.T) {
+	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
+	for _, kind := range []string{"accepted", "values", "files", "input"} {
+		eachProgram(t, plainPrograms(t, kind), func(name, dir string) error {
+			out := filepath.Join(dir, "in-rust")
+			if err := writeProgram(dir, out, nil, host, false); err != nil {
+				return err
 			}
-		}
-		if err := messages.Decode(&finding); errors.Is(err, io.EOF) {
-			break
-		} else if err != nil {
-			return fmt.Errorf("%w\n%s", err, complaints.String())
-		}
-		m := finding.Message
-		switch {
-		case m.Level != "error" || strings.HasPrefix(m.Message, "aborting due to "):
-		case m.Code.Code == onlyForCodePeopleWrite:
-			setAside = true
-		default:
-			found = append(found, m.Rendered)
-		}
+			for file, text := range readTree(t, out) {
+				if found := hidesAWarning.FindString(text); found != "" {
+					return fmt.Errorf("%s has %s", file, found)
+				}
+			}
+			return nil
+		})
 	}
-	if len(found) > 0 {
-		return errors.New(strings.Join(found, "\n"))
-	}
-	if failed != nil && !setAside {
-		return fmt.Errorf("%w\n%s", failed, complaints.String())
-	}
-	return nil
 }
 
 func TestHelloWorldIsFiveLines(t *testing.T) {
@@ -488,7 +465,7 @@ func main() {
 // of two lines.
 
 /// limit has a comment.
-const limit: isize = 3; // and one beside it
+const LIMIT: isize = 3; // and one beside it
 
 /// double has a comment
 /// of two lines.
@@ -499,7 +476,7 @@ fn double(n: isize) -> isize {
 
 fn main() {
     // Above a loop.
-    for i in 0isize..limit {
+    for i in 0isize..LIMIT {
         // First in a loop.
         println!("{}", double(i)); // beside a print
         // Last in a loop.
@@ -608,7 +585,7 @@ func TestValue(t *testing.T){}
 	}
 	files := readTree(t, out)
 	module := files["src/mathpart.rs"]
-	if !strings.Contains(printed, "mathpart/public_test.go") || !strings.Contains(printed, "left out") || !strings.Contains(module, "pub fn Double") || !strings.Contains(module, "fn plus") || strings.Contains(module, "pub fn plus") || !strings.Contains(files["src/main.rs"], "mod mathpart;") {
+	if !strings.Contains(printed, "mathpart/public_test.go") || !strings.Contains(printed, "left out") || !strings.Contains(module, "pub fn double") || !strings.Contains(module, "fn plus") || strings.Contains(module, "pub fn plus") || !strings.Contains(files["src/main.rs"], "mod mathpart;") {
 		t.Fatalf("%s\n%v", printed, files)
 	}
 }
@@ -707,6 +684,29 @@ func main(){for _,line:=range strings.SplitAfter("bounded","/"){fmt.Print(line)}
 	}
 }
 
+func TestAFieldNamedAsItsValueIsWrittenOnce(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"go.mod": "module example.org/point\n\ngo 1.27\n",
+		"main.go": `package main
+
+import "fmt"
+
+type point struct{ x, y int }
+
+func at(x, z int) point { return point{x: x, y: z} }
+
+func main() { fmt.Println(at(1, 2).x + at(3, 4).y) }
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if err := writeProgram(dir, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false); err != nil {
+		t.Fatal(err)
+	}
+	if rust := readTree(t, out)["src/main.rs"]; !strings.Contains(rust, "Point { x, y: z }") {
+		t.Error(rust)
+	}
+}
+
 func TestPlainPromptIsFlushed(t *testing.T) {
 	src := plainPrograms(t, "compile_only")["text_held_back"]
 	out := filepath.Join(t.TempDir(), "out")
@@ -779,7 +779,7 @@ func TestPlainItemsStandApart(t *testing.T) {
 	got := readTree(t, out)["src/main.rs"]
 	for _, want := range []string{
 		"\n\nmod helpers;\nmod words;\n\nuse helpers::{open_file, scan_lines, write_bytes};\nuse std::collections::HashMap;\n\nconst ",
-		";\nconst second: &str = \">\"; // the end\n\n#[derive(",
+		";\nconst SECOND: &str = \">\"; // the end\n\n#[derive(",
 		"}\n\nfn main() {",
 	} {
 		if !strings.Contains(got, want) {

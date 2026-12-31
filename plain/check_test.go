@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"fmt"
 	"go/ast"
 	"go/importer"
 	"go/parser"
@@ -12,20 +13,27 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-func checked(t *testing.T, source string) *packages.Package {
+func checked(t *testing.T, sources ...string) *packages.Package {
 	t.Helper()
 	fs := token.NewFileSet()
-	file, err := parser.ParseFile(fs, "example.go", source, parser.ParseComments)
-	if err != nil {
-		t.Fatal(err)
+	var syntax []*ast.File
+	for i, source := range sources {
+		name := "example.go"
+		if i > 0 {
+			name = fmt.Sprintf("example%d.go", i)
+		}
+		file, err := parser.ParseFile(fs, name, source, parser.ParseComments)
+		if err != nil {
+			t.Fatal(err)
+		}
+		syntax = append(syntax, file)
 	}
 	info := &types.Info{
 		Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}, Scopes: map[ast.Node]*types.Scope{}, FileVersions: map[*ast.File]string{},
 	}
 	conf := types.Config{Importer: importer.Default(), Sizes: types.SizesFor("gc", "amd64")}
-	syntax := []*ast.File{file}
-	pkg, err := conf.Check(file.Name.Name, fs, syntax, info)
+	pkg, err := conf.Check(syntax[0].Name.Name, fs, syntax, info)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -22,12 +22,12 @@ func main() { err := find(1); if err != nil { fmt.Println(err) }; fmt.Println(er
 	}
 	rust := rendered(out)
 	for _, want := range []string{
-		"#[derive(Clone, Copy, PartialEq)]\nstruct missing(&'static str);",
-		`const errGone: missing = missing("gone");`,
-		"-> Option<missing>",
-		"Some(errGone)",
+		"#[derive(Clone, Copy, PartialEq)]\nstruct Missing(&'static str);",
+		`const ERR_GONE: Missing = Missing("gone");`,
+		"-> Option<Missing>",
+		"Some(ERR_GONE)",
 		"if let Some(err) = err {",
-		"err == Some(errGone)",
+		"err == Some(ERR_GONE)",
 	} {
 		if !strings.Contains(rust, want) {
 			t.Errorf("missing %s in %s", want, rust)

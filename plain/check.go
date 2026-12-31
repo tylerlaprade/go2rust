@@ -41,8 +41,11 @@ func (j *judge) supports(obj types.Object) bool {
 	if isSentinel(obj) && obj.Pkg().Path() == "strconv" && (obj.Name() == "ErrSyntax" || obj.Name() == "ErrRange") {
 		return true
 	}
-	if _, ok := obj.(*types.Const); ok {
+	switch obj := obj.(type) {
+	case *types.Const:
 		return j.imports(obj.Pkg().Path())
+	case *types.TypeName:
+		return duration(obj.Type())
 	}
 	return j.functions[obj.Pkg().Path()+"."+obj.Name()] != nil
 }
@@ -66,11 +69,11 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	return inspectProgram(p, nil, planProgram([]*packages.Package{p}))
+	return inspectProgram(p, nil, planProgram([]*packages.Package{p}), map[types.Object]int{})
 }
 
-func inspectProgram(p *packages.Package, local map[string]string, plan *programPlan) *judge {
-	j := &judge{Package: p, programPlan: plan, local: local, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
+func inspectProgram(p *packages.Package, local map[string]string, plan *programPlan, underscores map[types.Object]int) *judge {
+	j := &judge{Package: p, programPlan: plan, local: local, underscores: underscores, receivers: map[types.Object]bool{}, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
 		return j
@@ -78,6 +81,7 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
+	j.separateNames()
 	j.planRecords()
 	j.planLoans()
 	j.planSlices()
@@ -122,13 +126,15 @@ type judge struct {
 	readerPlan
 	filePlan
 	*packages.Package
-	loans     map[types.Object]bool
-	local     map[string]string
-	parents   map[ast.Node]ast.Node
-	whys      []Refusal
-	functions map[string]libraryRule
-	text      map[types.Object]*textSources
-	sources   []*textSources
+	loans       map[types.Object]bool
+	local       map[string]string
+	underscores map[types.Object]int
+	receivers   map[types.Object]bool
+	parents     map[ast.Node]ast.Node
+	whys        []Refusal
+	functions   map[string]libraryRule
+	text        map[types.Object]*textSources
+	sources     []*textSources
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
@@ -213,21 +219,12 @@ func (j *judge) file(f *ast.File) {
 	})
 }
 func (j *judge) nameStands(id *ast.Ident) bool {
-	if len(j.views) > 0 && slices.Contains([]string{"IntSlice", "Cell", "Rc", "Element", "grown_capacity"}, id.Name) {
+	obj := j.TypesInfo.Defs[id]
+	if strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
-	if id.Name == "GoString" || id.Name == "main_go" || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
-		return false
-	}
-	switch o := j.TypesInfo.Defs[id].(type) {
-	case *types.Func:
-		if o.Signature().Recv() != nil {
-			return !slices.Contains(writtenAfterDot, id.Name) && !slices.Contains(readMethods, id.Name)
-		}
-	case *types.Var, *types.Label:
-		return true
-	}
-	return id.Name == "main" || !slices.Contains(written, id.Name) && !slices.Contains(readNames, id.Name)
+	f, ok := obj.(*types.Func)
+	return !ok || f.Signature().Recv() != nil || !slices.Contains(closureNames, unmarked(j.rustName(f)))
 }
 
 func (j *judge) simple(t types.Type) bool {
@@ -451,6 +448,12 @@ func (j *judge) changed(e ast.Expr) {
 			j.no(x, "no rule covers *ast.StarExpr")
 			return
 		case *ast.ParenExpr:
+			e = x.X
+		case *ast.UnaryExpr:
+			if x.Op != token.AND {
+				j.no(x, "something is changed that isn't a variable")
+				return
+			}
 			e = x.X
 		case *ast.SelectorExpr:
 			e = x.X

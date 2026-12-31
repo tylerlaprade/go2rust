@@ -69,6 +69,9 @@ fmt.Println(s.Err())`,
 		`line:=1
 for s.Scan(){fmt.Println(s.Text())}
 if err:=s.Err();err!=nil{fmt.Println(line,err)}`,
+		`Line:=1
+for s.Scan(){fmt.Println(s.Text())}
+if err:=s.Err();err!=nil{fmt.Println(Line,err)}`,
 		`if err:=s.Err();err!=nil{fmt.Println(err)}
 for s.Scan(){n++}`,
 	} {

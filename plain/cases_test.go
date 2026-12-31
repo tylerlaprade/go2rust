@@ -16,7 +16,7 @@ func TestMixedStorage(t *testing.T) {
  func (p Problem)Error()string{return "broken"}
  func main(){var err error=Problem{1};_=err}`, false},
 		{`type IntSlice struct{N int}
- func main(){a:=[]int{2}; p:=&a[0];*p++}`, false},
+ func main(){a:=[]int{2}; p:=&a[0];*p++}`, true},
 		{`func pair()(int,int){return 1,2}
  func both(a,b int){}
  func main(){both(pair())}`, false},

@@ -327,7 +327,7 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, failed
 	line := "_"
 	if _, tested := e.scanFailures[scanner]; tested || len(reads) > 0 {
 		line = "line"
-		if e.fn.Names[line] || slices.Contains(slices.Collect(maps.Values(e.lines)), line) {
+		if e.taken(line) || slices.Contains(slices.Collect(maps.Values(e.lines)), line) {
 			line = e.temp("line")
 		}
 	}

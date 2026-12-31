@@ -3,9 +3,11 @@ package plain
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"strings"
+	"unicode/utf8"
 
 	"go2rust/facts"
 	"go2rust/rules"
@@ -158,18 +160,49 @@ func (e *writer) target(s ast.Stmt) facts.Target {
 	return facts.Target{}
 }
 
-func label(s string) string {
+func (e *writer) label(s string) string {
 	if s == "" {
 		return ""
 	}
-	return s + ": "
+	return e.labelName(s) + ": "
 }
 
-func (e *writer) withInit(init ast.Stmt, body string) string {
-	if init == nil {
-		return body
+func (e *writer) withInit(s, init ast.Stmt, code string) string {
+	code = e.stmt(init) + code
+	if init != nil && e.needsBlock(s, init) {
+		return "{\n" + code + "}\n"
 	}
-	return "{\n" + e.stmt(init) + body + "}\n"
+	return code
+}
+
+func (e *writer) needsBlock(s, init ast.Stmt) bool {
+	if outer, ok := e.parents[s].(*ast.IfStmt); ok && outer.Else == s {
+		return true
+	}
+	set, ok := init.(*ast.AssignStmt)
+	if !ok || set.Tok != token.DEFINE {
+		return false
+	}
+	declared := map[string]bool{}
+	for _, x := range set.Lhs {
+		if id := x.(*ast.Ident); id.Name != "_" && e.TypesInfo.Defs[id] != nil {
+			declared[e.rustName(e.TypesInfo.Defs[id])] = true
+		}
+	}
+	for n := range ast.Preorder(e.fn.Node) {
+		id, ok := n.(*ast.Ident)
+		if !ok || id.Pos() >= s.Pos() && id.Pos() < s.End() {
+			continue
+		}
+		obj := e.TypesInfo.ObjectOf(id)
+		if obj == nil || !declared[e.rustName(obj)] {
+			continue
+		}
+		if v, ok := obj.(*types.Var); !ok || !v.IsField() {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
@@ -268,7 +301,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if v.Else != nil {
 			code += "else " + e.stmt(v.Else)
 		}
-		return e.withInit(v.Init, code)
+		return e.withInit(v, v.Init, code)
 	case *ast.ForStmt:
 		if obj := e.ranges[v]; obj != nil {
 			return e.counted(v, obj)
@@ -287,15 +320,15 @@ func (e *writer) stmt(s ast.Stmt) string {
 			body = e.body(v.Body)
 		}
 		if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
-			body = label(t.BodyLabel) + "{\n" + body + "}\n"
+			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 		}
-		return e.withInit(v.Init, label(t.Label)+head+" {\n"+failed+body+e.stmt(v.Post)+"}\n")
+		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+failed+body+e.stmt(v.Post)+"}\n")
 	case *ast.RangeStmt:
 		return e.loop(v)
 	case *ast.BranchStmt:
 		br := e.Branches[v]
 		if br.Label != "" {
-			return br.Keyword + " " + br.Label + ";\n"
+			return br.Keyword + " " + e.labelName(br.Label) + ";\n"
 		}
 		return br.Keyword + ";\n"
 	case *ast.SwitchStmt:
@@ -333,10 +366,17 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = s + ".char_indices().map(|(i, _)| i as isize)"
 		case k == "_":
 			pattern = a
-			over = s + ".chars().map(|c| c as i32)"
+			over = s + ".chars()"
+			if !e.characters[e.object(v.Value)] {
+				over += ".map(|c| c as i32)"
+			}
 		default:
 			pattern = tuple([]string{k, a})
-			over = s + ".char_indices().map(|(i, c)| (i as isize, c as i32))"
+			value := "c as i32"
+			if e.characters[e.object(v.Value)] {
+				value = "c"
+			}
+			over = s + ".char_indices().map(|(i, c)| (i as isize, " + value + "))"
 		}
 	case *types.Slice, *types.Array:
 		if a == "_" {
@@ -421,18 +461,108 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = s + ".keys()"
 		}
 	}
-	return label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
+	return e.label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
 
 func unchanging(name string) string { return strings.ReplaceAll(name, "mut ", "") }
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
-	var pre, chain strings.Builder
-	if v.Init != nil {
-		pre.WriteString(e.stmt(v.Init))
+	code, matched := e.matched(v)
+	if !matched {
+		code = e.chained(v)
 	}
+	code = e.withInit(v, v.Init, code)
+	if name := e.target(v).Label; name != "" {
+		return e.label(name) + "{\n" + code + "}\n"
+	}
+	return code
+}
+
+func (e *writer) matched(v *ast.SwitchStmt) (string, bool) {
+	if v.Tag == nil || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil {
+		return "", false
+	}
+	var arms strings.Builder
+	fallback := "_ => {}\n"
+	tests := 0
+	for i, s := range v.Body.List {
+		c := s.(*ast.CaseClause)
+		if fallsThrough(c) || c.List == nil && i != len(v.Body.List)-1 {
+			return "", false
+		}
+		if c.List == nil {
+			fallback = rules.CommentMark(c.Pos()) + "_ => {\n" + e.statements(c.Body) + "}\n"
+			tests++
+			continue
+		}
+		var patterns []string
+		for _, x := range c.List {
+			if e.TypesInfo.Types[x].Value == nil {
+				return "", false
+			}
+			patterns = append(patterns, e.casePattern(x))
+		}
+		tests++
+		arms.WriteString(rules.CommentMark(c.Pos()) + strings.Join(patterns, " | ") + " => {\n" + e.statements(c.Body) + "}\n")
+	}
+	if tests < 2 {
+		return "", false
+	}
+	return "match " + e.tagText(v.Tag) + " {\n" + arms.String() + fallback + rules.CommentMark(v.Body.Rbrace) + "}\n", true
+}
+
+func (e *writer) tagText(tag ast.Expr) string {
+	text := e.expr(tag)
+	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.borrowed(tag) != textLiteral {
+		text += ".as_str()"
+	}
+	return text
+}
+
+func (e *writer) readsTagInPlace(v *ast.SwitchStmt) bool {
+	choices := 0
+	for _, s := range v.Body.List {
+		for _, x := range s.(*ast.CaseClause).List {
+			if e.TypesInfo.Types[x].Value == nil {
+				return false
+			}
+			choices++
+		}
+	}
+	_, variable := e.object(v.Tag).(*types.Var)
+	return is(e.typ(v.Tag), types.IsInteger|types.IsString) && (variable || choices == 1)
+}
+
+func (e *writer) casePattern(x ast.Expr) string {
+	if name := e.constantName(x); name != "" {
+		return name
+	}
+	tv := e.TypesInfo.Types[x]
+	if r, ok := e.character(x); ok && (e.besideACharacter(x) || r < utf8.RuneSelf && types.Identical(tv.Type.Underlying(), types.Typ[types.Uint8])) {
+		return e.characterValue(ast.Unparen(x).(*ast.BasicLit))
+	}
+	if is(tv.Type, types.IsInteger) {
+		return constant.ToInt(tv.Value).ExactString()
+	}
+	return literal(tv.Value, tv.Type)
+}
+
+func fallsThrough(c *ast.CaseClause) bool {
+	if len(c.Body) == 0 {
+		return false
+	}
+	last, ok := c.Body[len(c.Body)-1].(*ast.BranchStmt)
+	return ok && last.Tok == token.FALLTHROUGH
+}
+
+func (e *writer) chained(v *ast.SwitchStmt) string {
+	var pre, chain strings.Builder
 	tag := ""
-	if v.Tag != nil {
+	switch {
+	case v.Tag == nil:
+	case e.readsTagInPlace(v):
+		tag = e.tagText(v.Tag)
+	default:
 		tag = e.temp("tag")
 		fmt.Fprintf(&pre, "let %s = %s;\n", tag, e.value(v.Tag))
 	}
@@ -443,20 +573,18 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 		for _, x := range c.List {
 			value := e.expr(x)
 			if tag != "" {
-				value = tag + " == " + value
+				value = "(" + tag + " == " + value + ")"
 			}
 			choices = append(choices, value)
 		}
 		body := "{\n"
 		for j := i; ; j++ {
-			list := v.Body.List[j].(*ast.CaseClause).Body
-			if len(list) > 0 {
-				if br, ok := list[len(list)-1].(*ast.BranchStmt); ok && br.Tok == token.FALLTHROUGH {
-					body += "{\n" + e.statements(list[:len(list)-1]) + "}\n"
-					continue
-				}
+			next := v.Body.List[j].(*ast.CaseClause)
+			if fallsThrough(next) {
+				body += "{\n" + e.statements(next.Body[:len(next.Body)-1]) + "}\n"
+				continue
 			}
-			body += e.statements(list) + "}\n"
+			body += e.statements(next.Body) + "}\n"
 			break
 		}
 		if c.List == nil {
@@ -474,7 +602,7 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 		}
 		chain.WriteString(fallback)
 	}
-	return label(e.target(v).Label) + "{\n" + pre.String() + chain.String() + "}\n"
+	return pre.String() + chain.String()
 }
 
 type borrow int

@@ -3,7 +3,6 @@ package plain
 import (
 	"fmt"
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -20,6 +19,23 @@ type constantDecl struct {
 func (e *writer) finishConstants(files []File) {
 	if len(e.constantDecls) == 0 {
 		return
+	}
+	inUse := map[types.Object]bool{}
+	for _, obj := range e.TypesInfo.Uses {
+		inUse[obj] = true
+	}
+	for grown := true; grown; {
+		grown = false
+		for _, d := range e.constantDecls {
+			for _, id := range d.spec.Names {
+				c := e.TypesInfo.Defs[id].(*types.Const)
+				if (e.constants[c] || e.visible[c] || !inUse[c]) && e.declared[c] == "" && id.Name != "_" && representable(c) {
+					e.declared[c] = e.declaredValue(c, d.spec)
+					e.constants[c] = true
+					grown = true
+				}
+			}
+		}
 	}
 	uses := map[*types.Const]token.Pos{}
 	for id, obj := range e.TypesInfo.Uses {
@@ -65,20 +81,10 @@ func (e *writer) finishConstants(files []File) {
 				prefix = ""
 			}
 			typ := e.rust(c.Type())
-			if is(c.Type(), types.IsString) {
+			if is(c.Type(), types.IsString) && e.textOf(c.Type()) == nil {
 				typ = "&str"
 			}
-			value := ""
-			if e.textOf(c.Type()) != nil {
-				typ = e.rust(c.Type())
-				value = e.textLiteral(c.Type(), constant.StringVal(c.Val()))
-			} else {
-				value = literal(c.Val(), c.Type())
-			}
-			if is(c.Type(), types.IsInteger) {
-				value = constant.ToInt(c.Val()).ExactString()
-			}
-			fmt.Fprintf(&text, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, value)
+			fmt.Fprintf(&text, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, e.declared[c])
 		}
 		mark := rules.DocMark(v.Pos())
 		edits = append(edits, mark, mark+text.String())
