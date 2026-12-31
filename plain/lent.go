@@ -108,8 +108,30 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 			if (one.mutable || two.mutable) && j.overlap(one.place, two.place) {
 				j.no(c, "one call is lent the same record twice and changes it")
 			}
+			if one.mutable && j.foundBy(two.place, one.place) || two.mutable && j.foundBy(one.place, two.place) {
+				j.no(c, "a record is lent from a place found by reading another record this call changes")
+			}
 		}
 	}
+	if !slices.Contains(j.heldFirst(c), true) {
+		return
+	}
+	for i, one := range all {
+		_, whole := one.place.(*ast.CallExpr)
+		sel, _ := ast.Unparen(c.Fun).(*ast.SelectorExpr)
+		if receiver := i == 0 && sel != nil && one.place == pointee(sel.X); j.calls(one.place) && (receiver || !whole) {
+			j.no(c, "a record is found by a call while other arguments wait")
+		}
+	}
+}
+
+func (j *judge) foundBy(place, changed ast.Expr) bool {
+	for n := range ast.Preorder(place) {
+		if at, ok := n.(*ast.IndexExpr); ok && j.readsRootOf(at.Index, changed) {
+			return true
+		}
+	}
+	return false
 }
 
 func (j *judge) changesWithin(x ast.Expr) []ast.Expr {
@@ -156,7 +178,7 @@ func (e *writer) changeable(v types.Object) string {
 		}
 		for _, place := range e.changedPlaces(c) {
 			if root, _ := e.rootOf(place); root == v {
-				return "mut mut "
+				return surelyMut
 			}
 		}
 	}
@@ -194,38 +216,145 @@ func (j *judge) readsRootOf(x ast.Expr, place ast.Expr) bool {
 	return false
 }
 
-func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
-	args := e.argumentList(c)
-	fn := e.callee(c)
+func (j *judge) calls(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		if c, ok := n.(*ast.CallExpr); ok && !j.TypesInfo.Types[c.Fun].IsType() && j.builtin(c) == "" {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) steady(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		switch v := n.(type) {
+		case *ast.IndexExpr, *ast.SliceExpr:
+			return false
+		case *ast.BinaryExpr:
+			if v.Op == token.QUO || v.Op == token.REM {
+				return false
+			}
+		}
+	}
+	return !j.calls(x)
+}
+
+func (j *judge) insideList(place ast.Expr) bool {
+	for n := range ast.Preorder(place) {
+		if at, ok := n.(*ast.IndexExpr); ok && borrowedList(j.TypesInfo.TypeOf(at.X)) != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) heldFirst(c *ast.CallExpr) []bool {
+	fn := j.callee(c)
 	var changed []ast.Expr
 	receiver := 0
-	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && e.takesPointer(fn) && e.mutable[fn.Signature().Recv()] {
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) && j.mutable[fn.Signature().Recv()] {
 		changed = append(changed, pointee(sel.X))
-		receiver = 1
+		if !j.insideList(pointee(sel.X)) {
+			receiver = 1
+		}
 	}
-	var before strings.Builder
+	held, last := make([]bool, len(c.Args)), -1
 	for i, x := range c.Args {
-		if e.lendsRecord(fn, i) {
-			if e.mutable[fn.Signature().Params().At(i)] {
+		if j.lendsRecord(fn, i) {
+			if j.mutable[fn.Signature().Params().At(i)] {
 				changed = append(changed, pointee(x))
 			}
 			continue
 		}
 		for k, place := range changed {
-			held := e.readsRootOf(x, place)
-			if k < receiver {
-				held = false
-				for _, inner := range e.changesWithin(x) {
-					held = held || e.overlap(inner, place)
-				}
-			}
-			if held {
-				name := e.temp("value")
-				before.WriteString("let " + name + " = " + args[i] + ";\n")
-				args[i] = name
-				break
+			if k >= receiver && j.readsRootOf(x, place) || slices.ContainsFunc(j.changesWithin(x), func(inner ast.Expr) bool { return j.overlap(inner, place) }) {
+				held[i], last = true, i
 			}
 		}
 	}
+	runs := false
+	for i := last; i >= 0; i-- {
+		x := c.Args[i]
+		if !held[i] && j.TypesInfo.Types[x].Value == nil {
+			held[i] = j.calls(x) || runs && !j.lendsRecord(fn, i)
+		}
+		runs = runs || held[i] && j.calls(x)
+	}
+	return held
+}
+
+func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
+	args := e.argumentList(c)
+	fn := e.callee(c)
+	var before strings.Builder
+	for i, held := range e.heldFirst(c) {
+		if !held {
+			continue
+		}
+		name, value, start := e.temp("value"), args[i], "let "
+		args[i] = name
+		if e.lendsRecord(fn, i) {
+			to := fn.Signature().Params().At(i)
+			value, args[i] = e.expr(pointee(c.Args[i])), e.reference(to)+name
+			if e.mutable[to] {
+				start = "let mut "
+			}
+		}
+		before.WriteString(start + name + " = " + value + ";\n")
+	}
 	return before.String(), strings.Join(args, ", ")
+}
+
+type leading struct {
+	call         *ast.CallExpr
+	before, code string
+}
+
+func (e *writer) lead(s ast.Stmt) *ast.CallExpr {
+	first := func(xs []ast.Expr) *ast.CallExpr {
+		constant, steady := true, true
+		for _, x := range xs {
+			c, ok := ast.Unparen(x).(*ast.CallExpr)
+			if ok {
+				held := e.heldFirst(c)
+				if i := slices.Index(held, true); i >= 0 {
+					for k, arg := range c.Args {
+						steady = steady && (!held[k] || e.steady(arg))
+					}
+					if constant || steady {
+						return c
+					}
+					return nil
+				}
+			}
+			constant = constant && e.TypesInfo.Types[x].Value != nil
+			steady = steady && e.steady(x)
+		}
+		return nil
+	}
+	switch v := s.(type) {
+	case *ast.ExprStmt:
+		if c, ok := v.X.(*ast.CallExpr); ok {
+			if fn := e.callee(c); fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "fmt" {
+				return first(c.Args)
+			}
+		}
+	case *ast.AssignStmt:
+		if len(v.Rhs) == 1 && !slices.ContainsFunc(v.Lhs, func(x ast.Expr) bool { return !e.steady(x) }) {
+			return first(v.Rhs)
+		}
+	case *ast.ReturnStmt:
+		if len(v.Results) == 1 {
+			return first(v.Results)
+		}
+	}
+	return nil
+}
+
+func (e *writer) led(s ast.Stmt) string {
+	e.leading = leading{call: e.lead(s)}
+	code := e.stmt(s)
+	before := e.leading.before
+	e.leading = leading{}
+	return before + code
 }

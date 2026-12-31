@@ -58,7 +58,7 @@ func (e *writer) statements(list []ast.Stmt) string {
 				continue
 			}
 		}
-		b.WriteString(e.stmt(s))
+		b.WriteString(e.led(s))
 		b.WriteString(rules.TrailingMark(s.Pos(), s.End()))
 	}
 	return b.String()
@@ -390,7 +390,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			name := unchanging(part)
 			if !e.needsClone(typ) {
 				if e.changesPart(v.Body, e.object(x)) {
-					initial += "let mut mut " + name + " = *" + name + ";\n"
+					initial += "let " + surelyMut + name + " = *" + name + ";\n"
 					return name
 				}
 				return "&" + name

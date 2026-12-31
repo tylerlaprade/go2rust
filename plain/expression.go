@@ -492,8 +492,15 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))
 	}
+	if c == e.leading.call && e.leading.code != "" {
+		return e.leading.code
+	}
 	before, args := e.heldArguments(c)
 	call := name + "(" + args + ")"
+	if c == e.leading.call {
+		e.leading.before, e.leading.code = before, call
+		return call
+	}
 	if _, alone := e.parents[c].(*ast.ExprStmt); alone || before == "" {
 		return before + call
 	}

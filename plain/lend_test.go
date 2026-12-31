@@ -27,6 +27,12 @@ func main() { b := badge{"a", 1}; b.twice() }`: {"fn twice(&mut self)", "let mut
 		`func main() { b := &badge{"a", 1}; before := *b; b.bump(); show(&before) }`: {"let before = b.clone()"},
 		`func reset(b *badge) { *b = badge{} }
 func main() { b := badge{"a", 1}; reset(&b); show(&b) }`: {"*b = ", "reset(&mut b)"},
+		`func set(b *badge) { (*b).count = 1; ((*b)).count++ }
+func main() { b := badge{"a", 1}; set((&b)); show(&b) }`: {"fn set(b: &mut badge)", "set(&mut b)"},
+		`func take(a int, b *badge, c int) { b.count = a + c }
+func main() { b := badge{"a", 1}; take(b.bump(), &b, b.count); show(&b) }`: {"let value1 = b.bump();", "let value2 = b.count;", "take(value1, &mut b, value2)"},
+		`func (b *badge) grow(by int) int { b.count += by; return b.count }
+func main() { b := badge{"a", 1}; fmt.Println("now", b.grow(b.bump())); n := b.grow(b.bump()); fmt.Println(n) }`: {"let value1 = b.bump();\n    println!(\"now {}\", b.grow(value1))", "let n = b.grow(value2)"},
 		`func main() { b := badge{"a", 1}; rename(&b, b.name) }`: {"let value1 = b.name.clone();", "rename(&mut b, value1)"},
 	} {
 		out := Emit(checked(t, badge+source))
@@ -45,22 +51,24 @@ func main() { b := badge{"a", 1}; reset(&b); show(&b) }`: {"*b = ", "reset(&mut 
 
 func TestRecordPointersThatAreKept(t *testing.T) {
 	for source, want := range map[string]string{
-		`func main() { b := badge{}; both(&b, &b) }`:                                            "lent the same record twice",
-		`func main() { b := badge{}; fmt.Println(b.name, b.bump()) }`:                           "another part changes",
-		`func main() { b := badge{}; s := "x" + b.name + b.title(); fmt.Println(s) }`:           "another part changes",
-		`func main() { b := badge{}; b.name += b.title(); show(&b) }`:                           "another part changes",
-		`func main() { b := badge{}; p := &b; b.count = 5; show(p) }`:                           "it uses &",
-		`func main() { p := &badge{}; q := p; q.count = 5; show(p) }`:                           "no rule covers the type",
-		`func main() { p := &badge{}; p = &badge{"b", 1}; show(p) }`:                            "no rule covers the type",
-		`func main() { p := &badge{}; fmt.Println(p == p) }`:                                    "no rule covers the type",
-		`func main() { var p *badge; fmt.Println(p == nil) }`:                                   "no rule covers the type",
-		`func main() { show(nil) }`:                                                             "no rule covers the type",
-		`func main() { all := []*badge{{"a", 1}}; show(all[0]) }`:                               "no rule covers the type",
-		`type box struct { b *badge }; func main() { x := box{&badge{}}; show(x.b) }`:           "it uses &",
-		`func keep(b *badge) *badge { return b }; func main() { b := badge{}; show(keep(&b)) }`: "no rule covers the type",
-		`func main() { f := (*badge).bump; b := badge{}; fmt.Println(f(&b)) }`:                  "no rule covers",
-		`func main() { *newBadge() = badge{} }; func newBadge() *badge { return &badge{} }`:     "isn't a variable",
-		`func main() { b := badge{}; f := b.bump; fmt.Println(f()) }`:                           "no rule covers",
+		`func main() { b := badge{}; both(&b, &b) }`:                                                                          "lent the same record twice",
+		`func main() { b := badge{}; fmt.Println(b.name, b.bump()) }`:                                                         "another part changes",
+		`func main() { b := badge{}; s := "x" + b.name + b.title(); fmt.Println(s) }`:                                         "another part changes",
+		`func main() { b := badge{}; b.name += b.title(); show(&b) }`:                                                         "another part changes",
+		`func at() int { return 0 }; func main() { all := []badge{{"a", 1}}; rename(&all[at()], all[0].name) }`:               "found by a call",
+		`func main() { all := []badge{{"a", 1}}; b := badge{}; swap(&b, &all[b.count]) }; func swap(a, b *badge) { *a = *b }`: "found by reading another record",
+		`func main() { b := badge{}; p := &b; b.count = 5; show(p) }`:                                                         "it uses &",
+		`func main() { p := &badge{}; q := p; q.count = 5; show(p) }`:                                                         "no rule covers the type",
+		`func main() { p := &badge{}; p = &badge{"b", 1}; show(p) }`:                                                          "no rule covers the type",
+		`func main() { p := &badge{}; fmt.Println(p == p) }`:                                                                  "no rule covers the type",
+		`func main() { var p *badge; fmt.Println(p == nil) }`:                                                                 "no rule covers the type",
+		`func main() { show(nil) }`:                                                                                           "no rule covers the type",
+		`func main() { all := []*badge{{"a", 1}}; show(all[0]) }`:                                                             "no rule covers the type",
+		`type box struct { b *badge }; func main() { x := box{&badge{}}; show(x.b) }`:                                         "it uses &",
+		`func keep(b *badge) *badge { return b }; func main() { b := badge{}; show(keep(&b)) }`:                               "no rule covers the type",
+		`func main() { f := (*badge).bump; b := badge{}; fmt.Println(f(&b)) }`:                                                "no rule covers",
+		`func main() { *newBadge() = badge{} }; func newBadge() *badge { return &badge{} }`:                                   "isn't a variable",
+		`func main() { b := badge{}; f := b.bump; fmt.Println(f()) }`:                                                         "no rule covers",
 	} {
 		out := Emit(checked(t, badge+source))
 		found := false

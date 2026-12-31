@@ -18,6 +18,8 @@ type scope struct {
 	loops     int
 }
 
+const surelyMut = "mut mut "
+
 var changers = strings.Fields("push extend entry insert remove append scan")
 
 func isAssignment(text string) bool {

@@ -248,6 +248,7 @@ type writer struct {
 	draws      map[*ast.BinaryExpr]interval
 	drawn      map[types.Object]bool
 	listDraws  map[types.Object]bool
+	leading    leading
 	dimensions map[types.Object]bool
 	counting
 	visible map[types.Object]bool

@@ -194,8 +194,18 @@ func (l *lender) settle() {
 	}
 }
 
+func (l *lender) outer(x ast.Expr) ast.Expr {
+	for {
+		bracket, ok := l.parents[x].(*ast.ParenExpr)
+		if !ok {
+			return x
+		}
+		x = bracket
+	}
+}
+
 func (l *lender) returnsWhole(x ast.Expr) bool {
-	back, ok := l.parents[x].(*ast.ReturnStmt)
+	back, ok := l.parents[l.outer(x)].(*ast.ReturnStmt)
 	return ok && l.owning[l.within[back]]
 }
 
@@ -319,6 +329,7 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 }
 
 func (l *lender) startOf(pkg *types.Package, x ast.Expr) (*types.Var, bool) {
+	x = l.outer(x)
 	var names, values []ast.Expr
 	switch p := l.parents[x].(type) {
 	case *ast.AssignStmt:
@@ -369,8 +380,9 @@ func (l *lender) handsOver(pkg *types.Package, x ast.Expr) bool {
 
 func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 	for _, id := range l.uses[obj] {
-		var at ast.Node = id
+		var at ast.Expr = id
 		for {
+			at = l.outer(at)
 			sel, ok := l.parents[at].(*ast.SelectorExpr)
 			if !ok || l.info[pkg].Selections[sel] == nil {
 				break
@@ -388,7 +400,7 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 		if !ok || address.Op != token.AND {
 			continue
 		}
-		if _, back := l.parents[address].(*ast.ReturnStmt); back && at == ast.Node(id) {
+		if _, back := l.parents[l.outer(address)].(*ast.ReturnStmt); back && at == l.outer(id) {
 			continue
 		}
 		if to := l.argument(pkg, address); to == nil || !l.borrowing[to] {
@@ -411,11 +423,13 @@ func (l *lender) called(pkg *types.Package, c *ast.CallExpr) *types.Func {
 }
 
 func (l *lender) isCalled(x ast.Expr) bool {
+	x = l.outer(x)
 	c, ok := l.parents[x].(*ast.CallExpr)
 	return ok && c.Fun == x
 }
 
 func (l *lender) argument(pkg *types.Package, x ast.Expr) *types.Var {
+	x = l.outer(x)
 	c, ok := l.parents[x].(*ast.CallExpr)
 	if !ok {
 		return nil
@@ -433,23 +447,22 @@ func (l *lender) argument(pkg *types.Package, x ast.Expr) *types.Var {
 }
 
 func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
-	switch p := l.parents[id].(type) {
+	switch p := l.parents[l.outer(id)].(type) {
 	case *ast.ReturnStmt:
 		return pointerUse{fine: true, returned: true}
 	case *ast.CallExpr:
 		to := l.argument(pkg, id)
 		return pointerUse{fine: to != nil, to: to}
 	case *ast.StarExpr:
-		return pointerUse{fine: true, writes: l.written(p)}
+		return l.reach(pkg, p)
 	case *ast.SelectorExpr:
 		return l.reach(pkg, p)
 	}
 	return pointerUse{}
 }
 
-func (l *lender) reach(pkg *types.Package, at *ast.SelectorExpr) pointerUse {
+func (l *lender) reach(pkg *types.Package, place ast.Expr) pointerUse {
 	info := l.info[pkg]
-	var place ast.Expr = at
 	for {
 		if sel, ok := place.(*ast.SelectorExpr); ok {
 			pick := info.Selections[sel]
@@ -465,8 +478,9 @@ func (l *lender) reach(pkg *types.Package, at *ast.SelectorExpr) pointerUse {
 			}
 		}
 		if _, pointer := info.TypeOf(place).Underlying().(*types.Pointer); pointer {
-			return pointerUse{fine: !l.written(place), writes: false}
+			return pointerUse{fine: !l.written(l.outer(place)), writes: false}
 		}
+		place = l.outer(place)
 		switch p := l.parents[place].(type) {
 		case *ast.SelectorExpr:
 			place = p
