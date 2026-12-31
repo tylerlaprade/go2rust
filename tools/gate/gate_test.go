@@ -324,60 +324,52 @@ func TestAProgramThatVariesStillEndsLikeGo(t *testing.T) {
 	}
 }
 
-func TestAnOrderGoGivesOnlyInACrowdIsRight(t *testing.T) {
+func TestOnlyAProgramThatStartsGoroutinesMayPrintInAnotherOrder(t *testing.T) {
 	g := testGate(t)
-	const crowded = `package main
-
-import (
-	"fmt"
-	"os"
-	"time"
-)
-
-func main() {
-	alone := %q
-	if err := os.Mkdir(alone, 0o700); err != nil {
-		fmt.Print("two\none\nthree\n")
-		return
-	}
-	time.Sleep(20 * time.Millisecond)
-	os.Remove(alone)
-	fmt.Print("one\ntwo\nthree\n")
-}
-`
-	const prints = "package main\n\nimport \"fmt\"\n\nfunc main() { fmt.Print(%q) }\n"
-	program := func(name, source string) golang {
+	build := func(t *testing.T, imports, body string) golang {
 		module := t.TempDir()
-		write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.27\n", "main.go": source})
-		built, err := g.buildGo(program{name: name, module: module, inModule: "."})
+		write(t, module, map[string]string{"go.mod": "module sample\n\ngo 1.27\n", "main.go": fmt.Sprintf("package main\n\nimport (\n\t\"fmt\"\n%s)\n\nfunc main() {\n%s}\n", imports, body)})
+		built, err := g.buildGo(program{name: filepath.Base(module), module: module, inModule: "."})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if built.varies {
-			t.Fatalf("%s varies when it runs alone", name)
+			t.Fatal("Go's output varies")
 		}
 		return built
 	}
-	steady := program("steady", fmt.Sprintf(prints, "one\ntwo\nthree\n"))
-	reordered := program("reordered", fmt.Sprintf(crowded, filepath.Join(t.TempDir(), "taken")))
-	for i, test := range []struct {
-		name, translated string
-		golang           golang
-		wrong            bool
+	prints := func(text string) string { return fmt.Sprintf("\tfmt.Print(%q)\n", text) }
+	const inOrder = "1\n2\n3\n"
+	const waits = "\tdone := make(chan bool)\n\t%s func() { fmt.Print(\"1\\n2\\n3\\n\"); close(done) }%s\n\t<-done\n"
+	for _, golang := range []struct {
+		name, imports, body string
+		mayReorder          bool
 	}{
-		{"an order Go gave", "two\none\nthree\n", reordered, false},
-		{"another order", "three\ntwo\none\n", reordered, false},
-		{"another value", "two\none\nfour\n", reordered, true},
-		{"a line less", "two\none\n", reordered, true},
-		{"another order where Go has only one", "two\none\nthree\n", steady, true},
+		{"no goroutines", "", prints(inOrder), false},
+		{"a go statement", "", fmt.Sprintf(waits, "go", "()"), true},
+		{"a timer", "\t\"time\"\n", fmt.Sprintf(waits, "time.AfterFunc(0,", ")"), true},
+		{"a wait group", "\t\"sync\"\n", "\tvar all sync.WaitGroup\n\tfor i := range 3 {\n\t\tall.Go(func() { fmt.Println(i + 1) })\n\t}\n\tall.Wait()\n", true},
 	} {
-		t.Run(test.name, func(t *testing.T) {
-			complaint, err := test.golang.wrong(program(fmt.Sprintf("translated%d", i), fmt.Sprintf(prints, test.translated)).program)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if (complaint != "") != test.wrong {
-				t.Errorf("got the complaint %q", complaint)
+		t.Run(golang.name, func(t *testing.T) {
+			built := build(t, golang.imports, golang.body)
+			for _, test := range []struct {
+				name, translated string
+				wrong            bool
+			}{
+				{"the same order", inOrder, false},
+				{"another order", "2\n1\n3\n", !golang.mayReorder},
+				{"another value", "1\n2\n4\n", true},
+				{"a line less", "1\n2\n", true},
+				{"lines run together", "1\n23\n", true},
+				{"another order and no last newline", "3\n1\n2", true},
+			} {
+				complaint, err := built.wrong(build(t, "", prints(test.translated)).program)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if (complaint != "") != test.wrong {
+					t.Errorf("%s: got the complaint %q", test.name, complaint)
+				}
 			}
 		})
 	}
