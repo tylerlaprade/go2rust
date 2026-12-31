@@ -124,7 +124,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
 		messages = messages || e.messages
-		notice = notice || e.messages || e.methods.growth || len(e.scanners) > 0
+		notice = notice || e.messages || e.methods.growth || len(e.scanners) > 0 || e.helpers["random_f32"] != ""
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {

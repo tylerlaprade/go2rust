@@ -11,6 +11,23 @@ func (e *writer) draw(c *ast.CallExpr) string {
 	return "fastrand::isize(0.." + e.expr(c.Args[0]) + ")"
 }
 
+func (e *writer) drawFraction(*ast.CallExpr) string {
+	e.random = true
+	e.helpers["random_f32"] = randomFraction
+	return "random_f32()"
+}
+
+const randomFraction = `
+pub(super) fn random_f32() -> f32 {
+    loop {
+        let fraction = (fastrand::u64(..1 << 63) as f64 / (1_u64 << 63) as f64) as f32;
+        if fraction < 1.0 {
+            return fraction;
+        }
+    }
+}
+`
+
 const entries = `
 pub(super) fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)> {
     let n = table.len();

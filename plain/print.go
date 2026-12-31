@@ -16,6 +16,7 @@ func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
 		"time.Sleep":         (*writer).sleep,
 		"math/rand.Intn":     (*writer).draw,
+		"math/rand.Float32":  (*writer).drawFraction,
 		"os.Open":            (*writer).openFile,
 		"bufio.NewScanner":   (*writer).newScanner,
 		"bufio.Scan":         (*writer).scannerCall,
