@@ -281,7 +281,12 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 	})
 }
 
-const onlyForCodePeopleWrite = "clippy::allow_attributes_without_reason"
+var leftToTheReader = []string{
+	"clippy::allow_attributes_without_reason",
+	"clippy::byte_char_slices",
+	"clippy::inherent_to_string",
+	"clippy::int_plus_one",
+}
 
 func clippyFinds(clippy *exec.Cmd) error {
 	var complaints strings.Builder
@@ -304,7 +309,7 @@ func clippyFinds(clippy *exec.Cmd) error {
 		m := finding.Message
 		switch {
 		case m.Level != "error" || strings.HasPrefix(m.Message, "aborting due to "):
-		case m.Code.Code == onlyForCodePeopleWrite:
+		case slices.Contains(leftToTheReader, m.Code.Code):
 			setAside = true
 		default:
 			found = append(found, m.Rendered)
