@@ -244,6 +244,14 @@ func (e *writer) stmt(s ast.Stmt) string {
 	case *ast.BlockStmt:
 		return "{\n" + e.body(v) + "}\n"
 	case *ast.IfStmt:
+		if value := e.ifs[v]; value != nil {
+			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
+			code := "if let Ok(" + e.name(value) + ") = " + read + " " + e.stmt(v.Body)
+			if v.Else != nil {
+				code += "else " + e.stmt(v.Else)
+			}
+			return code
+		}
 		cond := e.expr(v.Cond)
 		guard := e.messageGuard(v)
 		if guard != nil {

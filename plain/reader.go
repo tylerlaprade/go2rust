@@ -3,6 +3,7 @@ package plain
 import (
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"go/types"
 	"strconv"
 )
@@ -12,6 +13,7 @@ type readerPlan struct {
 	data  map[types.Object]bool
 	raw   map[types.Object]bool
 	paths map[ast.Expr]bool
+	ifs   map[*ast.IfStmt]*types.Var
 }
 
 func (j *judge) functionName(x ast.Expr) string {
@@ -35,7 +37,7 @@ func (j *judge) object(x ast.Expr) types.Object {
 
 func (j *judge) planReader(f *ast.File) {
 	if j.reads == nil {
-		j.readerPlan = readerPlan{reads: map[*ast.AssignStmt]errorBranch{}, data: map[types.Object]bool{}, raw: map[types.Object]bool{}, paths: map[ast.Expr]bool{}}
+		j.readerPlan = readerPlan{reads: map[*ast.AssignStmt]errorBranch{}, data: map[types.Object]bool{}, raw: map[types.Object]bool{}, paths: map[ast.Expr]bool{}, ifs: map[*ast.IfStmt]*types.Var{}}
 	}
 	for n := range ast.Preorder(f) {
 		c, ok := n.(*ast.CallExpr)
@@ -45,12 +47,18 @@ func (j *judge) planReader(f *ast.File) {
 		switch j.functionName(c) {
 		case "os.ReadFile":
 			s, b := j.checkedFirst(c)
-			if s == nil || b.used {
+			test, value := j.readInHeader(c)
+			switch {
+			case test != nil:
+				j.ifs[test] = value
+				j.data[value] = true
+			case s == nil || b.used:
 				j.no(c, "a read may expose its error or partial data")
 				continue
+			default:
+				j.reads[s] = b
+				j.data[b.value] = true
 			}
-			j.reads[s] = b
-			j.data[b.value] = true
 			path, ok := c.Args[0].(*ast.IndexExpr)
 			if ok && j.isArgList(path.X) {
 				j.paths[path.X] = true
@@ -76,6 +84,34 @@ func (j *judge) planReader(f *ast.File) {
 	}
 }
 
+func (j *judge) readInHeader(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
+	set, ok := j.parents[c].(*ast.AssignStmt)
+	if !ok || set.Tok != token.DEFINE || len(set.Lhs) != 2 {
+		return nil, nil
+	}
+	test, ok := j.parents[set].(*ast.IfStmt)
+	if !ok || test.Init != set {
+		return nil, nil
+	}
+	value, _ := j.object(set.Lhs[0]).(*types.Var)
+	err, _ := j.object(set.Lhs[1]).(*types.Var)
+	check, ok := test.Cond.(*ast.BinaryExpr)
+	if !ok || value == nil || err == nil || check.Op != token.EQL || j.object(check.X) != err || !j.TypesInfo.Types[check.Y].IsNil() {
+		return nil, nil
+	}
+	for n := range ast.Preorder(test) {
+		id, ok := n.(*ast.Ident)
+		if !ok || id == ast.Unparen(check.X) {
+			continue
+		}
+		used := j.TypesInfo.Uses[id]
+		if used == err || used == value && (id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End()) {
+			return nil, nil
+		}
+	}
+	return test, value
+}
+
 func (j *judge) rawConversion(x ast.Expr) bool {
 	c, ok := x.(*ast.CallExpr)
 	return ok && j.TypesInfo.Types[c.Fun].IsType() && is(j.TypesInfo.TypeOf(c), types.IsString) && len(c.Args) == 1 && j.data[j.object(c.Args[0])]
@@ -87,7 +123,7 @@ func (j *judge) readerUse(id *ast.Ident) bool {
 		return false
 	}
 	c, ok := j.parents[id].(*ast.CallExpr)
-	if ok && (j.builtin(c) == "len" || j.data[obj] && j.rawConversion(c) || j.raw[obj] && j.functionName(c) == "fmt.Print") {
+	if ok && (j.builtin(c) == "len" || j.data[obj] && j.rawConversion(c) || j.raw[obj] && j.functionName(c) == "fmt.Print" || j.data[obj] && j.lends(c, id)) {
 		return true
 	}
 	j.no(id, "file bytes may not be valid UTF-8 here")
