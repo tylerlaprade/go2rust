@@ -30,6 +30,9 @@ on:
       skipped-drops:
         type: boolean
         default: false
+      own-library:
+        type: boolean
+        default: false
       go:
         type: string
         default: ""
@@ -40,7 +43,7 @@ defaults:
 
 jobs:
   selfhost:
-    if: ${{ inputs.selfhost }}
+    if: ${{ inputs.selfhost && !startsWith(inputs.os, 'macos') }}
     runs-on: ${{ inputs.os }}
     timeout-minutes: 90
     steps:
@@ -81,6 +84,7 @@ jobs:
     needs: selfhost
     if: ${{ !cancelled() }}
     runs-on: ${{ inputs.os }}
+    continue-on-error: ${{ startsWith(inputs.os, 'macos') }}
     timeout-minutes: ${{ inputs.minutes }}
     strategy:
       fail-fast: false
@@ -103,6 +107,7 @@ jobs:
           RULES_TARGETS: ${{ inputs.targets }}
           RULES_PROFILE: ${{ inputs.profile }}
           RULES_SKIPPED_DROPS: ${{ inputs.skipped-drops && '1' || '' }}
+          RULES_OWN_LIBRARY: ${{ inputs.own-library && '1' || '' }}
           RULES_WORK: ${{ runner.temp }}/fixtures
           GO2RUST_LIVE_COMPARISONS: ${{ runner.os == 'Windows' && runner.arch == 'X64' && format('{0}/live.txt', runner.temp) || '' }}
         run: tools/rules_fixtures.sh > results.txt || failed=1; grep -v ' ok$' results.txt; exit "${failed:-0}"
@@ -127,12 +132,15 @@ jobs:
           name: skipped-drops-${{ matrix.shard }}
           path: ${{ runner.temp }}/fixtures/drops.txt
       - name: The standard library crates they shared are what a fresh translation writes
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && !inputs.own-library }}
         env:
           RULES_WORK: ${{ runner.temp }}/fixtures
         run: |
           suffix=$(go env GOEXE)
           go run ./tools/fresh-crates -translator "$RULES_WORK/go2rust$suffix" -cache "$RULES_WORK/stdlib"
+      - name: On a Mac, the translator translates itself to the same Rust
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && inputs.selfhost && startsWith(inputs.os, 'macos') && matrix.shard == 0 }}
+        run: tools/rules_selfhost.sh
 
   skipped-drops:
     needs: [fixtures, selfhost]

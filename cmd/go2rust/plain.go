@@ -56,7 +56,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 }
 
 func (t *translator) plainFiles() (plainOutcome, error) {
-	if err := t.load(); err != nil {
+	if _, err := t.loadProgram(); err != nil {
 		return plainOutcome{}, err
 	}
 	own := map[string]*packages.Package{}

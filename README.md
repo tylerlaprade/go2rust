@@ -34,9 +34,21 @@ Name the folder of a `go.mod` to transpile every package of that module into one
 ./go2rust ~/my-module /tmp/my-module-in-rust
 ```
 
-The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds Go's library and the runtime. In `use` lines, a package's name is made from its import path: `github.com/gin-gonic/gin` is `go_github_com__gin__gonic_gin`, and a path that is long or has other punctuation gets the end of the path and a hash.
+The output needs nothing else from go2rust, so you can move it to another folder or machine and build it there. Your packages keep their Go paths. `vendor/` holds the packages of other modules, and `vendor/go/` holds the runtime and the parts of Go's library that your packages can reach; what they can't is left out. In `use` lines, a package's name is made from its import path: `github.com/gin-gonic/gin` is `go_github_com__gin__gonic_gin`, and a path that is long or has other punctuation gets the end of the path and a hash.
 
 A small program needs none of that. When it is one package that keeps to numbers, text, fixed arrays, structs, and lists and maps that it only reads or keeps in one variable, whose functions never call themselves and whose every print ends its line, you get `src/main.rs` and a short `Cargo.toml`, and nothing but Rust's own library. Such a program ends as Rust programs do: when it crashes, it exits with 101 instead of Go's 2 and prints Rust's message.
+
+You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
+
+1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
+2. Translate into another folder with the same options and the same versions of go2rust and Go, and copy that folder's `vendor/go` over your own. Your other files stay as they are.
+3. If the other folder's `Cargo.toml` for your package lists crates that yours doesn't, such as `go_bufio`, copy the lines that name them too: under `[dependencies]` in `Cargo.toml`, and the `use` lines and calls of `init()` in `main.rs` or `lib.rs`. Put each where the other folder has it; the calls go inside `DONE.call_once(|| { … })`. Before your Rust can use a map in a program that had none, it needs `go_internal_runtime_maps`: `var _ = map[string]int{}` in `keep.go` brings it.
+
+A package whose prints are simple, such as numbers and text, uses the runtime's small printer: `use gort::fmt;`. It stops with a message if your edits give it a value it can't print, such as an error or a type with a `String` method. To print those, get back Go's own `fmt` the same way, with `var _ = fmt.Errorf` in `keep.go`, and change each `use gort::fmt;` in the package to `use go_fmt as fmt;`, keeping one such line in a file.
+
+Keep `keep.go`, and add to it the next time. A translation without it leaves the part out again.
+
+These steps don't work for a small program, which has no `vendor/`. To use Go's library in one, use it in the Go source and translate again.
 
 On Windows, keep the output folder's full path to 80 characters or fewer. Microsoft's linker can't open files whose paths are 260 characters or longer.
 

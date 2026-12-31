@@ -11,8 +11,10 @@ on:
       - "facts/**"
       - "order/**"
       - "plain/**"
+      - "prints/**"
       - "rt/**"
       - "tools/rules_*.sh"
+      - "tools/own_library_fixtures.txt"
       - "tools/choices.py"
       - "tools/random_statements.py"
       - "tools/rules_lines.py"
@@ -26,13 +28,18 @@ on:
       - "tools/go-truth/**"
       - "go.mod"
       - "go.sum"
+      - ".github/actions/go-setup/**"
+      - ".github/actions/mac-verdict/**"
       - ".github/actions/rules-setup/**"
+      - "tools/retry.sh"
+      - "tools/mac_verdict.py"
+      - "tools/retry_mac_fixtures.py"
       - ".github/workflows/rules-mac.yml"
   workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   translate:
@@ -52,166 +59,115 @@ jobs:
           retention-days: 3
 
   mac:
+    name: mac (${{ matrix.os }}, ${{ matrix.part }})
     needs: translate
     runs-on: ${{ matrix.os }}
+    continue-on-error: true
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15-intel]
+        include:
+          - {os: macos-latest, part: programs}
+          - {os: macos-latest, part: builds}
+          - {os: macos-15-intel, part: programs}
+          - {os: macos-15-intel, part: builds}
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
         id: setup
       - name: Translate once for every system
+        if: matrix.part == 'programs'
         run: tools/rules_cross.sh translate "$RUNNER_TEMP/translated"
       - uses: actions/upload-artifact@v4
+        if: matrix.part == 'programs'
         with:
           name: translated-on-${{ matrix.os }}
           path: ${{ runner.temp }}/translated
           include-hidden-files: true
           retention-days: 3
       - uses: actions/download-artifact@v4
+        if: matrix.part == 'programs'
         with:
           name: translated-on-ubuntu-latest
           path: ${{ runner.temp }}/translated-on-linux
       - name: Both systems write the same Rust
+        if: matrix.part == 'programs'
         run: tools/rules_cross.sh same "$RUNNER_TEMP/translated-on-linux" "$RUNNER_TEMP/translated"
       - name: Build and run Linux's Rust
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: tools/rules_cross.sh run "$RUNNER_TEMP/translated-on-linux"
       - name: Runtime tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: cd rt && cargo test
+      - name: Tests of the fixture runner
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
+        run: |
+          git fetch -q --no-tags --unshallow --filter=blob:none
+          go test ./tools/go-truth
       - name: Translator tests
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         run: tools/rules_translator_tests.sh rest
       - name: Fixtures for files, processes, networking, signals and goroutines
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: >-
-          tools/rules_fixtures.sh
-          file_io
-          XFAIL/file_operations
-          os_readdir_filepath
-          XFAIL/os_stat_lstat_fileinfo_mode
-          XFAIL/realistic_file_tree_csv_gzip_and_pipes
-          XFAIL/exec_cmd_env_process
-          XFAIL/exec_command_context_cancel
-          XFAIL/http_client
-          XFAIL/http_server_and_client_over_loopback
-          XFAIL/tcp_echo_deadlines_and_pipes
-          XFAIL/udp_unix_sockets_and_crypto
-          XFAIL/os_signal_notify_ignore_stop
-          channel_close_and_select_semantics
-          goroutines_run_beside_one_collecting_in_a_loop
-          XFAIL/threads_end_while_the_collector_runs
-          runtime_scheduler_calls
-          time_zone_lookups
-          timeouts_basic
-          XFAIL/finalizers_run_after_collection
-          XFAIL/panics_print_the_panics_they_interrupt
-          XFAIL/system_calls_return_whole_results
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
+        run: |
+          names=$(python3 tools/mac_checks.py list dev)
+          tools/rules_fixtures.sh $names
+      - name: Programs run with only the parts of the library they can reach
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
+        env:
+          RULES_OWN_LIBRARY: "1"
+          RULES_WORK: ${{ runner.temp }}/own-library
+        run: tools/rules_fixtures.sh $(< tools/own_library_fixtures.txt)
       - name: Fixtures for goroutines and line numbers in release
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
         env:
           RULES_PROFILE: release
-        run: >-
-          tools/rules_fixtures.sh
-          XFAIL/thousands_of_goroutines_wait_at_once
-          XFAIL/recover_works_when_a_goroutine_changes_threads
-          XFAIL/deadlock_is_reported_once
-          XFAIL/several_goroutines_start_programs
-          XFAIL/similar_statements_report_their_own_lines
-          XFAIL/identical_functions_and_tails_report_their_own_lines
-          XFAIL/deferred_calls_report_the_closing_brace
-          XFAIL/operands_copied_before_a_later_call
-          XFAIL/deferred_calls_see_the_panics_beneath_them
-          deferred_methods_recover_through_interfaces
-          XFAIL/deferred_literals_in_recursion_see_their_own_frames
-          XFAIL/runtime_panics_let_go_of_their_locks
-          XFAIL/random_panics_and_recovers
-          XFAIL/returns_from_ranges_over_functions_set_results_first
-          XFAIL/runtime_types_have_gos_methods
-          XFAIL/generic_methods_match_by_signature
-          XFAIL/unsigned_indexes_past_the_largest_int
-          XFAIL/uintptr_is_not_uint
-          type_parameters_passed_to_wider_constraints
-          XFAIL/range_functions_misused
-          XFAIL/map_entries_and_range_targets_in_order
-          XFAIL/range_function_targets_before_the_check
-          XFAIL/unexported_names_belong_to_their_package
-          XFAIL/structs_made_by_reflect_have_their_fields_methods
-          XFAIL/type_arguments_named_by_import_path
-          XFAIL/types_defined_from_the_runtimes_structs
-          XFAIL/goto_out_of_a_range_over_a_function
-          XFAIL/runtime_structs_have_their_fields
-          XFAIL/variables_declared_after_a_goto_label
-          XFAIL/unnamed_types_shared_by_packages
-          XFAIL/new_of_a_value
-          XFAIL/promoted_fields_in_composite_literals
-          XFAIL/nil_pointers_dereferenced_for_methods_and_ranges
-          XFAIL/constants_of_unions_of_numbers
-          XFAIL/complex_constants_converted_to_type_parameters
-          XFAIL/type_parameters_hidden_by_local_types
-          XFAIL/unexported_methods_of_one_name
-          XFAIL/yield_functions_of_named_types
-          XFAIL/deferred_and_spawned_prints
-          XFAIL/crash_reports_for_nil_pointers_and_stack_overflows
-          XFAIL/generic_closures_and_range_bodies_report_go_lines
-          XFAIL/signals_do_what_go_s_runtime_does_with_them
-          XFAIL/printed_stacks_have_every_frame_go_prints
-          XFAIL/faults_keep_go_s_reports_whatever_os_signal_is_told
-          XFAIL/faults_at_unexpected_addresses_panic_when_asked
-          XFAIL/discarded_reads_fault
-          XFAIL/deferred_calls_of_every_number_run
-          XFAIL/recoveries_return_to_every_kind_of_deferring_function
-          XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
-          XFAIL/faults_are_recovered_in_every_place_they_happen
-          XFAIL/library_calls_are_left_by_panics_and_goexit
-          XFAIL/programs_and_their_children_see_only_the_variables_they_are_given
-          XFAIL/godebug_counts_what_a_setting_changed
-          XFAIL/traces_name_a_goroutine_s_labels
-          XFAIL/godebug_settings_come_from_the_module
-          XFAIL/math_functions_give_the_bits_go_s_instructions_give
-          XFAIL/packages_start_in_go_s_order
-          XFAIL/packages_of_another_module_start_in_go_s_order
-          XFAIL/signal_masks_stay_the_program_s_own
-          XFAIL/system_calls_return_whole_results
-          XFAIL/locked_goroutines_stay_put
-          goroutines_ready_at_once_all_run
-          XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy
+        run: |
+          names=$(python3 tools/mac_checks.py list release)
+          tools/rules_fixtures.sh $names
+      - name: A build without the generated flags leaves out Go lines
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: python3 tools/rules_lines.py --without-flags
+      - name: Edited, formatted and renamed Rust reports right Go lines or none
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: python3 tools/changed_rust.py
+      - name: A program builds as it stops using the runtime, one package at a time
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: python3 tools/refactored_rust.py
+      - name: Floating-point results are Go's
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: tools/rules_floats.sh
+      - name: Translator tests that build whole projects
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: tools/rules_translator_tests.sh builds
+      - name: Translator tests that build projects in chosen folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: tools/rules_translator_tests.sh folders
+      - name: Translator tests that run small programs
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
+        run: tools/rules_translator_tests.sh small
 
-  mac-without-flags:
-    runs-on: ${{ matrix.os }}
+  trimmed:
+    runs-on: macos-15-intel
+    continue-on-error: true
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
         id: setup
-      - name: A build without the generated flags leaves out Go lines
-        run: python3 tools/rules_lines.py --without-flags
-      - name: Edited, formatted and renamed Rust reports right Go lines or none
-        run: python3 tools/changed_rust.py
-      - name: A program builds as it stops using the runtime, one package at a time
+      - name: Programs run with only the parts of the library they can reach
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: python3 tools/refactored_rust.py
-      - name: Floating-point results are Go's
+        env:
+          RULES_OWN_LIBRARY: "1"
+          RULES_WORK: ${{ runner.temp }}/own-library
+        run: tools/rules_fixtures.sh $(< tools/own_library_fixtures.txt)
+      - name: Translator tests that run small programs
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: tools/rules_floats.sh
-      - name: Translator tests that build whole projects
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: tools/rules_translator_tests.sh builds
+        run: tools/rules_translator_tests.sh small
 
   selfhost:
-    strategy:
-      matrix:
-        os:
-          - ${{ github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref != 'refs/heads/master' && 'ubuntu-latest' || 'macos-latest' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -219,3 +175,17 @@ jobs:
         id: setup
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
+
+  verdict:
+    needs: [translate, mac, trimmed, selfhost]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-verdict

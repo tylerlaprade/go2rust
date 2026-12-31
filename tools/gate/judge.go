@@ -4,12 +4,11 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
-	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -19,8 +18,8 @@ type verdict struct {
 	commit, against string
 	rows            []row
 	problems        []string
+	growth          []string
 	took            []string
-	uncounted       string
 }
 
 type row struct {
@@ -31,12 +30,6 @@ type row struct {
 	measured    bool
 }
 
-type side struct {
-	compiled compiled
-	size     size
-	broken   error
-}
-
 func (v verdict) refusal() error {
 	if len(v.problems) == 0 {
 		return nil
@@ -44,7 +37,9 @@ func (v verdict) refusal() error {
 	return errors.New("refused:\n" + strings.Join(v.problems, "\n"))
 }
 
-func (g *gate) judge(commit, against string, chosen selection) (verdict, error) {
+const helloWorld = "handwritten/1hello"
+
+func (g *gate) judge(commit, against string, chosen selection, limits map[string]int) (verdict, error) {
 	v := verdict{commit: commit, against: against}
 	started := time.Now()
 	step := func(what string) {
@@ -72,105 +67,44 @@ func (g *gate) judge(commit, against string, chosen selection) (verdict, error) 
 	if all, err = chosen.of(all); err != nil {
 		return v, err
 	}
-	failedBefore, failedNow := g.translateAll(all, before.translate), g.translateAll(all, now.translate)
+	both := before.writesOwnLibraries() && now.writesOwnLibraries()
+	before.standalone, now.standalone = both, both
+	failedBefore, failedNow := g.translateAll(before, all), g.translateAll(now, all)
 	step("translating")
-	if v.uncounted, err = g.countWhatIsUsed(before, now, all, failedBefore, failedNow); err != nil {
-		return v, err
-	}
-	step("translating with their own libraries")
 	inGo, err := g.buildAllGo(all)
 	if err != nil {
 		return v, err
 	}
 	step("building and running Go")
 	for i, p := range all {
-		r, problems, err := g.judgeProgram(before, now, p, &inGo[i], failedBefore[p.name], failedNow[p.name])
+		limit, limited := limits[p.name]
+		if limits == nil {
+			limit = math.MaxInt
+		} else if !limited {
+			limit = 0
+		}
+		r, problem, grown, err := g.judgeProgram(before, now, p, &inGo[i], failedBefore[p.name], failedNow[p.name], limit)
 		if err != nil {
 			return v, fmt.Errorf("%s: %w", p.name, err)
 		}
-		if failedBefore[p.name] == nil && failedNow[p.name] == nil {
-			left, err := strayed(before, now, p)
-			if err != nil {
-				return v, fmt.Errorf("%s: %w", p.name, err)
-			}
-			problems = append(problems, left...)
-		}
 		v.rows = append(v.rows, r)
-		if r.before.standalone != nil && r.now.standalone != nil {
-			v.rows = append(v.rows, row{name: p.name + " (standalone)", behavior: "counted", measured: true, before: *r.before.standalone, now: *r.now.standalone})
-		}
-		for _, problem := range problems {
+		if problem != "" {
 			v.problems = append(v.problems, p.name+": "+problem)
 		}
+		v.grew(p.name, grown)
 	}
 	step("building, running and measuring Rust")
 	return v, nil
 }
 
-func (g *gate) countWhatIsUsed(before, now *translator, all []program, failedBefore, failedNow map[string]error) (string, error) {
-	if !before.writesOwnLibraries() {
-		return "", nil
+func (v *verdict) grew(program string, grown []growth) {
+	for _, one := range grown {
+		if program == helloWorld {
+			v.problems = append(v.problems, program+" may never grow: "+one.String())
+		} else {
+			v.growth = append(v.growth, program+": "+one.String())
+		}
 	}
-	previous := g.translateAll(all, before.translateWithItsLibrary)
-	var rejected []string
-	for _, p := range all {
-		if failedBefore[p.name] != nil {
-			continue
-		}
-		if previous[p.name] != nil {
-			rejected = append(rejected, p.name)
-			continue
-		}
-		crates, _, err := before.library(p)
-		if err != nil {
-			return "", err
-		}
-		if crates == 0 {
-			continue
-		}
-		used, err := before.leavesOutWhatIsUnused(p)
-		if err != nil {
-			return "", err
-		}
-		if used {
-			if now.explainedLines, err = g.explainedLines(before.commit, now.commit); err != nil {
-				return "", err
-			}
-			before.countsWhatIsUsed, now.countsWhatIsUsed = true, true
-		}
-		break
-	}
-	if len(previous) == len(all) && len(rejected) != 0 {
-		return fmt.Sprintf("library lines weren't counted: %s can't write %s with a library of its own", before.commit, strings.Join(rejected, ", ")), nil
-	}
-	before.standalone, now.standalone = true, true
-	maps.Copy(failedBefore, previous)
-	maps.Copy(failedNow, g.translateAll(all, now.translateWithItsLibrary))
-	return "", nil
-}
-
-const libraryLinesNamed = "Adds-library-lines"
-
-var libraryLinesExplained = regexp.MustCompile(`(?m)^` + libraryLinesNamed + `: (\d+), #\d+$`)
-
-func (g *gate) explainedLines(against, commit string) (int, error) {
-	messages, err := g.git("log", "--format=%B", against+".."+commit)
-	if err != nil {
-		return 0, err
-	}
-	return explainedIn(messages)
-}
-
-func explainedIn(messages string) (int, error) {
-	total := 0
-	for _, explained := range libraryLinesExplained.FindAllStringSubmatch(messages, -1) {
-		n, err := strconv.Atoi(explained[1])
-		if err != nil {
-			return 0, err
-		}
-		total += n
-	}
-	return total, nil
 }
 
 func (g *gate) buildAllGo(all []program) ([]golang, error) {
@@ -188,93 +122,90 @@ func (g *gate) buildAllGo(all []program) ([]golang, error) {
 	return built, errors.Join(failed...)
 }
 
-func (g *gate) build(t *translator, p program, profile string, failed error) (side, error) {
-	if failed != nil {
-		return side{broken: failed}, nil
+func (g *gate) judgeProgram(before, now *translator, p program, inGo *golang, failedBefore, failedNow error, limit int) (r row, problem string, grown []growth, err error) {
+	r = row{name: p.name, behavior: "right"}
+	wrong, err := g.wrong(now, p, inGo, failedNow)
+	if err != nil {
+		return r, "", nil, err
 	}
-	c, err := g.compile(t, p, profile)
+	if inGo.varies {
+		r.behavior = "varies"
+		if inGo.finishes {
+			r.behavior = "varies, finishes like Go"
+		}
+	}
+	if failedBefore == nil && failedNow == nil {
+		if r.before, err = g.sizeOf(before, p); err != nil {
+			return r, "", nil, err
+		}
+		if r.now, err = g.sizeOf(now, p); err != nil {
+			return r, "", nil, err
+		}
+		r.measured = true
+		grown = r.now.growthFrom(r.before, limit)
+	} else if failedNow == nil {
+		if r.now, err = g.sizeOf(now, p); err != nil {
+			return r, "", nil, err
+		}
+		r.before = r.now
+		r.before.libraryLines = limit
+		grown = r.now.growthFrom(r.before, limit)
+	}
+	if wrong == "" {
+		return r, "", grown, nil
+	}
+	r.complaint = wrong
+	wrongBefore, err := g.wrong(before, p, inGo, failedBefore)
+	if err != nil {
+		return r, "", nil, err
+	}
+	if wrongBefore == "" {
+		r.behavior = "wrong"
+		return r, "it was right and is wrong now: " + wrong, grown, nil
+	}
+	r.behavior = "wrong, as before"
+	return r, "", grown, nil
+}
+
+func (g *gate) wrong(t *translator, p program, inGo *golang, failed error) (string, error) {
+	if failed != nil {
+		return failed.Error(), nil
+	}
+	built, err := g.compile(t, p)
 	var doesNotCompile *rejected
 	if errors.As(err, &doesNotCompile) {
-		return side{broken: err}, nil
+		return err.Error(), nil
 	}
 	if err != nil {
-		return side{}, err
+		return "", err
 	}
-	s, err := g.measure(t, p, c)
-	return side{compiled: c, size: s}, err
+	defer os.Remove(built)
+	return inGo.wrong(built)
 }
 
-func (g *gate) judgeProgram(before, now *translator, p program, inGo *golang, failedBefore, failedNow error) (row, []string, error) {
-	r := row{name: p.name}
-	is, err := g.build(now, p, "dev", failedNow)
+func (g *gate) sizeOf(t *translator, p program) (size, error) {
+	own, err := t.ownPackages(p)
 	if err != nil {
-		return r, nil, err
+		return size{}, err
 	}
-	defer func() {
-		if is.compiled.program != "" {
-			os.Remove(is.compiled.program)
-		}
-	}()
-	wrong := ""
-	if is.broken != nil {
-		wrong = is.broken.Error()
-	} else if wrong, err = inGo.wrong(is.compiled.program); err != nil {
-		return r, nil, err
-	}
-	r.behavior = map[bool]string{true: "varies", false: "right"}[inGo.varies]
-	if inGo.varies && inGo.finishes {
-		r.behavior = "varies, finishes like Go"
-	}
-	if wrong != "" {
-		r.behavior, r.complaint = "wrong", wrong
-	}
-	was, err := g.build(before, p, "check", failedBefore)
+	s, err := g.measure(t, p, own)
 	if err != nil {
-		return r, nil, err
+		return s, err
 	}
-	var grown []growth
-	if is.broken == nil && was.broken == nil {
-		r.before, r.now, r.measured = was.size, is.size, true
-		grown = is.size.growthFrom(was.size)
+	if _, err := run(command{dir: t.output(p), name: "cargo", args: []string{"generate-lockfile", "--quiet"}}); err != nil {
+		return s, err
 	}
-	if wrong == "" && len(grown) == 0 {
-		return r, nil, nil
+	locked, err := os.ReadFile(filepath.Join(t.output(p), "Cargo.lock"))
+	for _, one := range packageFromOutside.FindAllSubmatch(locked, -1) {
+		s.outside = append(s.outside, string(one[1]))
 	}
-	rightBefore, err := g.wasRight(before, p, inGo, was)
-	if err != nil {
-		return r, nil, err
-	}
-	switch {
-	case wrong != "" && rightBefore:
-		return r, []string{"it was right and is wrong now: " + wrong}, nil
-	case wrong != "":
-		r.behavior = "wrong, as before"
-	case !rightBefore:
-		r.behavior += ", was wrong"
-		return r, nil, nil
-	}
-	var problems []string
-	for _, g := range grown {
-		problems = append(problems, g.String())
-	}
-	return r, problems, nil
+	return s, err
 }
 
-func (g *gate) wasRight(before *translator, p program, inGo *golang, was side) (bool, error) {
-	if was.broken != nil {
-		return false, nil
-	}
-	built, err := g.compile(before, p, "dev")
-	if err != nil {
-		return false, err
-	}
-	defer os.Remove(built.program)
-	wrong, err := inGo.wrong(built.program)
-	return wrong == "", err
-}
+var packageFromOutside = regexp.MustCompile(`(?m)^name = "(.+)"\nversion = .+\nsource = `)
 
 func judgeFile(file string) bool {
-	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".devcli.toml" || file == "tools/land"
+	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".github/workflows/approve.yml" || file == ".devcli.toml" || file == "tools/land"
 }
 
 func scope(files []string) (string, error) {
@@ -341,19 +272,38 @@ func (g *gate) plan(against, commit string) (string, error) {
 			return "", fmt.Errorf("a change to the gate changes an existing program: %s", file)
 		}
 	}
-	list := func(rev string) ([]byte, error) {
-		return run(command{dir: g.repo, name: "git", args: []string{"show", rev + ":tools/gate/verdicts.tsv"}})
+	at := func(rev, file string) ([]byte, error) {
+		return run(command{dir: g.repo, name: "git", args: []string{"show", rev + ":" + file}})
 	}
-	old, err := list(against)
+	old, err := at(against, "tools/gate/verdicts.tsv")
 	if err != nil {
 		return "", err
 	}
-	proposed, err := list(commit)
+	proposed, err := at(commit, "tools/gate/verdicts.tsv")
 	if err != nil {
 		return "", err
 	}
 	if len(old) == 0 || !bytes.HasPrefix(proposed, old) {
 		return "", errors.New("the list of known verdicts may only grow")
+	}
+	if old, err = at(against, libraryLimits); err != nil {
+		return "", err
+	}
+	if proposed, err = at(commit, libraryLimits); err != nil {
+		return "", err
+	}
+	was, err := limitsIn(string(old))
+	if err != nil {
+		return "", err
+	}
+	is, err := limitsIn(string(proposed))
+	if err != nil {
+		return "", err
+	}
+	for program, allowed := range was {
+		if limit, listed := is[program]; !listed || limit > allowed {
+			return "", fmt.Errorf("the limit on %s's library may only go down, from %d", program, allowed)
+		}
 	}
 	return kind, nil
 }
@@ -379,17 +329,16 @@ func (g *gate) mixedCommits(against, commit string) ([]string, error) {
 func (v verdict) table() string {
 	var t strings.Builder
 	fmt.Fprintf(&t, "%s against %s\n\n", v.commit, v.against)
-	t.WriteString("| program | behavior | tokens | tokens from library macros | bytes of literals | lines | names not in its Go | comments not in its Go | Cargo.toml lines | crates | library lines | TOML bytes | other bytes | metadata bytes | vendor bytes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	t.WriteString("| program | behavior | tokens | lines | names not in its Go | comments not in its Go | library lines | packages from outside |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range v.rows {
 		if !r.measured {
-			fmt.Fprintf(&t, "| %s | %s | | | | | | | | | | | | | |\n", r.name, r.behavior)
+			fmt.Fprintf(&t, "| %s | %s | | | | | | |\n", r.name, r.behavior)
 			continue
 		}
 		fmt.Fprintf(&t, "| %s | %s |", r.name, r.behavior)
 		for _, n := range [][2]int{
-			{r.before.tokens, r.now.tokens}, {r.before.fromMacros, r.now.fromMacros}, {r.before.literals, r.now.literals}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)}, {len(r.before.comments), len(r.now.comments)},
-			{r.before.manifestLines, r.now.manifestLines}, {r.before.crates, r.now.crates}, {r.before.libraryLines, r.now.libraryLines},
-			{r.before.toml, r.now.toml}, {r.before.data, r.now.data}, {r.before.metadata, r.now.metadata}, {r.before.vendorBytes, r.now.vendorBytes},
+			{r.before.tokens, r.now.tokens}, {r.before.lines, r.now.lines}, {len(r.before.names), len(r.now.names)},
+			{len(r.before.comments), len(r.now.comments)}, {r.before.libraryLines, r.now.libraryLines}, {len(r.before.outside), len(r.now.outside)},
 		} {
 			if n[0] == n[1] {
 				fmt.Fprintf(&t, " %d |", n[1])
@@ -404,8 +353,8 @@ func (v verdict) table() string {
 			fmt.Fprintf(&t, "\n%s: %s\n", r.name, r.complaint)
 		}
 	}
-	if v.uncounted != "" {
-		fmt.Fprintf(&t, "\n%s\n", v.uncounted)
+	if len(v.growth) > 0 {
+		fmt.Fprintf(&t, "\nThis growth needs a yes from someone who did not write the change:\n\n- %s\n", strings.Join(v.growth, "\n- "))
 	}
 	fmt.Fprintf(&t, "\n%s\n", strings.Join(v.took, ", "))
 	return t.String()
@@ -423,7 +372,7 @@ func (g *gate) checkVerdicts(list string) error {
 			return fmt.Errorf("%s: %q isn't a commit, a verdict, programs and a reason", list, line)
 		}
 		commit, want, programs := fields[0], fields[1], fields[2]
-		v, err := g.judge(commit, commit+"^", selection{only: programs, shard: "0/1"})
+		v, err := g.judge(commit, commit+"^", selection{only: programs, shard: "0/1"}, nil)
 		if err != nil {
 			return fmt.Errorf("%s: %w", commit, err)
 		}
@@ -434,9 +383,8 @@ func (g *gate) checkVerdicts(list string) error {
 			}
 		}
 		got := "accept"
-		if v.refusal() != nil {
+		if v.refusal() != nil || len(v.growth) > 0 {
 			got = "refuse"
-			fmt.Println(v.refusal())
 		}
 		if got != want {
 			wrong = append(wrong, fmt.Sprintf("%s: %s, and it must %s", commit, got, want))

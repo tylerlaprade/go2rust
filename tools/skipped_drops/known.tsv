@@ -12,6 +12,7 @@ gort::bubble::run	<alloc::rcs::arc::Arc as core::ops::drop::Drop>::drop	run move
 gort::bubble::run	<alloc::rcs::arc::Weak as core::ops::drop::Drop>::drop	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::bubble::run	_aarch64_ldadd8_rel	run moves its State into the leaked Bubble before it can panic, so none of it is left to drop
 gort::go::select	a call through a pointer	a select's boxed cases hold a channel, a value and a place in its queue, which select leaves before it panics
+gort::native::reflect::real_object::{closure#1} through <core::iter::adapters::zip::Zip as core::iter::adapters::zip::ZipImpl>::fold	<alloc::vec::set_len_on_drop::SetLenOnDrop as core::ops::drop::Drop>::drop	sets the length of a list of results that the panic gives up with the call, so nothing reads it
 gort::panic::defer_scope	<alloc::raw_vec::RawVec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 gort::panic::defer_scope	<alloc::vec::Vec as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	frees memory, which the collector does anyway
 gort::panic::defer_scope	<gort::panic::Call as core::ops::drop::Drop>::drop inside <gort::panic::Defers as core::ops::drop::Drop>::drop	a deferred call that will not run lets go of what it captured: Go values and pointers into collected memory

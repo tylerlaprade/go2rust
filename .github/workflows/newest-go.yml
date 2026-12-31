@@ -16,15 +16,13 @@ jobs:
       go: ${{ steps.newest.outputs.go }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
+      - uses: ./.github/actions/go-setup
       - name: The check's own tests
         run: go test ./tools/newest-go
       - name: Look for a Go release newer than go.mod's
         id: newest
         run: |
-          go=$(go run ./tools/newest-go)
+          go=$(tools/retry.sh go run ./tools/newest-go)
           echo "go=$go" >> "$GITHUB_OUTPUT"
           echo "${go:-No Go release is newer than the one in go.mod.}" >> "$GITHUB_STEP_SUMMARY"
 
@@ -47,6 +45,12 @@ jobs:
       - name: Translator tests that build whole projects
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh builds
+      - name: Translator tests that build projects in chosen folders
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh folders
+      - name: Translator tests that run small programs
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/rules_translator_tests.sh small
       - name: Get the other targets
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: rustup target add aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-pc-windows-msvc aarch64-pc-windows-msvc

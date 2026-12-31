@@ -2,7 +2,7 @@ name: Retry Mac fixtures
 
 on:
   workflow_run:
-    workflows: [Mac fixtures, Translator daily]
+    workflows: [Mac fixtures, Intel Mac fixtures, Translator on Mac, Translator daily]
     branches: [master]
     types: [completed]
 
@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   retry:
-    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'failure'
+    if: github.event.workflow_run.event == 'schedule' && github.event.workflow_run.conclusion == 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

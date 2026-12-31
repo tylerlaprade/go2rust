@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 pub(super) fn natives(pcs: &[usize]) -> Vec<Native> {
+    crate::platform::look_for_symbols_beside_the_program();
     static KNOWN: OnceLock<Mutex<HashMap<usize, Vec<Native>>>> = OnceLock::new();
     let mut known = KNOWN.get_or_init(Mutex::default).lock().unwrap_or_else(|e| e.into_inner());
     if pcs.iter().any(|pc| !known.contains_key(pc)) {

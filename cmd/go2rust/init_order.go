@@ -18,20 +18,27 @@ type initGraph struct {
 	imports map[string][]string
 }
 
-func newInitGraph(main *packages.Package) (g initGraph, byPath map[string]*packages.Package) {
+func newInitGraph(main *packages.Package, fmtOf map[*packages.Package]*packages.Package) (g initGraph, byPath map[string]*packages.Package) {
 	g, byPath = initGraph{main: main.PkgPath, imports: map[string][]string{}}, map[string]*packages.Package{}
-	packages.Visit([]*packages.Package{main}, nil, func(p *packages.Package) {
-		if p.PkgPath == "unsafe" {
+	var unlinked []*packages.Package
+	add := func(p *packages.Package) {
+		if !hasRust(p) {
 			return
 		}
 		byPath[p.PkgPath] = p
 		g.imports[p.PkgPath] = nil
 		for _, imported := range p.Imports {
-			if imported.PkgPath != "unsafe" {
+			if hasRust(imported) {
 				g.imports[p.PkgPath] = append(g.imports[p.PkgPath], imported.PkgPath)
 			}
 		}
-	})
+		if imported, ok := fmtOf[p]; ok {
+			g.imports[p.PkgPath] = append(g.imports[p.PkgPath], imported.PkgPath)
+			unlinked = append(unlinked, imported)
+		}
+	}
+	packages.Visit([]*packages.Package{main}, nil, add)
+	packages.Visit(unlinked, nil, add)
 	return g, byPath
 }
 
@@ -56,9 +63,12 @@ func (g initGraph) startOrder(withTask, belowRuntime map[string]bool) []string {
 	return append(order, afterRuntime...)
 }
 
-func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
-	g, byPath := newInitGraph(main)
-	startedByRuntime := below(t.runtimeSources...)
+func (t *translator) packagesToStart(main *packages.Package, startsMaps bool) ([]string, error) {
+	g, byPath := newInitGraph(main, t.printing.fmtOf)
+	startedByRuntime := map[string]bool{}
+	if startsMaps {
+		startedByRuntime = below(t.runtimeSources...)
+	}
 	starts := map[string]bool{}
 	packages.Visit([]*packages.Package{main}, translatesImports, func(p *packages.Package) {
 		starts[p.PkgPath] = p != main && translatesImports(p) && !startedByRuntime[p.PkgPath] && len(initOrder(p))+len(initFunctions(p)) > 0
@@ -66,6 +76,11 @@ func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
 	fromAModule := func(path string) bool { return byPath[path].Module != nil }
 	if !slices.ContainsFunc(slices.Collect(maps.Keys(starts)), func(path string) bool { return starts[path] && fromAModule(path) }) {
 		return nil, nil
+	}
+	if !startsMaps {
+		for _, path := range t.leftToStartMaps(main, starts) {
+			starts[path] = true
+		}
 	}
 	withTask, err := t.withInitTask(g, byPath)
 	if err != nil {
@@ -86,9 +101,9 @@ func (t *translator) packagesToStart(main *packages.Package) ([]string, error) {
 	return named(order), nil
 }
 
-func startedBy(p *packages.Package) map[string]bool {
+func startedBy(roots ...*packages.Package) map[string]bool {
 	paths := map[string]bool{}
-	packages.Visit([]*packages.Package{p}, translatesImports, func(p *packages.Package) { paths[p.PkgPath] = true })
+	packages.Visit(roots, translatesImports, func(p *packages.Package) { paths[p.PkgPath] = true })
 	return paths
 }
 

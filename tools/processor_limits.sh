@@ -44,7 +44,7 @@ inside() {
 }
 
 image=ubuntu:$(lsb_release -rs)
-sudo docker pull -q "$image"
+tools/retry.sh sudo docker pull -q "$image"
 
 in_a_container() {
   local limits=$1

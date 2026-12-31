@@ -402,6 +402,9 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 				return nil, formatter, err
 			}
 		}
+		if err := planTrimmed(made, targets); err != nil {
+			return nil, formatter, err
+		}
 		if err := saved.restore(made); err != nil {
 			return nil, formatter, err
 		}
@@ -518,8 +521,25 @@ func copyRuntime(dir string) error {
 		if err != nil {
 			return err
 		}
+		if name == "Cargo.toml" {
+			content = withoutTests(content)
+		}
 		return writeBelow(dir, name, content)
 	})
+}
+
+func withoutTests(manifest []byte) []byte {
+	var kept []byte
+	forTests := false
+	for line := range bytes.Lines(manifest) {
+		if table := bytes.TrimSpace(line); bytes.HasPrefix(table, []byte("[")) {
+			forTests = bytes.Equal(table, []byte("[[test]]")) || bytes.HasSuffix(table, []byte("dev-dependencies]"))
+		}
+		if !forTests {
+			kept = append(kept, line...)
+		}
+	}
+	return kept
 }
 
 func writeBelow(dir, name string, content []byte) error {
@@ -533,7 +553,13 @@ func writeBelow(dir, name string, content []byte) error {
 const oneTarget = "autobins = false\nautoexamples = false\nautotests = false\nautobenches = false\n"
 
 func (o *outputTree) finish(targets []string) error {
+	if err := trimRuntime(o.top, o.runtime()); err != nil {
+		return err
+	}
 	if err := installCompilerFlags(o.top, o.runtime()); err != nil {
+		return err
+	}
+	if err := os.RemoveAll(filepath.Join(o.runtime(), ".cargo")); err != nil {
 		return err
 	}
 	manifest := filepath.Join(o.top, "Cargo.toml")

@@ -20,10 +20,9 @@ func main() {
 	shard := flag.String("shard", "0/1", "which part of the programs to judge, as part/parts, counted from 0")
 	plan := flag.Bool("scope", false, "classify all changes in the landing without running the translator")
 	mixed := flag.Bool("mixed", false, "in place of judging, name each commit since -against that changes both the gate and what it judges")
-	sample := flag.Bool("sample", false, "with -fixtures, run the translated programs against the base expectations")
-	report := flag.String("report", "", "with -fixtures, write the daily growth report and refuse a lost translation or an increase in tokens")
 	fixtures := flag.Bool("fixtures", false, "judge the fixtures in tests/ in place of the everyday programs: none that was right without a library may gain one, and sizes are only reported")
 	list := flag.String("verdicts", "", "in place of one commit, judge every commit in this file and compare with the verdict beside it")
+	approval := flag.String("approval", "", "add the line approval=true to this file if the change makes a program larger")
 	jobs := flag.Int("jobs", runtime.NumCPU(), "cargo jobs, and how many programs are translated at once")
 	work := flag.String("work", filepath.Join(os.TempDir(), "go2rust-gate"), "where translations and builds are kept")
 	flag.Parse()
@@ -37,13 +36,13 @@ func main() {
 		return
 	}
 
-	if err := judged(*repo, *work, *commit, *against, *list, *mixed, *fixtures, *jobs, selection{only: *only, shard: *shard, report: *report, sample: *sample}); err != nil {
+	if err := judged(*repo, *work, *commit, *against, *list, *approval, *mixed, *fixtures, *jobs, selection{only: *only, shard: *shard}); err != nil {
 		fmt.Fprintln(os.Stderr, "gate:", err)
 		os.Exit(1)
 	}
 }
 
-func judged(repo, work, commit, against, list string, mixed, fixtures bool, jobs int, chosen selection) error {
+func judged(repo, work, commit, against, list, approval string, mixed, fixtures bool, jobs int, chosen selection) error {
 	g, err := newGate(repo, work, jobs)
 	if err != nil {
 		return err
@@ -63,11 +62,29 @@ func judged(repo, work, commit, against, list string, mixed, fixtures bool, jobs
 		fmt.Print(table)
 		return errors.Join(err, verdict{problems: problems}.refusal())
 	}
-	result, err := g.judge(commit, against, chosen)
+	text, err := os.ReadFile(filepath.Join(g.source, libraryLimits))
+	if err != nil {
+		return err
+	}
+	limits, err := limitsIn(string(text))
+	if err != nil {
+		return err
+	}
+	result, err := g.judge(commit, against, chosen, limits)
 	if err != nil {
 		return err
 	}
 	fmt.Print(result.table())
+	if approval != "" && len(result.growth) > 0 {
+		file, err := os.OpenFile(approval, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		if err != nil {
+			return err
+		}
+		_, err = file.WriteString("approval=true\n")
+		if err := errors.Join(err, file.Close()); err != nil {
+			return err
+		}
+	}
 	return result.refusal()
 }
 

@@ -13,16 +13,14 @@ import (
 )
 
 type translator struct {
-	commit, source, binary, cache, runtime, outputs, target string
-	golang                                                  []string
-	besideTheGo, countsWhatIsUsed, standalone, verify       bool
-	explainedLines                                          int
+	source, binary, cache, runtime, outputs, target string
+	golang                                          []string
+	besideTheGo, standalone                         bool
 }
 
 func (g *gate) translatorAt(commit, name string) (*translator, error) {
 	base := filepath.Join(g.work, name)
 	t := &translator{
-		commit: commit,
 		source: filepath.Join(base, "source"), binary: filepath.Join(base, executable("go2rust")),
 		cache: filepath.Join(base, "cache"), outputs: filepath.Join(base, "programs"), target: filepath.Join(base, "target"),
 	}
@@ -30,7 +28,7 @@ func (g *gate) translatorAt(commit, name string) (*translator, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, stale := range []string{t.cache, t.outputs, t.whole()} {
+	for _, stale := range []string{t.cache, t.outputs} {
 		if err := os.RemoveAll(stale); err != nil {
 			return nil, err
 		}
@@ -75,6 +73,10 @@ func (t *translator) output(p program) string { return filepath.Join(t.outputs, 
 
 func (t *translator) translate(p program) error {
 	out := t.output(p)
+	if t.standalone {
+		_, err := run(command{dir: p.source(), env: t.golang, name: t.binary, args: []string{".", out}})
+		return err
+	}
 	if !t.besideTheGo {
 		args := []string{"-cache", t.cache}
 		if !strings.HasPrefix(t.runtime, t.cache) {
@@ -108,44 +110,11 @@ func copyGo(from, to string) error {
 	})
 }
 
-func (t *translator) whole() string { return t.outputs + "-whole" }
-
-func (t *translator) translateWithItsLibrary(p program) error {
-	_, err := run(command{dir: p.source(), env: t.golang, name: t.binary, args: []string{".", filepath.Join(t.whole(), p.name)}})
-	return err
-}
-
-func (t *translator) linesOfItsOwnLibrary(p program) (int, error) {
-	vendor := filepath.Join(t.whole(), p.name, "vendor")
-	total := 0
-	err := filepath.WalkDir(vendor, func(path string, entry fs.DirEntry, err error) error {
-		if err != nil || entry.IsDir() || filepath.Ext(path) != ".rs" {
-			return err
-		}
-		text, err := os.ReadFile(path)
-		total += lines(text)
-		return err
-	})
-	if errors.Is(err, fs.ErrNotExist) {
-		return 0, nil
-	}
-	return total, err
-}
-
 func (t *translator) writesOwnLibraries() bool {
 	return !t.besideTheGo && strings.HasPrefix(t.runtime, t.cache)
 }
 
-func (t *translator) leavesOutWhatIsUnused(p program) (bool, error) {
-	used, err := t.linesOfItsOwnLibrary(p)
-	if err != nil {
-		return false, err
-	}
-	_, shared, err := t.library(p)
-	return used < shared, err
-}
-
-func (g *gate) translateAll(all []program, translate func(program) error) map[string]error {
+func (g *gate) translateAll(t *translator, all []program) map[string]error {
 	failed := map[string]error{}
 	var mutex sync.Mutex
 	var group sync.WaitGroup
@@ -154,7 +123,7 @@ func (g *gate) translateAll(all []program, translate func(program) error) map[st
 		group.Go(func() {
 			free <- struct{}{}
 			defer func() { <-free }()
-			if err := translate(p); err != nil {
+			if err := t.translate(p); err != nil {
 				mutex.Lock()
 				defer mutex.Unlock()
 				failed[p.name] = err

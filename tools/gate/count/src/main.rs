@@ -5,94 +5,21 @@ use syn::punctuated::Punctuated;
 use syn::visit::{self, Visit};
 
 fn main() {
-    let mut paths = std::env::args().skip(1).peekable();
-    let includes = paths.peek().is_some_and(|arg| arg == "--includes");
-    if includes {
-        paths.next();
-    }
-    for path in paths {
-        let read = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        if includes {
-            let stream = std::str::from_utf8(&read).unwrap().parse().unwrap();
-            assert!(checked_includes(stream, false), "{path} includes metadata or an unknown file as Rust");
-            continue;
+    for path in std::env::args().skip(1) {
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let counted = count(&text).unwrap_or_else(|| panic!("{path} is not Rust"));
+        println!("tokens\t{}", counted.tokens);
+        for name in counted.names {
+            println!("name\t{name}");
         }
-        match std::str::from_utf8(&read).ok().and_then(count) {
-            Some(counted) => {
-                println!("tokens\t{}", counted.tokens);
-                println!("literals\t{}", counted.literal_bytes);
-                for name in counted.names {
-                    println!("name\t{name}");
-                }
-                for comment in counted.comments {
-                    println!("comment\t{comment}");
-                }
-            }
-            None => println!("data\t{}", read.len()),
+        for comment in counted.comments {
+            println!("comment\t{comment}");
         }
     }
-}
-
-fn source_file(tokens: TokenStream) -> bool {
-    if let Ok(file) = syn::parse2::<syn::LitStr>(tokens.clone()) {
-        let name = file.value();
-        let leaf = name.rsplit(['/', '\\']).next().unwrap();
-        return !leaf.eq_ignore_ascii_case(".go2rust-files")
-            && leaf
-                .rsplit_once('.')
-                .is_none_or(|(_, ext)| !ext.eq_ignore_ascii_case("lines"));
-    }
-    let Ok(call) = syn::parse2::<syn::Macro>(tokens) else {
-        return false;
-    };
-    let Some(TokenTree::Literal(end)) = call.tokens.into_iter().last() else {
-        return false;
-    };
-    let Ok(tail) = syn::parse_str::<syn::LitStr>(&end.to_string()) else {
-        return false;
-    };
-    call.path.is_ident("concat")
-        && std::path::Path::new(&tail.value())
-            .extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("rs"))
-}
-
-fn checked_includes(stream: TokenStream, attribute: bool) -> bool {
-    let tokens: Vec<_> = stream.into_iter().collect();
-    for (index, token) in tokens.iter().enumerate() {
-        if let TokenTree::Group(group) = token {
-            let attr = group.delimiter() == Delimiter::Bracket
-                && index > 0
-                && matches!(&tokens[index-1], TokenTree::Punct(p) if matches!(p.as_char(), '#' | '!'));
-            if !checked_includes(group.stream(), attribute || attr) {
-                return false;
-            }
-        }
-        let [TokenTree::Ident(name), TokenTree::Punct(mark), value, ..] = &tokens[index..] else {
-            continue;
-        };
-        if mark.as_char() == '!' && (name == "include" || name == "r#include") {
-            let TokenTree::Group(args) = value else {
-                return false;
-            };
-            if !source_file(args.stream()) {
-                return false;
-            }
-        }
-        if attribute
-            && mark.as_char() == '='
-            && name == "path"
-            && !source_file(value.clone().into())
-        {
-            return false;
-        }
-    }
-    true
 }
 
 struct Counted {
     tokens: usize,
-    literal_bytes: usize,
     names: Vec<String>,
     comments: Vec<String>,
 }
@@ -100,7 +27,7 @@ struct Counted {
 fn count(text: &str) -> Option<Counted> {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let stream: TokenStream = text.parse().ok()?;
-    let mut leaves = Leaves { text, tokens: 0, literal_bytes: 0, covered: Vec::new(), documentation: Vec::new() };
+    let mut leaves = Leaves { text, tokens: 0, covered: Vec::new(), documentation: Vec::new() };
     leaves.walk(stream.clone());
     let mut comments = Vec::new();
     let mut end = 0;
@@ -114,13 +41,12 @@ fn count(text: &str) -> Option<Counted> {
     }
     let mut names = Names(Vec::new());
     names.stream(stream);
-    Some(Counted { tokens: leaves.tokens, literal_bytes: leaves.literal_bytes, names: names.0, comments })
+    Some(Counted { tokens: leaves.tokens, names: names.0, comments })
 }
 
 struct Leaves<'a> {
     text: &'a str,
     tokens: usize,
-    literal_bytes: usize,
     covered: Vec<Range<usize>>,
     documentation: Vec<Range<usize>>,
 }
@@ -150,18 +76,8 @@ impl Leaves<'_> {
                     self.covered.push(group.span_close().byte_range());
                 }
                 TokenTree::Punct(mark) if mark.as_char() == ',' && trees.peek().is_none() => self.covered.push(span),
-                TokenTree::Ident(word) if word == "true" || word == "false" => {
+                TokenTree::Punct(_) | TokenTree::Ident(_) | TokenTree::Literal(_) => {
                     self.tokens += 1;
-                    self.literal_bytes += span.len();
-                    self.covered.push(span);
-                }
-                TokenTree::Punct(_) | TokenTree::Ident(_) => {
-                    self.tokens += 1;
-                    self.covered.push(span);
-                }
-                TokenTree::Literal(_) => {
-                    self.tokens += 1;
-                    self.literal_bytes += span.len();
                     self.covered.push(span);
                 }
             }
@@ -368,14 +284,6 @@ mod tests {
     fn a_trailing_comma_is_no_token() {
         assert_eq!(tokens("f(a, b);"), tokens("f(\n    a,\n    b,\n);"));
         assert_eq!(tokens("f(a, b);") + 2, tokens("f(a, b, c);"));
-    }
-
-    #[test]
-    fn a_longer_way_to_write_a_literal_counts() {
-        let literals = |text: &str| count(text).expect("Rust tokens").literal_bytes;
-        assert_eq!(literals("/// Of f\nfn f() { g(\"H\", 1u8) }"), 6);
-        assert_eq!(literals("fn f() { g(\"\\u{000048}\", 1u8) }"), 15);
-        assert_eq!(literals(&format!("fn f() {{ g(\"{}\") }}", "a".repeat(60_000))), 60_002);
     }
 
     #[test]

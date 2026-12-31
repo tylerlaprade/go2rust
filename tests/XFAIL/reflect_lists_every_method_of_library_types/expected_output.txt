@@ -1,0 +1,20 @@
+Abs func(time.Duration) time.Duration
+Hours func(time.Duration) float64
+Microseconds func(time.Duration) int64
+Milliseconds func(time.Duration) int64
+Minutes func(time.Duration) float64
+Nanoseconds func(time.Duration) int64
+Round func(time.Duration, time.Duration) time.Duration
+Seconds func(time.Duration) float64
+String func(time.Duration) string
+Truncate func(time.Duration, time.Duration) time.Duration
+10
+Abs 1m0s
+Hours 0.016666666666666666
+Microseconds 60000000
+Milliseconds 60000
+Minutes 1
+Nanoseconds 60000000000
+Seconds 60
+String 1m0s
+24
