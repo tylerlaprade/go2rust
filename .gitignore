@@ -15,3 +15,4 @@ tests/**/vendor/**/Cargo.toml
 !Brewfile
 !LICENSE
 !tests/**/regular-link
+/hermit/.claude/settings.local.json
