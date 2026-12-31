@@ -10058,6 +10058,10 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/filepath_eval_symlinks_non_utf8_goroutines"
 }
 
+@test "XFAIL: files_opened_by_system_calls_take_go_s_numbers" {
+    run_xfail_test "tests/XFAIL/files_opened_by_system_calls_take_go_s_numbers"
+}
+
 @test "XFAIL: finalizers_run_after_collection" {
     run_xfail_test "tests/XFAIL/finalizers_run_after_collection"
 }
@@ -10396,6 +10400,18 @@ run_xfail_test() {
 
 @test "XFAIL: library_calls_are_left_by_panics_and_goexit" {
     run_xfail_test "tests/XFAIL/library_calls_are_left_by_panics_and_goexit"
+}
+
+@test "XFAIL: library_methods_found_only_at_run_time" {
+    run_xfail_test "tests/XFAIL/library_methods_found_only_at_run_time"
+}
+
+@test "XFAIL: library_packages_imported_only_to_register" {
+    run_xfail_test "tests/XFAIL/library_packages_imported_only_to_register"
+}
+
+@test "XFAIL: library_packages_start_in_go_s_order" {
+    run_xfail_test "tests/XFAIL/library_packages_start_in_go_s_order"
 }
 
 @test "XFAIL: linked_variables" {
@@ -10842,6 +10858,26 @@ run_xfail_test() {
     run_xfail_test "tests/XFAIL/println_of_type_parameters"
 }
 
+@test "XFAIL: prints_deferred_and_in_goroutines" {
+    run_xfail_test "tests/XFAIL/prints_deferred_and_in_goroutines"
+}
+
+@test "XFAIL: prints_that_types_settle" {
+    run_xfail_test "tests/XFAIL/prints_that_types_settle"
+}
+
+@test "XFAIL: prints_through_a_replaced_stdout" {
+    run_xfail_test "tests/XFAIL/prints_through_a_replaced_stdout"
+}
+
+@test "XFAIL: prints_wait_for_a_slow_reader" {
+    run_xfail_test "tests/XFAIL/prints_wait_for_a_slow_reader"
+}
+
+@test "XFAIL: prints_with_a_huge_precision" {
+    run_xfail_test "tests/XFAIL/prints_with_a_huge_precision"
+}
+
 @test "XFAIL: programs_and_their_children_see_only_the_variables_they_are_given" {
     run_xfail_test "tests/XFAIL/programs_and_their_children_see_only_the_variables_they_are_given"
 }
@@ -10924,6 +10960,10 @@ run_xfail_test() {
 
 @test "XFAIL: reflect_function_types_with_methods" {
     run_xfail_test "tests/XFAIL/reflect_function_types_with_methods"
+}
+
+@test "XFAIL: reflect_lists_every_method_of_library_types" {
+    run_xfail_test "tests/XFAIL/reflect_lists_every_method_of_library_types"
 }
 
 @test "XFAIL: reflect_method_expressions" {
@@ -11068,6 +11108,10 @@ run_xfail_test() {
 
 @test "XFAIL: source_stdlib_utf8_invalid_string" {
     run_xfail_test "tests/XFAIL/source_stdlib_utf8_invalid_string"
+}
+
+@test "XFAIL: stacks_through_library_callbacks" {
+    run_xfail_test "tests/XFAIL/stacks_through_library_callbacks"
 }
 
 @test "XFAIL: stopped_timers_do_not_hold_off_deadlock" {

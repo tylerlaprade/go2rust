@@ -100,6 +100,13 @@ func decode(digits string) (string, error) {
 	return string(raw), err
 }
 
+func nearTheLimit(name string, took, timeout time.Duration) string {
+	if took <= timeout/2 {
+		return ""
+	}
+	return fmt.Sprintf("%s took %.1f of the %v seconds a run may take\n", name, took.Seconds(), timeout.Seconds())
+}
+
 func (s settings) run(program, dir, place string, timeout time.Duration) (printed []byte, status int, err error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
@@ -140,7 +147,9 @@ func (s settings) run(program, dir, place string, timeout time.Duration) (printe
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	cmd.Stderr = &output
+	started := time.Now()
 	err = cmd.Run()
+	fmt.Fprint(os.Stderr, nearTheLimit(filepath.Base(dir), time.Since(started), timeout))
 	if ctx.Err() != nil {
 		return output.Bytes(), 0, &wrongProgram{fmt.Errorf("the program is still running after %v", timeout)}
 	}

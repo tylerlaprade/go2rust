@@ -2,6 +2,8 @@ import pathlib
 import re
 import unittest
 
+import mac_checks
+
 WORKFLOWS = pathlib.Path(__file__).resolve().parent.parent / ".github" / "workflows"
 SETUP = "uses: ./.github/actions/rules-setup"
 SUCCEEDED = "steps.setup.outcome == 'success'"
@@ -59,6 +61,55 @@ class Setup(unittest.TestCase):
         )
 
 
+BARE_DOWNLOAD = re.compile(
+    r"(?<!tools/retry\.sh )(?:sudo )?\b(?:curl|wget|docker pull|go mod download)(?:\s|$)"
+    r"|(?<!tools/retry\.sh )go run \./tools/newest-go\)"
+    r"|actions/setup-go@"
+)
+GO_SETUP = pathlib.Path("actions", "go-setup", "action.yml")
+OWN_DOWNLOADS = {"gate.yml", "old-translator.yml"}
+
+
+def bare_downloads(text: str) -> list[str]:
+    return [
+        line.strip()
+        for line in text.splitlines()
+        if BARE_DOWNLOAD.search(line.replace("tools/retry.sh sudo ", "tools/retry.sh "))
+    ]
+
+
+class Downloads(unittest.TestCase):
+    def test_every_download_is_tried_again(self) -> None:
+        github = WORKFLOWS.parent
+        tools = github.parent / "tools"
+        files = [*github.rglob("*.yml"), *tools.glob("*.sh")]
+        found = {}
+        for file in files:
+            if file.name in OWN_DOWNLOADS:
+                continue
+            bare = bare_downloads(file.read_text(encoding="utf-8"))
+            if file == github / GO_SETUP:
+                bare.remove("- uses: actions/setup-go@v5")
+            if bare:
+                found[file.name] = bare
+        self.assertEqual(found, {})
+
+    def test_finds_a_download_tried_once(self) -> None:
+        for command in (
+            "curl -fsSL https://go.dev",
+            'docker pull "$image"',
+            "sudo docker pull -q x",
+            "go mod download",
+        ):
+            with self.subTest(command):
+                self.assertEqual(
+                    bare_downloads(f"  run: {command}\n"), [f"run: {command}"]
+                )
+                self.assertEqual(
+                    bare_downloads(f"  run: tools/retry.sh {command}\n"), []
+                )
+
+
 def fixtures_named(text: str) -> set[str]:
     named = set(re.findall(r"\bXFAIL/\w+", text))
     for listed in re.findall(
@@ -69,19 +120,27 @@ def fixtures_named(text: str) -> set[str]:
 
 
 class TranslatorTests(unittest.TestCase):
-    def test_only_manual_branches_use_linux_for_mac_self_translation(self) -> None:
+    def test_macs_translate_the_translator_only_in_the_daily_fixtures(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
         job = text.split("\n  selfhost:\n", 1)[1]
-        self.assertIn(
-            "github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' "
-            "&& github.ref != 'refs/heads/master' && 'ubuntu-latest' || 'macos-latest'",
-            job,
-        )
-        self.assertIn("runs-on: ${{ matrix.os }}", job)
+        self.assertIn("runs-on: ubuntu-latest\n", job)
         self.assertIn("run: tools/rules_selfhost.sh", job)
         self.assertNotIn("RULES_TARGETS", job)
+        fixtures = (WORKFLOWS / "fixtures.yml").read_text(encoding="utf-8")
+        shards = fixtures.split("\n  fixtures:\n", 1)[1]
+        self.assertIn("run: tools/rules_selfhost.sh", shards)
 
-    def test_the_mac_run_is_daily_and_a_newer_one_replaces_it(self) -> None:
+    def test_the_check_on_itself_builds_an_optimized_debug_translator(self) -> None:
+        script = (WORKFLOWS.parent.parent / "tools/rules_selfhost.sh").read_text(
+            encoding="utf-8"
+        )
+        build = re.search(
+            r"CARGO_PROFILE_DEV_OPT_LEVEL=1 .*cargo build -q (.*)", script
+        )
+        self.assertIsNotNone(build)
+        self.assertNotIn("--release", build[1])
+
+    def test_the_mac_run_is_daily(self) -> None:
         text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
         events, rest = text.split("\non:\n", 1)[1].split("\nconcurrency:\n", 1)
         self.assertEqual(
@@ -91,20 +150,133 @@ class TranslatorTests(unittest.TestCase):
         self.assertRegex(events, r'- cron: "[0-9]+ [0-9]+ [*] [*] [*]"\n')
         rule = rest.split("\n\n", 1)[0]
         self.assertIn("|| github.ref }}\n", rule)
-        self.assertIn("  cancel-in-progress: true", rule)
 
-    def test_no_workflow_runs_half_of_them(self) -> None:
+    def test_every_workflow_runs_all_of_them(self) -> None:
         for name, times in (
             ("newest-go.yml", 1),
             ("rules.yml", 2),
-            ("rules-mac.yml", 1),
         ):
             with self.subTest(name):
                 text = (WORKFLOWS / name).read_text(encoding="utf-8")
-                halves = re.findall(
+                groups = re.findall(
                     r"run: tools/rules_translator_tests\.sh (\w+)\n", text
                 )
-                self.assertEqual(sorted(halves), ["builds"] * times + ["rest"] * times)
+                self.assertEqual(
+                    sorted(groups),
+                    sorted(["builds", "folders", "small", "rest"] * times),
+                )
+
+    def test_each_mac_runs_all_of_them_and_the_trimmed_library(self) -> None:
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        jobs = re.split(r"(?m)^  (?=[\w-]+:\n)", text.split("\njobs:\n", 1)[1])
+        ran: dict[str, list[str]] = {"macos-latest": [], "macos-15-intel": []}
+        for job in jobs:
+            for system, steps in ran.items():
+                if system not in job:
+                    continue
+                for step in job.split("      - ")[1:]:
+                    condition = re.search(r"matrix\.os == '([\w-]+)'", step)
+                    if condition and condition[1] != system:
+                        continue
+                    steps.extend(
+                        re.findall(r"rules_translator_tests\.sh (\w+)\n", step)
+                    )
+                    steps.extend(re.findall(r"tools/(own_library)_fixtures\.txt", step))
+        for system, steps in ran.items():
+            with self.subTest(system):
+                self.assertEqual(
+                    sorted(steps), ["builds", "folders", "own_library", "rest", "small"]
+                )
+
+
+class Macs(unittest.TestCase):
+    def workflows(self) -> dict[str, str]:
+        texts = {f.name: f.read_text(encoding="utf-8") for f in WORKFLOWS.glob("*.yml")}
+        found = {name: text for name, text in texts.items() if "macos-" in text}
+        self.assertGreater(len(found), 2)
+        return found
+
+    def judged(self) -> dict[str, str]:
+        found = self.workflows()
+        trial = found.pop("trial.yml")
+        self.assertIn("\non:\n  workflow_dispatch:\n", trial)
+        self.assertNotIn("mac-verdict", trial)
+        return found
+
+    def test_no_push_asks_for_a_mac(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                events = text.split("\non:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertNotRegex(events, r"(?m)^  push")
+
+    def test_a_newer_run_replaces_the_older_except_on_master(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                rule = text.split("\nconcurrency:\n", 1)[1].split("\n\n", 1)[0]
+                self.assertRegex(rule, r"github\.workflow }}-\$\{\{.*github\.ref }}")
+                self.assertIn(
+                    "  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}",
+                    rule,
+                )
+
+    def test_the_verdict_waits_for_every_other_job(self) -> None:
+        for name, text in self.judged().items():
+            with self.subTest(name):
+                jobs = re.findall(r"(?m)^  ([\w-]+):\n", text.split("\njobs:\n", 1)[1])
+                verdict = text.split("\n  verdict:\n", 1)[1]
+                needed = re.match(r"    needs: \[(.+)\]\n", verdict)
+                self.assertIsNotNone(needed)
+                self.assertEqual([*needed[1].split(", "), "verdict"], jobs)
+                self.assertIn("    if: ${{ !cancelled() }}\n", verdict)
+                self.assertIn("- uses: ./.github/actions/mac-verdict\n", verdict)
+
+    def test_debug_and_release_runs_have_statuses_of_their_own(self) -> None:
+        for name, text in self.workflows().items():
+            with self.subTest(name):
+                profiles = re.findall(r"(?m)^ +profile: (\$.+)$", text)
+                named = re.findall(
+                    r"mac-verdict\n        with:\n          profile: (.+)\n", text
+                )
+                self.assertEqual(profiles, named * 2)
+
+    def test_a_mac_job_leaves_the_result_to_the_verdict(self) -> None:
+        for name, systems in (
+            ("rules-mac.yml", ["true", "true"]),
+            ("rules-daily.yml", ["${{ startsWith(matrix.os, 'macos') }}"]),
+            ("fixtures.yml", ["${{ startsWith(inputs.os, 'macos') }}"]),
+        ):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                self.assertEqual(
+                    re.findall(r"(?m)^    continue-on-error: (.+)$", text), systems
+                )
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        on_a_mac = re.findall(
+            r"(?m)^    runs-on: (?:macos-.+|\$\{\{ matrix\.os \}\})\n(.+)$", text
+        )
+        self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 2)
+
+    def test_retries_name_every_workflow_with_a_verdict(self) -> None:
+        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
+        listed = re.search(r"workflows: \[(.+)\]\n", text)
+        self.assertIsNotNone(listed)
+        names = {
+            text.splitlines()[0].removeprefix("name: ")
+            for text in self.judged().values()
+        }
+        self.assertEqual(set(listed[1].split(", ")), names)
+
+    def test_heavy_checks_stay_off_the_mac_here(self) -> None:
+        self.assertIn(
+            "XFAIL/thousands_of_goroutines_wait_at_once",
+            mac_checks.only_hosted("release"),
+        )
+        source = (WORKFLOWS.parent.parent / "rt/tests/runtime.rs").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("many_stacks", mac_checks.only_hosted("runtime"))
+        for name in mac_checks.only_hosted("runtime"):
+            self.assertIn(f'("{name}", ', source)
 
 
 class Fixtures(unittest.TestCase):
@@ -115,19 +287,12 @@ class Fixtures(unittest.TestCase):
         self.assertIn('shards: "[0]"', text)
         self.assertIn("selfhost: true", text)
 
-    def test_scheduled_runs_retry_when_github_has_no_mac(self) -> None:
-        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
-        self.assertIn("workflows: [Mac fixtures, Translator daily]\n", text)
-        for file, name in (
-            ("mac-fixtures.yml", "Mac fixtures"),
-            ("rules-daily.yml", "Translator daily"),
-        ):
-            with self.subTest(file):
-                named = (WORKFLOWS / file).read_text(encoding="utf-8")
-                self.assertTrue(named.startswith(f"name: {name}\n"))
-
     def test_every_fixture_a_workflow_names_is_there(self) -> None:
-        named = {}
+        named = {
+            name: ["mac_checks.txt"]
+            for kind in ("dev", "release")
+            for name in mac_checks.checks(kind)
+        }
         for workflow in WORKFLOWS.glob("*.yml"):
             for fixture in fixtures_named(workflow.read_text(encoding="utf-8")):
                 named.setdefault(fixture, []).append(workflow.name)

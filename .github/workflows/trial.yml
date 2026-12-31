@@ -1,0 +1,59 @@
+name: Trial
+run-name: ${{ inputs.test }} on ${{ inputs.system }} at ${{ inputs.commit }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        required: true
+        type: string
+      system:
+        required: true
+        type: string
+        description: JSON array of Go targets
+      test:
+        required: true
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.commit }}-${{ inputs.system }}-${{ inputs.test }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  trial:
+    if: github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        system: ${{ fromJSON(inputs.system) }}
+    runs-on: >-
+      ${{ fromJSON('{"linux/amd64":"ubuntu-latest","linux/arm64":"ubuntu-24.04-arm","windows/amd64":"windows-latest","windows/arm64":"windows-11-arm","darwin/amd64":"macos-15-intel","darwin/arm64":"macos-latest"}')[matrix.system] }}
+    timeout-minutes: 60
+    steps:
+      - name: Take only a full commit ID
+        shell: bash
+        env:
+          COMMIT: ${{ inputs.commit }}
+        run: '[[ "$COMMIT" =~ ^[0-9a-f]{40}$ ]]'
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit }}
+          persist-credentials: false
+        env:
+          GIT_CONFIG_COUNT: "1"
+          GIT_CONFIG_KEY_0: core.symlinks
+          GIT_CONFIG_VALUE_0: "true"
+      - uses: ./.github/actions/rules-setup
+        id: setup
+        with:
+          cache: false
+      - name: Run the named test
+        shell: bash
+        env:
+          TEST: ${{ inputs.test }}
+          RULES_WORK: ${{ runner.temp }}/trial
+        run: tools/trial_run.sh "$TEST"

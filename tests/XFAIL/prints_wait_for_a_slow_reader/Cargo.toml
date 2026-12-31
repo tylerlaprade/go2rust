@@ -1,0 +1,11 @@
+[package]
+name = "prints_wait_for_a_slow_reader"
+version = "0.1.0"
+edition = "2021"
+
+[[bin]]
+name = "prints_wait_for_a_slow_reader"
+path = "main.rs"
+
+[profile.dev]
+overflow-checks = false

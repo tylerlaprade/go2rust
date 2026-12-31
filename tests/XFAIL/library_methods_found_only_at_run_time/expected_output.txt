@@ -1,0 +1,28 @@
+a.b
+80
+[1 2 3 4]
+true 0 61
+36 map[q:[1]]
+struct { time.Time } 49
+1
+a.b:80 80 https://a.b:80/x/y?q=1 1 &lt;https://a.b:80/x?q=1>
+<nil> 1970-01-01 00:00:05 +0000 UTC
+{} <nil>
+{"::1":9}
+<nil> 2020-01-02 03:04:05 +0000 UTC WARN
+. d ./ <nil>
+a dr-xr-xr-x 0 0001-01-01 00:00:00 a/ <nil>
+a/b.txt ---------- 2 0001-01-01 00:00:00 b.txt <nil>
+<nil>
+3
+invalid value "bad" for flag -when: parsing time "bad" as "2006-01-02T15:04:05Z07:00": cannot parse "bad" as "2006"
+Usage of f:
+  -when it
+    	when it is (default 0001-01-01T00:00:00Z)
+invalid value "bad" for flag -when: parsing time "bad" as "2006-01-02T15:04:05Z07:00": cannot parse "bad" as "2006"
+level=DEBUG msg=m u="https://a.b:80/x?q=1" e="EOF\nfile already exists"
+a...|b
+ccc.|d
+12a 3b 6
+tail
+<nil> true

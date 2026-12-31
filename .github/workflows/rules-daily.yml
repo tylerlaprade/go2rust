@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   fixtures:
@@ -19,9 +20,20 @@ jobs:
       selfhost: true
       random-cases: true
 
+  own-library:
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-latest
+      shards: "[0, 1, 2, 3, 4, 5, 6, 7]"
+      at-once: 3
+      minutes: 180
+      targets: linux/amd64
+      own-library: true
+
   language-tests:
     name: Go's language tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
@@ -53,31 +65,13 @@ jobs:
           echo "BEFORE=$before" >> "$GITHUB_ENV"
       - name: No commit since then changed both the gate and what it judges
         run: go run ./tools/gate -mixed -against "$BEFORE"
+      - name: The gate's own tests, which build the translator
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go test ./tools/gate
       - name: Build the small programs from nothing, as they are and as they were then
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && env.BEFORE != '' }}
         shell: bash
         run: go run ./tools/program-size -build -against "$BEFORE" | tee -a "$GITHUB_STEP_SUMMARY"
-
-  fixture-sizes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        part: [0, 1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: ./.github/actions/rules-setup
-        id: setup
-      - name: How much Rust each fixture gets, beside the daily run before this one
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          before=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/rules-daily.yml/runs?event=schedule&per_page=10" --jq "[.workflow_runs[] | select(.id != $GITHUB_RUN_ID)][0].head_sha")
-          go run ./tools/gate -fixtures -against "$before" -shard ${{ matrix.part }}/${{ strategy.job-total }} | tee -a "$GITHUB_STEP_SUMMARY"
 
   skipped-drops:
     uses: ./.github/workflows/fixtures.yml
@@ -89,3 +83,17 @@ jobs:
       selfhost: true
       random-cases: true
       skipped-drops: true
+
+  verdict:
+    needs: [fixtures, own-library, language-tests, program-size, skipped-drops]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/mac-verdict

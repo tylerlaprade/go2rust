@@ -5,4 +5,4 @@ $run.event == "workflow_dispatch" and $run.display_title == ("Gate " + $candidat
 $run.status == "completed" and $run.conclusion == "success" and
 $jobs.total_count == ($jobs.jobs | length) and
 all($jobs.jobs[]; .run_id == $run.id and .conclusion == "success") and
-([$jobs.jobs[].name] | sort) == (["plan", "gate", ($parts[] | "check (\(.))")] | sort)
+([$jobs.jobs[].name] | sort) == (["plan", "verdict", ($parts[] | "check (\(.))")] | sort)
