@@ -1,0 +1,53 @@
+name: Go input
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "go_input/**"
+      - ".github/workflows/go-input.yml"
+  pull_request:
+    branches: [master]
+    paths:
+      - "go_input/**"
+      - ".github/workflows/go-input.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: go_input
+    shell: bash
+
+jobs:
+  same-as-go:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Move to the newest stable Rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+      - name: The crate reads what Go reads
+        run: cargo test -j 2 -- --test-threads=2
+      - name: Clippy and rustfmt find nothing
+        run: |
+          cargo clippy -j 2 --all-targets -- -D warnings
+          cargo fmt --check
+      - name: The package builds alone
+        run: cargo package -j 2
