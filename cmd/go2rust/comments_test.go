@@ -1,6 +1,7 @@
 package main
 
 import (
+	"go/ast"
 	"go/scanner"
 	"go/token"
 	"io/fs"
@@ -151,7 +152,7 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 		want             bool
 	}{
 		{"main.go", "the package comment as the module's documentation", `(?m)^//! Package main holds a comment in every place Go allows one\.$`, true},
-		{"main.go", "an indented example fenced as text, which cargo test does not compile", "(?m)^//! ```text\n//!\ttotal := add\\(1, 2\\)\n//!\tprintln\\(total\\)\n//! ```$", true},
+		{"main.go", "an indented example fenced as text, which cargo test does not compile", "(?m)^//! ```text\n//! total := add\\(1, 2\\)\n//! println\\(total\\)\n//! ```$", true},
 		{"main.go", "a header above the package clause as plain comments", `(?m)^// Copyright line: a header`, true},
 		{"main.go", "a build line as it was", `(?m)^//go:build !skip_comments$`, true},
 		{"main.go", "a type's doc comment as Rust documentation", `(?m)^/// Celsius is a temperature\.$`, true},
@@ -186,6 +187,106 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 			t.Errorf("the Rust of %s: %s: found %v, want %v", tt.file, tt.what, found, tt.want)
 		}
 	}
+}
+
+func TestADocCommentReadsAsRustDocumentation(t *testing.T) {
+	doc := `// Shapes doubles a number:
+//
+//	shapes [flags]
+//
+// The flags are:
+//
+//	-v
+//		Print more.
+//
+//	-n	a count
+//
+// It has a list:
+//   - the first item
+//   - the second item, which goes on
+//     over another line
+//  1. a number, which goes on
+//     too
+//
+// Then text	with a tab.
+//    three spaces
+//     four spaces
+//go:noinline
+`
+	want := `/// Shapes doubles a number:
+///
+/// ~~~text
+/// shapes [flags]
+/// ~~~
+///
+/// The flags are:
+///
+/// ~~~text
+/// -v
+///     Print more.
+///
+/// -n  a count
+/// ~~~
+///
+/// It has a list:
+///   - the first item
+///   - the second item, which goes on
+///     over another line
+///  1. a number, which goes on
+///     too
+///
+/// Then text   with a tab.
+///    three spaces
+/// ~~~text
+/// four spaces
+/// ~~~
+//go:noinline
+`
+	c := &goComment{}
+	for _, line := range strings.Split(strings.TrimSuffix(doc, "\n"), "\n") {
+		c.lines = append(c.lines, &ast.Comment{Text: line})
+	}
+	if got := strings.ReplaceAll(c.rust("///"), "```", "~~~"); got != want {
+		t.Errorf("the doc comment became\n%s\nwant\n%s", got, want)
+	}
+	if got := c.rust("//"); got != doc {
+		t.Errorf("the plain comment became\n%s\nwant\n%s", got, doc)
+	}
+}
+
+func TestClippyAcceptsDocComments(t *testing.T) {
+	plainProgramsMatchGo(t, map[string]string{"documented": writeModule(t, map[string]string{
+		"go.mod": "module example.org/documented\n\ngo 1.27\n",
+		"main.go": `// Documented prints a number:
+//
+//	documented [flags]
+//		-n	a count
+package main
+
+import "fmt"
+
+// double doubles n:
+//   - it adds n
+//     to itself
+//
+//	double(2) == 4
+//
+// Then text	with a tab.
+func double(n int) int { return n + n }
+
+type pair struct {
+	// a is first:
+	//
+	//	a = 1
+	a int
+}
+
+func main() {
+	p := pair{a: 2}
+	fmt.Println(double(p.a))
+}
+`,
+	})}, "dev")
 }
 
 func TestCommentsShowTextDirectionCharacters(t *testing.T) {
