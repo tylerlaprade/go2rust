@@ -19,6 +19,13 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	if len(left) == 1 && e.sets[e.object(left[0])] {
 		return e.setBinding(e.object(left[0]))
 	}
+	if e.apart(left, right) {
+		var lets strings.Builder
+		for i := range left {
+			lets.WriteString(e.bind(left[i:i+1], right[min(i, len(right)):min(i+1, len(right))]))
+		}
+		return lets.String()
+	}
 	var names, typs []string
 	for _, x := range left {
 		id := x.(*ast.Ident)
@@ -79,6 +86,28 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return "let " + tuple(names) + " = " + values[0] + ";\n"
 	}
 	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
+}
+
+func (e *writer) apart(left, right []ast.Expr) bool {
+	if len(left) < 2 || len(right) != 0 && len(right) != len(left) {
+		return false
+	}
+	declared := map[string]bool{}
+	for i, x := range left {
+		if i < len(right) {
+			for n := range ast.Preorder(right[i]) {
+				if id, ok := n.(*ast.Ident); ok && declared[id.Name] {
+					return false
+				}
+			}
+		}
+		if name := x.(*ast.Ident).Name; name != "_" {
+			declared[name] = true
+			continue
+		}
+		return false
+	}
+	return true
 }
 
 func (e *writer) assignment(s *ast.AssignStmt) string {

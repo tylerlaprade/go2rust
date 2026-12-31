@@ -62,7 +62,7 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		if loop, ok := e.parents[p].(*ast.ForStmt); ok && e.ranges[loop] != nil && loop.Init == p {
 			return false
 		}
-		if len(p.Lhs) != 1 || p.Tok == token.SHL_ASSIGN || p.Tok == token.SHR_ASSIGN {
+		if len(p.Lhs) != 1 && (p.Tok != token.DEFINE || !e.apart(p.Lhs, p.Rhs)) || p.Tok == token.SHL_ASSIGN || p.Tok == token.SHR_ASSIGN {
 			return false
 		}
 		id, ok := p.Lhs[0].(*ast.Ident)
