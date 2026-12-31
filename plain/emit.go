@@ -98,7 +98,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
 		e.countParameters()
 		e.planSets()
@@ -212,6 +212,9 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 
 	}
 	first.imports = nil
+	for _, name := range slices.Sorted(maps.Keys(e.libraries)) {
+		first.imports = append(first.imports, "use std::"+name+";")
+	}
 	for _, use := range imports {
 		if use = first.importOf(use); use != "" {
 			first.imports = append(first.imports, use)
@@ -297,6 +300,7 @@ type writer struct {
 	declared      map[*types.Const]string
 	constantDecls []constantDecl
 	helpers       map[string]string
+	libraries     map[string]bool
 	borrows       map[types.Object]borrow
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
@@ -339,9 +343,23 @@ func (e *writer) name(obj types.Object) string {
 		return "main"
 	}
 	if pkg := obj.Pkg(); pkg != nil && pkg != e.Package.Types && obj.Parent() == pkg.Scope() && e.local[pkg.Path()] != "" {
-		return "crate::" + e.local[pkg.Path()] + "::" + e.rustName(obj)
+		path := e.local[pkg.Path()] + "::" + e.rustName(obj)
+		if e.Package.Name == "main" {
+			return path
+		}
+		return "crate::" + path
 	}
 	return e.rustName(obj)
+}
+
+func (e *writer) library(module string) string {
+	for _, name := range e.local {
+		if name == module {
+			return "std::" + module
+		}
+	}
+	e.libraries[module] = true
+	return module
 }
 
 func (e *writer) rust(t types.Type) string {
@@ -617,6 +635,6 @@ func names(list []*node, name string) bool {
 }
 
 var (
-	written      = strings.Fields("self Self super std io str bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go")
+	written      = strings.Fields("self Self super std io str bool true false i8 i16 i32 i64 isize u8 u16 u32 u64 usize f32 f64 v c i main main_go fastrand go_input")
 	closureNames = strings.Fields("v c i")
 )

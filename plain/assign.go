@@ -172,7 +172,7 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 			return base, key
 		}
 		index := e.index(v.Index)
-		if e.TypesInfo.Types[v.Index].Value == nil {
+		if pre != nil && e.TypesInfo.Types[v.Index].Value == nil {
 			name := e.temp("index")
 			fmt.Fprintf(pre, "let %s = %s;\n", name, index)
 			index = name
@@ -196,7 +196,11 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
 	var pre strings.Builder
-	place, key := e.destination(x, &pre)
+	saved := &pre
+	if e.needsNoCopies(x, operand) {
+		saved = nil
+	}
+	place, key := e.destination(x, saved)
 	t := e.typ(x)
 	if key != "" {
 		t = e.typ(x.(*ast.IndexExpr).X).Underlying().(*types.Map).Elem()
@@ -226,4 +230,63 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		return "{\n" + pre.String() + put(place, key, tmp) + "}\n"
 	}
 	return put(place, key, right)
+}
+
+func (e *writer) needsNoCopies(x, operand ast.Expr) bool {
+	var indexes []ast.Expr
+	for {
+		switch v := ast.Unparen(x).(type) {
+		case *ast.SelectorExpr:
+			x = v.X
+			continue
+		case *ast.IndexExpr:
+			if e.isMap(v.X) {
+				return false
+			}
+			indexes = append(indexes, v.Index)
+			x = v.X
+			continue
+		}
+		break
+	}
+	root := e.object(x)
+	if root == nil || operand != nil && e.callsTheProgram(operand) {
+		return false
+	}
+	for _, index := range indexes {
+		if e.callsTheProgram(index) || e.uses(index, root) {
+			return false
+		}
+	}
+	return true
+}
+
+func (e *writer) uses(x ast.Expr, obj types.Object) bool {
+	for n := range ast.Preorder(x) {
+		if id, ok := n.(*ast.Ident); ok && e.TypesInfo.Uses[id] == obj {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *writer) callsTheProgram(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		c, ok := n.(*ast.CallExpr)
+		if !ok || e.TypesInfo.Types[c.Fun].IsType() || e.builtin(c) != "" {
+			continue
+		}
+		fn := e.callee(c)
+		if fn == nil || fn.Pkg() == nil || fn.Signature().Recv() != nil || e.local[fn.Pkg().Path()] != "" {
+			return true
+		}
+		for _, arg := range c.Args {
+			switch e.typ(arg).Underlying().(type) {
+			case *types.Basic:
+			default:
+				return true
+			}
+		}
+	}
+	return false
 }

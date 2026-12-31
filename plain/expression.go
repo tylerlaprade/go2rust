@@ -182,7 +182,7 @@ func (e *writer) expr(x ast.Expr) string {
 		return e.sliced(v)
 	case *ast.IndexExpr:
 		if e.isArgList(v.X) {
-			return "std::env::args_os().nth(" + e.index(v.Index) + ").unwrap()"
+			return e.library("env") + "::args_os().nth(" + e.index(v.Index) + ").unwrap()"
 		}
 		if item := e.items[v]; item != "" {
 			return item

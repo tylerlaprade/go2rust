@@ -132,9 +132,9 @@ func (j *judge) readerUse(id *ast.Ident) bool {
 
 func (e *writer) readFile(c *ast.CallExpr) string {
 	if e.isArgIndex(c.Args[0]) {
-		return "std::fs::read(" + e.expr(c.Args[0]) + ")"
+		return e.library("fs") + "::read(" + e.expr(c.Args[0]) + ")"
 	}
-	return "std::fs::read(" + e.ref(c.Args[0]) + ")"
+	return e.library("fs") + "::read(" + e.ref(c.Args[0]) + ")"
 }
 
 func (j *judge) isArgIndex(x ast.Expr) bool {
