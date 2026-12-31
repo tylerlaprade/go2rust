@@ -5,6 +5,7 @@ use std::str::FromStr;
 
 const DIGITS: &str = "0123456789_";
 const HEX_DIGITS: &str = "0123456789aAbBcCdDeEfF_";
+const SMALLEST_ROUNDED: i64 = -1075;
 
 pub trait Float: FromStr + Into<f64> {
     const FRACTION_BITS: u32;
@@ -96,6 +97,10 @@ fn parse<T: Float>(text: &str) -> Result<f64, &'static str> {
         } else {
             magnitude
         }
+    } else if let Some((number, power)) = text.split_once(['e', 'E']) {
+        let power = exponent(power).ok_or(SYNTAX)?;
+        let number = format!("{number}e{power}");
+        number.parse::<T>().map_err(|_| SYNTAX)?.into()
     } else {
         text.parse::<T>().map_err(|_| SYNTAX)?.into()
     };
@@ -105,16 +110,28 @@ fn parse<T: Float>(text: &str) -> Result<f64, &'static str> {
     Ok(value)
 }
 
-fn parse_hex<T: Float>(text: &str) -> Option<f64> {
-    let (number, exponent) = text.split_once(['p', 'P'])?;
-    let mut exponent = match exponent.parse::<i64>() {
-        Ok(exponent) => exponent,
-        Err(e) => match e.kind() {
-            IntErrorKind::PosOverflow => i64::from(i32::MAX),
-            IntErrorKind::NegOverflow => i64::from(i32::MIN),
-            _ => return None,
-        },
+fn exponent(text: &str) -> Option<i64> {
+    const ENOUGH: i64 = 10_000;
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(digits) => (-1, digits),
+        None => (1, text.strip_prefix('+').unwrap_or(text)),
     };
+    if digits.is_empty() {
+        return None;
+    }
+    let mut value = 0;
+    for digit in digits.chars() {
+        let digit = i64::from(digit.to_digit(10)?);
+        if value < ENOUGH {
+            value = value * 10 + digit;
+        }
+    }
+    Some(sign * value)
+}
+
+fn parse_hex<T: Float>(text: &str) -> Option<f64> {
+    let (number, power) = text.split_once(['p', 'P'])?;
+    let mut exponent = exponent(power)?;
     let (whole, fraction) = number.split_once('.').unwrap_or((number, ""));
     if whole.is_empty() && fraction.is_empty() {
         return None;
@@ -126,10 +143,10 @@ fn parse_hex<T: Float>(text: &str) -> Option<f64> {
             let digit = u64::from(digit.to_digit(16)?);
             if mantissa >> 60 == 0 {
                 mantissa = (mantissa << 4) | digit;
-                exponent = exponent.saturating_add(shift_kept);
+                exponent += shift_kept;
             } else {
                 inexact |= digit != 0;
-                exponent = exponent.saturating_add(shift_dropped);
+                exponent += shift_dropped;
             }
         }
     }
@@ -140,15 +157,24 @@ fn times_power_of_two(value: f64, exponent: i64) -> f64 {
     if value == 0.0 || !value.is_finite() {
         return value;
     }
-    let fraction_bits = f64::FRACTION_BITS;
-    let bits = value.abs().to_bits();
-    let fraction = bits & ((1 << fraction_bits) - 1);
-    let (mantissa, biased) = match bits >> fraction_bits {
-        0 => (fraction, 1),
-        biased => (fraction | (1 << fraction_bits), biased.cast_signed()),
+    let (normal, shift) = if value.is_subnormal() {
+        (value * power_of_two(52), -52)
+    } else {
+        (value, 0)
     };
-    let own_exponent = biased - f64::HIGHEST_EXPONENT - i64::from(fraction_bits);
-    round::<f64>(mantissa, exponent.saturating_add(own_exponent), false).copysign(value)
+    let bits = normal.abs().to_bits();
+    let own_exponent = (bits >> f64::FRACTION_BITS).cast_signed() - f64::HIGHEST_EXPONENT;
+    let exponent = exponent.wrapping_add(shift).wrapping_add(own_exponent);
+    let fraction = normal / power_of_two(own_exponent);
+    if exponent > f64::HIGHEST_EXPONENT {
+        f64::INFINITY.copysign(value)
+    } else if exponent >= f64::LOWEST_EXPONENT {
+        fraction * power_of_two(exponent)
+    } else if exponent >= SMALLEST_ROUNDED {
+        fraction * power_of_two(exponent + 53) * power_of_two(-53)
+    } else {
+        0.0_f64.copysign(value)
+    }
 }
 
 fn round<T: Float>(mut mantissa: u64, mut exponent: i64, inexact: bool) -> f64 {
@@ -159,12 +185,12 @@ fn round<T: Float>(mut mantissa: u64, mut exponent: i64, inexact: bool) -> f64 {
     let halve = |mantissa: u64| (mantissa >> 1) | (mantissa & 1);
     while mantissa >> (kept_bits - 1) == 0 {
         mantissa <<= 1;
-        exponent = exponent.saturating_sub(1);
+        exponent -= 1;
     }
     mantissa |= u64::from(inexact);
     while mantissa >> kept_bits != 0 {
         mantissa = halve(mantissa);
-        exponent = exponent.saturating_add(1);
+        exponent += 1;
     }
     let lowest = T::LOWEST_EXPONENT - i64::from(T::FRACTION_BITS) - 2;
     while mantissa > 1 && exponent < lowest {
@@ -173,7 +199,7 @@ fn round<T: Float>(mut mantissa: u64, mut exponent: i64, inexact: bool) -> f64 {
     }
     let round_up = mantissa & 2 != 0 && mantissa & 5 != 0;
     mantissa = (mantissa >> 2) + u64::from(round_up);
-    exponent = exponent.saturating_add(2);
+    exponent += 2;
     if mantissa == 0 {
         return 0.0;
     }

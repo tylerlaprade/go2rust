@@ -214,6 +214,66 @@ fn every_type_reads_every_word() {
     }
 }
 
+fn compare_floats(words: &[String]) {
+    let calls = words.len();
+    for t in ["float32", "float64"] {
+        compare_both(&[&format!("{calls}*scan:{t}")], words.join("\n").as_bytes());
+    }
+}
+
+#[test]
+fn numbers_with_thousands_of_digits() {
+    let zeros = "0".repeat(30_000);
+    let ones = "1".repeat(20_000);
+    let words = [
+        format!("0.{zeros}1e30001"),
+        format!("1{zeros}e-30000"),
+        format!("1{zeros}e-100000"),
+        format!("{ones}e-19999"),
+        format!("0x1{zeros}p-120000"),
+        format!("0x1{zeros}p-12000"),
+        format!("0x.{zeros}1p120004"),
+        format!("0x{ones}p-79996"),
+        format!("1e{zeros}5"),
+        format!("0x1p-{zeros}5"),
+        format!("1p{zeros}5"),
+    ];
+    compare_floats(&words);
+}
+
+#[test]
+fn exponents_past_every_limit() {
+    let mut words = Vec::new();
+    for number in [
+        "1", "-1", "2", "-2", "3.5", "0.5", "0", "-0", "5e-324", "1e300", "0x8", "-0x8", "0x.01",
+        "0x0",
+    ] {
+        for exponent in [
+            "9223372036854775807",
+            "9223372036854775806",
+            "9223372036854775808",
+            "9223372036854774784",
+            "-9223372036854775808",
+            "-9223372036854775807",
+            "-9223372036854775809",
+            "-9223372036854774700",
+            "9999",
+            "10000",
+            "99999",
+            "100000",
+            "-100000",
+            "1023",
+            "1024",
+            "-1074",
+            "-1075",
+            "-1076",
+        ] {
+            words.push(format!("{number}p{exponent}"));
+        }
+    }
+    compare_floats(&words);
+}
+
 #[test]
 fn several_values_at_once() {
     let typed = WORDS.split_whitespace().collect::<Vec<_>>();
