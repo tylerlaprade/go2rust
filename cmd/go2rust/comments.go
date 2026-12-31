@@ -18,7 +18,8 @@ var (
 	anyMark       = regexp.MustCompile("/\\*\x01[^*]*\\*/")
 	goDirective   = regexp.MustCompile(`^(?:[a-z0-9]+:[a-z0-9]|line |extern |export )`)
 	rustDocMarker = regexp.MustCompile(`^[/!]`)
-	listItem      = regexp.MustCompile(`^ {0,3}(?:[-*+]|[0-9]+[.)]) +[^ ]`)
+	listItem      = regexp.MustCompile(`^( *)((?:(?:[-*+]|[0-9]{1,9}[.)]) {1,4})+)( *)[^ ]`)
+	docRule       = regexp.MustCompile(`^ *(?:-(?: *-){2,}|\*(?: *\*){2,}) *$`)
 )
 
 type commentPlace struct {
@@ -419,8 +420,7 @@ func (c *goComment) rust(marker string) string {
 		}
 		return b.String()
 	}
-	texts := docTexts(bodies)
-	code := codeLines(texts)
+	texts, code := docLines(bodies)
 	for i := 0; i < len(texts); i++ {
 		switch {
 		case goDirective.MatchString(bodies[i]):
@@ -451,14 +451,6 @@ func docLine(marker, text string) string {
 	return marker + " " + text + "\n"
 }
 
-func docTexts(bodies []string) []string {
-	texts := make([]string, len(bodies))
-	for i, body := range bodies {
-		texts[i] = tabsAsSpaces(strings.TrimPrefix(body, " "))
-	}
-	return texts
-}
-
 func tabsAsSpaces(text string) string {
 	const width = 4
 	var b strings.Builder
@@ -476,24 +468,51 @@ func tabsAsSpaces(text string) string {
 	return b.String()
 }
 
-func codeLines(texts []string) []bool {
-	code := make([]bool, len(texts))
-	inList := false
+type docList struct {
+	text, from, to int
+}
+
+func docLines(bodies []string) ([]string, []bool) {
+	texts := make([]string, len(bodies))
+	code := make([]bool, len(bodies))
+	var list *docList
 	last := -1
-	for i, text := range texts {
+	for i, body := range bodies {
+		text := tabsAsSpaces(strings.TrimPrefix(body, " "))
+		indent := len(text) - len(strings.TrimLeft(text, " "))
+		item := listItem.FindStringSubmatch(text)
 		switch {
 		case text == "":
-			inList = false
-		case !strings.HasPrefix(text, "    "):
-			inList = listItem.MatchString(text)
+			list = nil
+		case item != nil && !docRule.MatchString(text) && (list != nil || indent < 4):
+			list = list.next(indent, len(item[2]))
+			text = strings.Repeat(" ", list.to) + item[2] + text[indent+len(item[2])+len(item[3]):]
 			last = -1
-		case !inList:
+		case list != nil && indent > 0:
+			text = strings.Repeat(" ", list.text) + text[indent:]
+		case indent < 4:
+			list = nil
+			last = -1
+		default:
 			code[i] = true
 			for j := last + 1; last >= 0 && j < i; j++ {
 				code[j] = true
 			}
 			last = i
 		}
+		texts[i] = text
 	}
-	return code
+	return texts, code
+}
+
+func (l *docList) next(indent, marker int) *docList {
+	to := indent
+	switch {
+	case l == nil:
+	case indent == l.from:
+		to = l.to
+	case indent >= l.text+4:
+		to = l.text
+	}
+	return &docList{text: to + marker, from: indent, to: to}
 }
