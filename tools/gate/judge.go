@@ -267,7 +267,7 @@ func (g *gate) wasRight(before *translator, p program, inGo *golang, was side) (
 }
 
 func judgeFile(file string) bool {
-	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".devcli.toml" || file == "tools/land"
+	return strings.HasPrefix(file, "tools/gate/") || file == ".github/workflows/gate.yml" || file == ".github/workflows/approve.yml" || file == ".devcli.toml" || file == "tools/land"
 }
 
 func scope(files []string) (string, error) {

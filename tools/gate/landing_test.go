@@ -61,6 +61,10 @@ func TestLandingBoundary(t *testing.T) {
 	}
 	gateChange := commit(map[string]string{file: "a\nb\nc\n"}, base)
 	check(gateChange, "judge")
+	check(commit(map[string]string{file: "a\nb\n", ".github/workflows/approve.yml": "x"}, base), "judge")
+	if err := os.Remove(filepath.Join(g.repo, ".github/workflows/approve.yml")); err != nil {
+		t.Fatal(err)
+	}
 	for _, text := range []string{"", "a\n", "b\na\n"} {
 		check(commit(map[string]string{file: text}, base), "refuse")
 	}
