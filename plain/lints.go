@@ -568,7 +568,7 @@ func (p *program) namesInCapitals() bool {
 	}
 	return somewhere(func(list []*node, i int) bool {
 		follows := i > 0 && (list[i-1].text == "fn" || list[i-1].text == "mod")
-		return badly(list[i].text) && (follows || (i == 0 || list[i-1].text != "const") && matches(list[i+1:], ":"))
+		return badly(list[i].text) && (follows || (i == 0 || list[i-1].text != "const" && list[i-1].text != "static") && matches(list[i+1:], ":"))
 	})(p)
 }
 

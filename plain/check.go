@@ -105,6 +105,7 @@ func inspectProgram(p *packages.Package, local map[string]string) *judge {
 		j.file(f)
 	}
 	j.callsItself()
+	j.namesMeet()
 	slices.SortFunc(j.whys, func(a, b Refusal) int {
 		return cmp.Or(strings.Compare(a.Position.Filename, b.Position.Filename), cmp.Compare(a.Position.Offset, b.Position.Offset), strings.Compare(a.Reason, b.Reason))
 	})
@@ -209,21 +210,23 @@ func (j *judge) file(f *ast.File) {
 	})
 }
 func (j *judge) nameStands(id *ast.Ident) bool {
-	if len(j.views) > 0 && slices.Contains([]string{"IntSlice", "Cell", "Rc", "Element", "grown_capacity"}, id.Name) {
+	obj := j.TypesInfo.Defs[id]
+	name := rustName(obj)
+	if len(j.views) > 0 && slices.Contains([]string{"IntSlice", "Cell", "Rc", "Element", "grown_capacity"}, name) {
 		return false
 	}
-	if id.Name == "GoString" || id.Name == "main_go" || strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
+	if strings.ContainsFunc(id.Name, func(r rune) bool { return r >= utf8.RuneSelf }) {
 		return false
 	}
-	switch o := j.TypesInfo.Defs[id].(type) {
+	switch obj := obj.(type) {
 	case *types.Func:
-		if o.Signature().Recv() != nil {
-			return !slices.Contains(writtenAfterDot, id.Name) && !slices.Contains(readMethods, id.Name)
+		if obj.Signature().Recv() != nil {
+			return !slices.Contains(writtenAfterDot, name) && !slices.Contains(readMethods, name)
 		}
 	case *types.Var, *types.Label:
 		return true
 	}
-	return id.Name == "main" || !slices.Contains(written, id.Name) && !slices.Contains(readNames, id.Name)
+	return id.Name == "main" || !slices.Contains(written, name) && !slices.Contains(readNames, name)
 }
 
 func (j *judge) simple(t types.Type) bool {

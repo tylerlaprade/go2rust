@@ -186,9 +186,9 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	target := e.target(loop)
 	body := e.body(loop.Body)
 	if target.BodyLabel != "" {
-		body = label(target.BodyLabel) + "{\n" + body + "}\n"
+		body = e.label(target.BodyLabel) + "{\n" + body + "}\n"
 	}
-	return label(target.Label) + "for " + e.name(obj) + " in " + over + " {\n" + body + "}\n"
+	return e.label(target.Label) + "for " + e.name(obj) + " in " + over + " {\n" + body + "}\n"
 }
 
 func (e *writer) lengthOf(x ast.Expr) string {
@@ -312,7 +312,7 @@ func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object
 	target := e.target(loop)
 	content := e.body(body)
 	if target.BodyLabel != "" {
-		content = label(target.BodyLabel) + "{\n" + content + "}\n"
+		content = e.label(target.BodyLabel) + "{\n" + content + "}\n"
 	}
-	return label(target.Label) + "for " + pattern + " in " + over + " {\n" + content + "}\n"
+	return e.label(target.Label) + "for " + pattern + " in " + over + " {\n" + content + "}\n"
 }

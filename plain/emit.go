@@ -32,7 +32,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	var names []string
 	var reasons []Refusal
 	for _, p := range pkgs {
-		name := rules.Ident(p.Name)
+		name := identifier(snakeCase(p.Name))
 		if p.Name == "main" {
 			name = "main"
 		}
@@ -279,10 +279,19 @@ func (e *writer) temp(prefix string) string {
 	for {
 		e.next++
 		name := fmt.Sprintf("%s%d", prefix, e.next)
-		if !e.fn.Names[name] {
+		if !e.taken(name) {
 			return name
 		}
 	}
+}
+
+func (e *writer) taken(name string) bool {
+	for used := range e.fn.Names {
+		if snakeCase(used) == name || used == name {
+			return true
+		}
+	}
+	return false
 }
 
 func tuple(parts []string) string {
@@ -303,9 +312,9 @@ func (e *writer) name(obj types.Object) string {
 		return "main"
 	}
 	if pkg := obj.Pkg(); pkg != nil && pkg != e.Package.Types && obj.Parent() == pkg.Scope() && e.local[pkg.Path()] != "" {
-		return "crate::" + e.local[pkg.Path()] + "::" + rules.Ident(obj.Name())
+		return "crate::" + e.local[pkg.Path()] + "::" + rustName(obj)
 	}
-	return rules.Ident(obj.Name())
+	return rustName(obj)
 }
 
 func (e *writer) rust(t types.Type) string {

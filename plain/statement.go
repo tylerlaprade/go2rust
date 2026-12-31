@@ -157,11 +157,11 @@ func (e *writer) target(s ast.Stmt) facts.Target {
 	return facts.Target{}
 }
 
-func label(s string) string {
+func (e *writer) label(s string) string {
 	if s == "" {
 		return ""
 	}
-	return s + ": "
+	return e.labelName(s) + ": "
 }
 
 func (e *writer) withInit(s, init ast.Stmt, code string) string {
@@ -183,15 +183,19 @@ func (e *writer) needsBlock(s, init ast.Stmt) bool {
 	declared := map[string]bool{}
 	for _, x := range set.Lhs {
 		if id := x.(*ast.Ident); id.Name != "_" && e.TypesInfo.Defs[id] != nil {
-			declared[id.Name] = true
+			declared[rustName(e.TypesInfo.Defs[id])] = true
 		}
 	}
 	for n := range ast.Preorder(e.fn.Node) {
 		id, ok := n.(*ast.Ident)
-		if !ok || !declared[id.Name] || id.Pos() >= s.Pos() && id.Pos() < s.End() {
+		if !ok || id.Pos() >= s.Pos() && id.Pos() < s.End() {
 			continue
 		}
-		if v, ok := e.TypesInfo.ObjectOf(id).(*types.Var); !ok || !v.IsField() {
+		obj := e.TypesInfo.ObjectOf(id)
+		if obj == nil || !declared[rustName(obj)] {
+			continue
+		}
+		if v, ok := obj.(*types.Var); !ok || !v.IsField() {
 			return true
 		}
 	}
@@ -286,15 +290,15 @@ func (e *writer) stmt(s ast.Stmt) string {
 			body = e.body(v.Body)
 		}
 		if t.BodyLabel != "" {
-			body = label(t.BodyLabel) + "{\n" + body + "}\n"
+			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 		}
-		return e.withInit(v, v.Init, label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")
+		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")
 	case *ast.RangeStmt:
 		return e.loop(v)
 	case *ast.BranchStmt:
 		br := e.Branches[v]
 		if br.Label != "" {
-			return br.Keyword + " " + br.Label + ";\n"
+			return br.Keyword + " " + e.labelName(br.Label) + ";\n"
 		}
 		return br.Keyword + ";\n"
 	case *ast.SwitchStmt:
@@ -415,7 +419,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = s + ".keys()"
 		}
 	}
-	return label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
+	return e.label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
@@ -425,7 +429,7 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 	}
 	code = e.withInit(v, v.Init, code)
 	if name := e.target(v).Label; name != "" {
-		return label(name) + "{\n" + code + "}\n"
+		return e.label(name) + "{\n" + code + "}\n"
 	}
 	return code
 }

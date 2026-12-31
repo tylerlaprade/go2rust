@@ -6,7 +6,7 @@ Two things make that possible, and they come first: every Go value has one Rust 
 
 If a program fails, the fix is to one of these rules, or to a shape. A fix that checks what surrounds a construct is not allowed (see AGENTS.md, "One local rule per construct").
 
-The output is meant to be read and maintained by people (AGENTS.md, "The output is for people"): it keeps the program's packages, files, types, functions, names, comments and control flow.
+The output is meant to be read and maintained by people (AGENTS.md, "The output is for people"): it keeps the program's packages, files, types, functions, comments and control flow. These rules keep its names too. A program that uses only Rust's library is written by `plain/`, which spells them as Rust does.
 
 ## 0. What a rule may see
 
