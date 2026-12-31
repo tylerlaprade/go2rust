@@ -631,14 +631,11 @@ func main(){for _,line:=range strings.SplitAfter("bounded","/"){fmt.Print(line)}
 		cmd.Stderr = &stderr
 		err = cmd.Run()
 		writer.Close()
-		want := 141
-		if runtime.GOOS == "windows" {
-			want = 37
-		} else if bin == goBin {
-			want = -1
-		}
-		if !raw && bin == rustBin {
+		want := -1
+		if bin == rustBin {
 			want = 101
+		} else if runtime.GOOS == "windows" {
+			want = 37
 		}
 		if err == nil || cmd.ProcessState == nil || cmd.ProcessState.ExitCode() != want || (want != 101 && stderr.Len() != 0) || (want == 101 && !strings.Contains(stderr.String(), "panicked")) {
 			t.Errorf("%s: %v %s, want %d", bin, err, stderr.String(), want)
