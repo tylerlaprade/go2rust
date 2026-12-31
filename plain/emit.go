@@ -107,7 +107,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, looks: plan, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -286,6 +286,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	looks
+	leaves     map[*ast.ReturnStmt]string
 	draws      map[*ast.BinaryExpr]interval
 	drawn      map[types.Object]bool
 	listDraws  map[types.Object]bool

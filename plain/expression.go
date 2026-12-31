@@ -252,6 +252,9 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if e.comparesFileText(v) {
+			return e.comparedBytes(v)
+		}
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
 		}

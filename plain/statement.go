@@ -245,12 +245,18 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return e.store(v.X, op, "1", nil)
 	case *ast.ExprStmt:
+		if c, ok := v.X.(*ast.CallExpr); ok && e.calledAtOnce(c.Fun) {
+			return e.once(c.Fun.(*ast.FuncLit))
+		}
 		value := e.expr(v.X)
 		if value == "" {
 			return ""
 		}
 		return value + ";\n"
 	case *ast.ReturnStmt:
+		if label := e.leaves[v]; label != "" {
+			return "break " + label + ";\n"
+		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
 				return "return Ok(" + e.value(v.Results[0]) + ");\n"

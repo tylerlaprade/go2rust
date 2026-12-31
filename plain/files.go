@@ -46,9 +46,8 @@ func (j *judge) openResult(c *ast.CallExpr) {
 		return
 	}
 	block := j.parents[s].(*ast.BlockStmt)
-	fn, outer := j.parents[block].(*ast.FuncDecl)
 	after := slices.Index(block.List, ast.Stmt(branch.test)) + 1
-	if outer && fn.Body == block && after < len(block.List) {
+	if j.functionBody(block) && after < len(block.List) {
 		if closeFile, ok := block.List[after].(*ast.DeferStmt); ok && j.functionName(closeFile.Call) == "os.Close" {
 			sel, ok := closeFile.Call.Fun.(*ast.SelectorExpr)
 			if ok && j.object(sel.X) == branch.value {

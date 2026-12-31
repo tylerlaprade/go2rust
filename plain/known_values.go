@@ -65,6 +65,11 @@ func (k *knownValues) statement(s ast.Stmt) {
 	case *ast.LabeledStmt:
 		k.statement(s.Stmt)
 	case *ast.ExprStmt:
+		if c, ok := s.X.(*ast.CallExpr); ok && k.calledAtOnce(c.Fun) {
+			k.statement(c.Fun.(*ast.FuncLit).Body)
+			k.forget(s)
+			return
+		}
 		k.value(s.X)
 	case *ast.DeferStmt:
 		k.value(s.Call)

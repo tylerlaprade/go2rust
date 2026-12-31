@@ -12,10 +12,7 @@ func (j *judge) defers(d *ast.DeferStmt) {
 		return
 	}
 	block, ok := j.parents[d].(*ast.BlockStmt)
-	if ok {
-		_, ok = j.parents[block].(*ast.FuncDecl)
-	}
-	if !ok {
+	if !ok || !j.functionBody(block) {
 		j.no(d, "the deferred call may not be made exactly once")
 		return
 	}

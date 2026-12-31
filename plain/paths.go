@@ -122,7 +122,7 @@ func (j *judge) returnedPath(d *ast.FuncDecl) pathKind {
 	kind := notPath
 	for n := range ast.Preorder(d.Body) {
 		r, ok := n.(*ast.ReturnStmt)
-		if !ok {
+		if !ok || j.enclosing(r) != d {
 			continue
 		}
 		next := j.pathKind(r.Results[0])
@@ -158,14 +158,8 @@ func (j *judge) keepsPath(x ast.Expr) bool {
 	case *ast.AssignStmt:
 		return p.Tok == token.DEFINE && j.newLocal(x) != nil
 	case *ast.ReturnStmt:
-		for n := ast.Node(p); n != nil; n = j.parents[n] {
-			switch d := n.(type) {
-			case *ast.FuncLit:
-				return false
-			case *ast.FuncDecl:
-				return j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath
-			}
-		}
+		d, ok := j.enclosing(p).(*ast.FuncDecl)
+		return ok && j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath
 	case *ast.CallExpr:
 		name := j.functionName(p)
 		return takesPath[name] || name == pathDir || name == pathJoin || j.printsText(p)

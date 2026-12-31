@@ -50,7 +50,7 @@ func planLooks(judges []*judge) looks {
 					}
 				}
 			}
-			if plan.fixed[fn] && !j.returnsFixedText(plan, d.Body) {
+			if plan.fixed[fn] && !j.returnsFixedText(plan, d) {
 				delete(plan.fixed, fn)
 				changed = true
 			}
@@ -183,10 +183,10 @@ func (j *judge) parameter(c *ast.CallExpr, x ast.Expr) *types.Var {
 	return fn.Signature().Params().At(i)
 }
 
-func (j *judge) returnsFixedText(plan looks, body *ast.BlockStmt) bool {
+func (j *judge) returnsFixedText(plan looks, d *ast.FuncDecl) bool {
 	found := false
-	for n := range ast.Preorder(body) {
-		if r, ok := n.(*ast.ReturnStmt); ok {
+	for n := range ast.Preorder(d.Body) {
+		if r, ok := n.(*ast.ReturnStmt); ok && j.enclosing(r) == d {
 			if x := r.Results[0]; j.TypesInfo.Types[x].Value == nil && !j.givesFixedText(plan, x) {
 				return false
 			}

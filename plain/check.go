@@ -541,6 +541,11 @@ func (j *judge) expression(e ast.Expr) {
 	case *ast.CallExpr:
 		j.call(e)
 		return
+	case *ast.FuncLit:
+		if !j.calledAtOnce(e) {
+			j.no(e, "a function written in place is kept")
+		}
+		return
 	default:
 		j.no(e, fmt.Sprintf("no rule covers %T", e))
 	}
@@ -654,6 +659,8 @@ func (j *judge) isFunction(e ast.Expr) bool {
 		return p.Fun == e
 	case *ast.SelectorExpr:
 		return p.Sel == e && j.isFunction(p)
+	case *ast.FuncLit:
+		return p.Type == e
 	case *ast.FuncDecl:
 		return true
 	}

@@ -3,6 +3,7 @@ package plain
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -78,6 +79,9 @@ func (j *judge) planBytes() {
 				todo = append(todo, p)
 				continue
 			}
+			if j.comparesFileText(p) {
+				continue
+			}
 		case *ast.AssignStmt:
 			target = j.newLocal(x)
 		case *ast.CallExpr:
@@ -95,6 +99,21 @@ func (j *judge) planBytes() {
 			todo = append(todo, uses[target]...)
 		}
 	}
+}
+
+func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {
+	return (b.Op == token.EQL || b.Op == token.NEQ) && j.fileText(b.X) && j.TypesInfo.Types[b.Y].Value != nil
+}
+
+func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
+	text := constant.StringVal(e.TypesInfo.Types[b.Y].Value)
+	if text != "" {
+		return e.expr(b.X) + " " + b.Op.String() + " " + bytesLiteral(text)
+	}
+	if b.Op == token.NEQ {
+		return "!" + e.expr(b.X) + ".is_empty()"
+	}
+	return e.expr(b.X) + ".is_empty()"
 }
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
