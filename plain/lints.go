@@ -531,7 +531,15 @@ func comparesWithItself(list []*node, i int) bool {
 		return false
 	}
 	left, right := sides(list, i)
-	return joined(left) == joined(right)
+	return withoutSuffix(left) == withoutSuffix(right)
+}
+
+func withoutSuffix(side []*node) string {
+	text := joined(side)
+	if parts := number.FindStringSubmatch(text); parts != nil {
+		return parts[1]
+	}
+	return text
 }
 
 func mayPanic(list []*node, i int) bool {

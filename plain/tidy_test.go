@@ -128,7 +128,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 		"clippy::absurd_extreme_comparisons": `f(a + 0u8 >= b);`,
 		"clippy::assign_op_pattern":          `a = a + b == c;`,
 		"clippy::manual_range_contains":      `f(a > b, c && d < b);`,
-		"clippy::eq_op":                      `f(a + b == b, a - b * a, a == a + b);`,
+		"clippy::eq_op":                      `f(a + b == b, a - b * a, a == a + b, 10i8 - 1);`,
 		"clippy::identity_op":                `f(a * 0isize + b, a / 1isize.pow(b));`,
 	}
 	for lint, statements := range quiet {
@@ -152,7 +152,7 @@ func TestEachLintIsNamedWhereItCanFire(t *testing.T) {
 		"clippy::bool_comparison":             `f(a == true);`,
 		"clippy::collapsible_if":              `if a { if b { f(c); } }`,
 		"clippy::comparison_to_empty":         `f(a == "");`,
-		"clippy::eq_op":                       `f(a == a);`,
+		"clippy::eq_op":                       `f((10i8 - 10) / c);`,
 		"clippy::erasing_op":                  `f(a & 0isize);`,
 		"clippy::field_reassign_with_default": `let mut a: T = Default::default(); a.x = 1isize; f(a);`,
 		"clippy::format_in_format_args":       `println!("{}", format!("{:3}", a));`,

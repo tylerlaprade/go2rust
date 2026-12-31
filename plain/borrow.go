@@ -99,7 +99,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 		case e.view(x):
 			args[i] = "&" + e.expr(x) + ".iter().map(std::cell::Cell::get).collect::<Vec<_>>()"
 		default:
-			args[i] = "&" + strings.TrimPrefix(e.expr(x), "vec!")
+			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
 		}
 	}
 	return strings.Join(args, ", ")

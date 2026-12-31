@@ -136,7 +136,7 @@ func untyped(t types.Type) bool {
 }
 
 func (e *writer) converted(text string, from, to types.Type) string {
-	if e.rust(from) == e.rust(to) {
+	if rules.BasicType(from.Underlying().(*types.Basic)) == rules.BasicType(to.Underlying().(*types.Basic)) {
 		return text
 	}
 	return "(" + text + " as " + e.rust(to) + ")"
