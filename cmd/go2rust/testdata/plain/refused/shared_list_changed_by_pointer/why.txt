@@ -1,0 +1,1 @@
+a shared slice is used outside its local bindings
