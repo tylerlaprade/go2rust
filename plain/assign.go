@@ -51,6 +51,8 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			values = append(values, e.index(x))
 		} else if e.view(left[i]) {
 			values = append(values, e.newView(x))
+		} else if e.byteText[e.object(left[i])] && e.ownsBytes(x) {
+			values = append(values, e.expr(x)+".as_slice()")
 		} else {
 			values = append(values, e.value(x))
 		}

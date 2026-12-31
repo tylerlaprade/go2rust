@@ -88,11 +88,11 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	var files []File
 	helpers := map[string]string{}
-	var random, messages, notice bool
+	var random, notice bool
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}}
+		e := writer{judge: j, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		e.proveResults()
 		e.planScans()
 		e.countParameters()
@@ -123,27 +123,11 @@ func Emit(pkgs ...*packages.Package) Translation {
 		random = random || e.random
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
-		messages = messages || e.messages
-		notice = notice || e.messages || e.methods.growth || len(e.scanners) > 0
+		notice = notice || e.methods.growth
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
-	}
-	if messages {
-		if slices.Contains(names, "system_errors") || pkgs[slices.Index(names, "main")].Types.Scope().Lookup("system_errors") != nil {
-			return Translation{Refusals: []Refusal{{Reason: "the program already uses the name system_errors"}}}
-		}
-		table, err := systemErrors()
-		if err != nil {
-			return Translation{Refusals: []Refusal{{Reason: err.Error()}}}
-		}
-		helpers["system_errors.rs"] = table
-		for i, f := range files {
-			if f.Main {
-				files[i].Rust = strings.Replace(f.Rust, fileStart, fileStart+"mod system_errors;\n", 1)
-			}
-		}
 	}
 	overflows := finish(files)
 	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoNotice: notice}
@@ -193,8 +177,6 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		first.helperModule = name
 		for key := range e.helpers {
 			switch key {
-			case "lines":
-				first.helperItems = append(first.helperItems, "Lines")
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
 			case "slice":
@@ -266,11 +248,12 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
-	messages      bool
 	constants     map[*types.Const]bool
 	constantDecls []constantDecl
 	helpers       map[string]string
 	borrows       map[types.Object]borrow
+	lines         map[types.Object]string
+	ownedBytes    map[types.Object]bool
 }
 
 func (e *writer) temp(prefix string) string {

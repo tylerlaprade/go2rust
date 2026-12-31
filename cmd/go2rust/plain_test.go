@@ -674,7 +674,7 @@ func TestPlainGoNotice(t *testing.T) {
 	for _, sample := range []struct {
 		source string
 		notice bool
-	}{{files["lines"], true}, {values["growth"], true}, {values["ascii_names"], false}} {
+	}{{files["lines"], false}, {values["growth"], true}, {values["ascii_names"], false}} {
 		out := filepath.Join(t.TempDir(), "out")
 		if _, err := printedBy(t, func() error {
 			return writeProgram(sample.source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)

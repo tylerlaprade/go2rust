@@ -5,14 +5,16 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 	"strings"
+
+	"go2rust/rules"
 )
 
 type filePlan struct {
 	files      map[types.Object]bool
 	scanners   map[types.Object]*ast.ForStmt
-	usesText   bool
 	handles    map[ast.Node]bool
 	pathArgs   map[types.Object]bool
 	pathErrors map[types.Object]bool
@@ -101,13 +103,14 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 				j.no(c, "a scanner advances outside its reading loop")
 				return
 			}
+			if !j.scansOnce(next, receiver) {
+				j.no(c, "a scanner may be read again after its loop ends")
+				return
+			}
 			j.scanners[receiver] = next
 		} else if loop == nil || c.Pos() <= loop.Body.Pos() || c.End() >= loop.Body.End() {
 			j.no(c, "a line is read outside its scanning loop")
 			return
-		}
-		if j.functionName(c) == "bufio.Text" {
-			j.usesText = true
 		}
 		j.fileMethod(c)
 	}
@@ -170,31 +173,28 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 
 func (e *writer) openFile(c *ast.CallExpr) string {
 	result := "std::io::Result<std::fs::File>"
-	body := `if path.is_empty() {
+	open := "options.open(path)"
+	if len(e.pathErrors) > 0 {
+		e.helpers["message"] = errorMessage
+		result = "Result<std::fs::File, Vec<u8>>"
+		open = `let opened = if path.is_empty() {
         Err(std::io::Error::from_raw_os_error(2))
     } else {
         options.open(path)
-    }`
-	if len(e.pathErrors) > 0 {
-		e.messages = true
-		result = "Result<std::fs::File, Vec<u8>>"
-		body += `.map_err(|error| {
-            let message = crate::system_errors::message(&error);
-            [b"open ", path.as_encoded_bytes(), b": ", message.as_bytes()].concat()
-        })`
+    };
+    opened.map_err(|error| [b"open ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat())`
 	}
 	e.helpers["open_file"] = `
 pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
-    let mut options=std::fs::File::options();
+    let mut options = std::fs::File::options();
     options.read(true);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         const BACKUP_SEMANTICS: u32 = 0x02000000;
-        const SHARE_READ_WRITE: u32 = 3;
-        options.custom_flags(BACKUP_SEMANTICS).share_mode(SHARE_READ_WRITE);
+        options.custom_flags(BACKUP_SEMANTICS);
     }
-    ` + body + `
+    ` + open + `
 }`
 	path := c.Args[0]
 	if e.pathArgs[e.object(path)] {
@@ -207,72 +207,82 @@ pub(super) fn open_file(path: &std::ffi::OsStr) -> ` + result + ` {
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
-	e.helpers["lines"] = fileLines
-	if e.usesText {
-		e.helpers["lines"] += lineText
+	e.helpers["scan_lines"] = scanLines
+	return "scan_lines(&" + e.expr(c.Args[0]) + ")"
+}
+
+func (j *judge) scannerOf(loop *ast.ForStmt) types.Object {
+	c, ok := loop.Cond.(*ast.CallExpr)
+	if !ok || !j.handles[c] || j.functionName(c) != "bufio.Scan" {
+		return nil
 	}
-	e.helpers["lines"] += "}"
-	return "Lines::new(&" + e.expr(c.Args[0]) + ")"
+	return j.object(c.Fun.(*ast.SelectorExpr).X)
 }
 
-func (e *writer) scannerCall(c *ast.CallExpr) string {
-	sel := c.Fun.(*ast.SelectorExpr)
-	return e.expr(sel.X) + "." + strings.ToLower(sel.Sel.Name) + "()"
+func (e *writer) scannedLine(c *ast.CallExpr) string {
+	return e.lines[e.object(c.Fun.(*ast.SelectorExpr).X)]
 }
 
-const fileLines = `
-pub(super) struct Lines<'a> {
-    file: &'a std::fs::File,
-    buffer: Vec<u8>,
-    start: usize,
-    end: usize,
-    line: std::ops::Range<usize>,
-    done: bool,
+func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body string) {
+	var reads []*ast.CallExpr
+	for n := range ast.Preorder(loop.Body) {
+		if c, ok := n.(*ast.CallExpr); ok && e.functionName(c) == "bufio.Text" && e.object(c.Fun.(*ast.SelectorExpr).X) == scanner {
+			reads = append(reads, c)
+		}
+	}
+	from := e.name(scanner)
+	list := loop.Body.List
+	if len(reads) == 1 {
+		if first, ok := list[0].(*ast.AssignStmt); ok && first.Rhs[0] == reads[0] {
+			line := e.newLocal(reads[0])
+			e.ownedBytes[line] = true
+			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
+			return "for " + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+		}
+	}
+	line := "_"
+	if len(reads) > 0 {
+		line = "line"
+		if e.fn.Names[line] || slices.Contains(slices.Collect(maps.Values(e.lines)), line) {
+			line = e.temp("line")
+		}
+	}
+	e.lines[scanner] = line
+	return "for " + line + " in " + from, e.body(loop.Body)
 }
 
-impl<'a> Lines<'a> {
-    pub(super) fn new(file: &'a std::fs::File) -> Self {
-        Self {file, buffer: vec![0; 4096], start: 0, end: 0, line: 0..0, done: false}
-    }
+func (j *judge) scansOnce(loop *ast.ForStmt, scanner types.Object) bool {
+	var at ast.Node = loop
+	if _, ok := j.parents[at].(*ast.LabeledStmt); ok {
+		at = j.parents[at]
+	}
+	if init, ok := loop.Init.(*ast.AssignStmt); ok && j.object(init.Lhs[0]) == scanner {
+		return true
+	}
+	block, ok := j.parents[at].(*ast.BlockStmt)
+	return ok && slices.ContainsFunc(block.List, func(s ast.Stmt) bool {
+		made, ok := s.(*ast.AssignStmt)
+		return ok && made.Tok == token.DEFINE && j.object(made.Lhs[0]) == scanner
+	})
+}
 
-    pub(super) fn scan(&mut self) -> bool {
-        use std::io::Read;
-        while !self.done {
-            if let Some(n) = self.buffer[self.start..self.end].iter().position(|&b| b == b'\n') {
-                self.line = self.start..self.start+n;
-                self.start += n+1;
-                return true;
-            }
-            let size=self.buffer.len();
-            if self.start>0 && (self.end==size || self.start>size/2) {
-                self.buffer.copy_within(self.start..self.end, 0);
-                self.end-=self.start;
-                self.start=0;
-            }
-            if self.end==size {
-                if size==65536 {
-                    self.done=true;
-                    return false;
-                }
-                self.buffer.resize(size*2,0);
-            }
-            match self.file.read(&mut self.buffer[self.end..]) {
-                Err(e) if e.kind()==std::io::ErrorKind::Interrupted => continue,
-                Ok(0) | Err(_) => {
-                    self.done=true;
-                    self.line=self.start..self.end;
-                    return self.start<self.end;
-                }
-                Ok(n)=> self.end+=n,
-            }
+const scanLines = `
+pub(super) fn scan_lines(file: &std::fs::File) -> impl Iterator<Item = Vec<u8>> {
+    use std::io::{BufRead, Read};
+    let mut reader = std::io::BufReader::new(file);
+    let mut ended = false;
+    std::iter::from_fn(move || {
+        if ended {
+            return None;
         }
-        false
-    }
-
-`
-const lineText = `
-    pub(super) fn text(&self) -> &[u8] {
-        let line=&self.buffer[self.line.clone()];
-        line.strip_suffix(b"\r").unwrap_or(line)
-    }
+        let mut line = Vec::new();
+        let _ = reader.by_ref().take(65536).read_until(b'\n', &mut line);
+        ended = line.pop_if(|b| *b == b'\n').is_none();
+        if ended && (line.is_empty() || line.len() == 65536) {
+            return None;
+        }
+        line.pop_if(|b| *b == b'\r');
+        Some(line)
+    })
+}
 `
