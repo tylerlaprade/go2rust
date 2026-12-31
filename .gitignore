@@ -3,6 +3,7 @@
 !*/
 
 tests/**/target
+/go_input/target/
 tests/**/Cargo.lock
 # Rust crates the translator generates for the packages a fixture imports.
 # Every run rebuilds them from scratch, they differ by platform, and they are
