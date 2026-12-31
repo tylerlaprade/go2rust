@@ -184,7 +184,7 @@ func (e *writer) needsBlock(s, init ast.Stmt) bool {
 	declared := map[string]bool{}
 	for _, x := range set.Lhs {
 		if id := x.(*ast.Ident); id.Name != "_" && e.TypesInfo.Defs[id] != nil {
-			declared[rustName(e.TypesInfo.Defs[id])] = true
+			declared[e.rustName(e.TypesInfo.Defs[id])] = true
 		}
 	}
 	for n := range ast.Preorder(e.fn.Node) {
@@ -193,7 +193,7 @@ func (e *writer) needsBlock(s, init ast.Stmt) bool {
 			continue
 		}
 		obj := e.TypesInfo.ObjectOf(id)
-		if obj == nil || !declared[rustName(obj)] {
+		if obj == nil || !declared[e.rustName(obj)] {
 			continue
 		}
 		if v, ok := obj.(*types.Var); !ok || !v.IsField() {

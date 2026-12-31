@@ -41,8 +41,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 		names = append(names, name)
 	}
 	judges := make([]*judge, len(pkgs))
+	underscores := map[types.Object]int{}
 	for i, p := range pkgs {
-		j := inspectProgram(p, local)
+		j := inspectProgram(p, local, underscores)
 		judges[i] = j
 		if len(p.Syntax) > 0 {
 			name := names[i]
@@ -316,9 +317,9 @@ func (e *writer) name(obj types.Object) string {
 		return "main"
 	}
 	if pkg := obj.Pkg(); pkg != nil && pkg != e.Package.Types && obj.Parent() == pkg.Scope() && e.local[pkg.Path()] != "" {
-		return "crate::" + e.local[pkg.Path()] + "::" + rustName(obj)
+		return "crate::" + e.local[pkg.Path()] + "::" + e.rustName(obj)
 	}
-	return rustName(obj)
+	return e.rustName(obj)
 }
 
 func (e *writer) rust(t types.Type) string {

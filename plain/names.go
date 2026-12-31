@@ -2,7 +2,6 @@ package plain
 
 import (
 	"go/ast"
-	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -27,7 +26,7 @@ func isTypeName(obj types.Object) bool {
 	return ok
 }
 
-func rustName(obj types.Object) string {
+func (j *judge) rustName(obj types.Object) string {
 	name := obj.Name()
 	bare := strings.TrimLeft(name, "_")
 	if bare == "" {
@@ -40,7 +39,7 @@ func rustName(obj types.Object) string {
 	case *types.Const:
 		spell = upperCase
 	}
-	return identifier(name[:len(name)-len(bare)] + spell(bare))
+	return identifier(name[:len(name)-len(bare)] + spell(bare) + strings.Repeat("_", j.underscores[obj]))
 }
 
 func (e *writer) labelName(label string) string {
@@ -65,16 +64,24 @@ func (e *writer) labelName(label string) string {
 	return "'" + spelled
 }
 
-func hides(scope *types.Scope, id *ast.Ident, obj types.Object) types.Object {
-	name := rustName(obj)
-	for s := scope.Innermost(id.Pos()); s != nil && s != types.Universe; s = s.Parent() {
+func isWrittenInOneBlock(obj types.Object) bool {
+	switch obj.(type) {
+	case *types.Const, *types.TypeName:
+		return true
+	}
+	return false
+}
+
+func (j *judge) hides(id *ast.Ident, obj types.Object) types.Object {
+	name := j.rustName(obj)
+	for s := j.Types.Scope().Innermost(id.Pos()); s != nil && s != types.Universe; s = s.Parent() {
 		var nearest types.Object
 		for _, n := range s.Names() {
 			other := s.Lookup(n)
-			if _, ok := other.(*types.PkgName); ok || n == "_" || isTypeName(other) != isTypeName(obj) || rustName(other) != name {
+			if _, ok := other.(*types.PkgName); ok || n == "_" || isTypeName(other) != isTypeName(obj) || j.rustName(other) != name {
 				continue
 			}
-			if at, _ := s.LookupParent(n, id.Pos()); at != s {
+			if at, _ := s.LookupParent(n, id.Pos()); at != s && !isWrittenInOneBlock(other) {
 				continue
 			}
 			if nearest == nil || other.Pos() > nearest.Pos() {
@@ -91,7 +98,7 @@ func hides(scope *types.Scope, id *ast.Ident, obj types.Object) types.Object {
 	return nil
 }
 
-func (j *judge) namesMeet() {
+func (j *judge) separateNames() {
 	scope := j.Types.Scope()
 	var top []types.Object
 	for _, name := range scope.Names() {
@@ -102,54 +109,74 @@ func (j *judge) namesMeet() {
 			for m := range named.Methods() {
 				methods = append(methods, m)
 			}
-			j.oneName(methods)
+			j.separate(methods)
 		}
 	}
-	j.oneName(top)
+	j.separate(top)
+	uses := map[*ast.Ident]types.Object{}
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
 			switch n := n.(type) {
+			case *ast.FuncDecl:
+				if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
+					j.receivers[recv] = true
+				}
 			case *ast.StructType:
 				var fields []types.Object
 				for field := range j.TypesInfo.TypeOf(n).(*types.Struct).Fields() {
 					fields = append(fields, field)
 				}
-				j.oneName(fields)
+				j.separate(fields)
 			case *ast.Ident:
 				obj := j.TypesInfo.Uses[n]
-				if obj == nil || obj.Pkg() != j.Types || obj.Parent() == nil {
+				if obj == nil || obj.Pkg() != j.Types || obj.Parent() == nil || j.receivers[obj] {
 					continue
 				}
-				if _, ok := obj.(*types.PkgName); ok {
-					continue
-				}
-				if other := hides(scope, n, obj); other != nil {
-					j.sameName(n, obj, other)
+				if _, ok := obj.(*types.PkgName); !ok {
+					uses[n] = obj
 				}
 			}
 		}
 	}
+	for {
+		hiding := map[types.Object]bool{}
+		for id, obj := range uses {
+			if other := j.hides(id, obj); other != nil {
+				hiding[other] = true
+			}
+		}
+		if len(hiding) == 0 {
+			return
+		}
+		for obj := range hiding {
+			j.underscores[obj]++
+		}
+	}
 }
 
-func (j *judge) oneName(objs []types.Object) {
+func (j *judge) separate(objs []types.Object) {
 	type key struct {
 		name  string
 		types bool
 	}
-	first := map[key]types.Object{}
+	isMain := func(obj types.Object) bool { return obj.Name() == "main" && obj.Parent() == j.Types.Scope() }
+	slices.SortFunc(objs, func(a, b types.Object) int {
+		switch {
+		case isMain(a):
+			return -1
+		case isMain(b):
+			return 1
+		}
+		return strings.Compare(a.Name(), b.Name())
+	})
+	taken := map[key]bool{}
 	for _, obj := range objs {
 		if obj.Name() == "_" || obj.Name() == "init" {
 			continue
 		}
-		k := key{rustName(obj), isTypeName(obj)}
-		if other := first[k]; other != nil {
-			j.sameName(obj, other, obj)
-			continue
+		for taken[key{j.rustName(obj), isTypeName(obj)}] {
+			j.underscores[obj]++
 		}
-		first[k] = obj
+		taken[key{j.rustName(obj), isTypeName(obj)}] = true
 	}
-}
-
-func (j *judge) sameName(at interface{ Pos() token.Pos }, a, b types.Object) {
-	j.no(at, "Rust would write "+a.Name()+" and "+b.Name()+" as one name, "+rustName(a))
 }

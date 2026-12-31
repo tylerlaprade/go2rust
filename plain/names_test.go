@@ -5,44 +5,79 @@ import (
 	"testing"
 )
 
-func TestNamesThatRustWouldWriteAsOneAreFound(t *testing.T) {
-	for what, c := range map[string]struct{ code, clash string }{
-		"two functions":                       {`func Get() int { return 1 }; func get() int { return 2 }; func main() { println(Get(), get()) }`, "Get and get as one name, get"},
-		"two types":                           {`type Point struct{ X int }; type point struct{ X int }; func main() { a, b := Point{1}, point{2}; println(a.X, b.X) }`, "Point and point as one name, Point"},
-		"two constants":                       {`const MaxSize, maxSize = 1, 2; func main() { println(MaxSize, maxSize) }`, "MaxSize and maxSize as one name, MAX_SIZE"},
-		"two methods":                         {`type T int; func (t T) Get() int { return 1 }; func (t T) get() int { return 2 }; func main() { t := T(1); println(t.Get(), t.get()) }`, "Get and get as one name, get"},
-		"two fields":                          {`type T struct{ N, n int }; func main() { t := T{1, 2}; println(t.N, t.n) }`, "N and n as one name, n"},
-		"a local over a local":                {`func main() { userID := 1; { userId := 2; println(userID, userId) } }`, "userID and userId as one name, user_id"},
-		"a later local of the same block":     {`func main() { userID := 1; userId := 2; println(userID, userId) }`, "userID and userId as one name, user_id"},
-		"a local over a parameter":            {`func f(userID int) { for userId := 0; userId < 2; userId++ { println(userID) } }; func main() { f(1) }`, "userID and userId as one name, user_id"},
-		"a local over a function":             {`func Next() int { return 1 }; func main() { next := 5; println(next, Next()) }`, "Next and next as one name, next"},
-		"a local constant over the package's": {`const Size = 1; func main() { const size = 2; println(Size, size) }`, "Size and size as one name, SIZE"},
-		"a local type over the package's":     {`type Point struct{ X int }; func main() { type point struct{ X int }; a, b := Point{1}, point{2}; println(a.X, b.X) }`, "Point and point as one name, Point"},
+func translated(t *testing.T, code string) string {
+	t.Helper()
+	out := Emit(checked(t, "package main\nimport \"fmt\"\n"+code))
+	if len(out.Refusals) > 0 {
+		t.Fatalf("%s: %v", code, out.Refusals)
+	}
+	return out.Files[0].Rust
+}
+
+func TestNamesThatRustWouldWriteAsOneStayApart(t *testing.T) {
+	for what, c := range map[string]struct{ code, want string }{
+		"two functions":                           {`func get() int { return 1 }; func Get() int { return 2 }; func main() { fmt.Println(Get(), get()) }`, "get(), get_()"},
+		"three functions":                         {`func getURL() int { return 1 }; func GetURL() int { return 2 }; func getUrl() int { return 3 }; func main() { fmt.Println(getUrl(), getURL(), GetURL()) }`, "get_url__(), get_url_(), get_url()"},
+		"two types":                               {`type point struct{ X int }; type Point struct{ X int }; func main() { a, b := Point{1}, point{2}; fmt.Println(a.X, b.X) }`, "Point_ { x: 2"},
+		"two constants":                           {`const maxSize, MaxSize = 1, 2; func f(n int) { switch n { case maxSize: fmt.Println(1); case MaxSize: fmt.Println(2) } }; func main() { f(1) }`, "MAX_SIZE_ =>"},
+		"two methods":                             {`type T struct{ n int }; func (t T) load() int { return 1 }; func (t T) Load() int { return 2 }; func main() { t := T{1}; fmt.Println(t.Load(), t.load()) }`, "t.load(), t.load_()"},
+		"two fields":                              {`type T struct{ n, N int }; func main() { t := T{1, 2}; fmt.Println(t.N, t.n) }`, "t.n, t.n_"},
+		"a local over a local":                    {`func main() { userID := 1; { userId := 2; fmt.Println(userID, userId) } }`, "{user_id} {user_id_}"},
+		"a later local of the same block":         {`func main() { userID := 1; userId := 2; fmt.Println(userID, userId) }`, "{user_id} {user_id_}"},
+		"a local over a parameter":                {`func f(userID int) { for userId := 0; userId < 2; userId++ { fmt.Println(userID, userId) } }; func main() { f(1) }`, "for user_id_ in"},
+		"a local over a function":                 {`func Next() int { return 1 }; func main() { next := 5; fmt.Println(next, Next()) }`, "{next_} {}\", next()"},
+		"a local type over the package's":         {`type Point struct{ X int }; func main() { type point struct{ X int }; a, b := Point{1}, point{2}; fmt.Println(a.X, b.X) }`, "Point_ { x: 2"},
+		"the program's start and a function":      {`func Main() int { return 1 }; func main() { fmt.Println(Main()) }`, "main_()"},
+		"a constant below a use of the package's": {`const Size = 1; func main() { n := 1; switch n { case Size: fmt.Println(1) }; const size = 2; switch n { case size: fmt.Println(2) } }`, "== SIZE_ {"},
+		"a constant below a use of its own name":  {`const size = 1; func main() { n := 1; switch n { case size: fmt.Println(1) }; const size = 2; switch n { case size: fmt.Println(2) } }`, "== SIZE_ {"},
+		"a keyword":                               {`func Match() int { return 1 }; func match() int { return 2 }; func main() { fmt.Println(Match(), match()) }`, "r#match(), match_()"},
+		"a name Rust can't quote":                 {`func Self() int { return 1 }; func self() int { return 2 }; func main() { fmt.Println(Self(), self()) }`, "self_(), self__()"},
 	} {
-		out := Emit(checked(t, "package main\n"+c.code))
-		found := false
-		for _, r := range out.Refusals {
-			found = found || strings.Contains(r.Reason, c.clash)
-		}
-		if !found {
-			t.Errorf("%s: %v", what, out.Refusals)
+		if rust := translated(t, c.code); !strings.Contains(strings.Join(strings.Fields(rust), " "), c.want) {
+			t.Errorf("%s: no %s in\n%s", what, c.want, rust)
 		}
 	}
 }
 
 func TestNamesThatOnlyLookAlikeStand(t *testing.T) {
 	for what, code := range map[string]string{
-		"a local named as a constant":        `const limit = 3; func f(limit int) int { return limit }; func main() { println(f(1), limit) }`,
-		"Go's own shadowing":                 `func main() { n := 1; { n := 2; println(n) }; println(n) }`,
-		"names that are never both in reach": `func main() { { userID := 1; println(userID) }; { userId := 2; println(userId) } }`,
-		"a field and a method":               `type T struct{ n int }; func (t T) N() int { return t.n }; func main() { t := T{1}; println(t.N(), t.n) }`,
-		"a type and a function":              `type point struct{ X int }; func Point() int { return 1 }; func main() { p := point{2}; println(p.X, Point()) }`,
-		"a local whose value uses the other": `func Next() int { return 1 }; func main() { next := Next(); println(next) }`,
+		"a local named as a constant":        `const limit = 3; func f(limit int) int { return limit }; func main() { fmt.Println(f(1), limit) }`,
+		"Go's own shadowing":                 `func main() { n := 1; { n := 2; fmt.Println(n) }; fmt.Println(n) }`,
+		"names that are never both in reach": `func main() { { userID := 1; fmt.Println(userID) }; { userId := 2; fmt.Println(userId) } }`,
+		"a field and a method":               `type T struct{ n int }; func (t T) N() int { return t.n }; func main() { t := T{1}; fmt.Println(t.N(), t.n) }`,
+		"a receiver over a function":         `type T struct{ n int }; func Next() int { return 1 }; func (next T) sum() int { return next.n + Next() }; func main() { fmt.Println(T{1}.sum()) }`,
+		"a local under a receiver":           `type T struct{ n int }; func (t T) sum() int { T := 2; return t.n + T }; func main() { fmt.Println(T{1}.sum()) }`,
+		"a type and a function":              `type point struct{ X int }; func Point() int { return 1 }; func main() { p := point{2}; fmt.Println(p.X, Point()) }`,
+		"a local whose value uses the other": `func Next() int { return 1 }; func main() { next := Next(); fmt.Println(next) }`,
 	} {
-		for _, r := range Emit(checked(t, "package main\n"+code)).Refusals {
-			if strings.Contains(r.Reason, "as one name") {
-				t.Errorf("%s: %s", what, r.Reason)
-			}
+		if rust := translated(t, code); strings.Contains(rust, "_ ") || strings.Contains(rust, "_:") || strings.Contains(rust, "_(") {
+			t.Errorf("%s: a name was changed in\n%s", what, rust)
+		}
+	}
+}
+
+func TestAClashIsSettledTheSameWhateverTheFiles(t *testing.T) {
+	const common = "package main\nimport \"fmt\"\nfunc main() { fmt.Println(load()) }\n"
+	first, second := "package main\nfunc load() int { return 1 }\n", "package main\nfunc Load() int { return 2 }\n"
+	for _, c := range []struct {
+		files []string
+		want  string
+	}{
+		{[]string{common, first, second}, "load_()"},
+		{[]string{common, second, first}, "load_()"},
+		{[]string{second, first, common}, "load_()"},
+		{[]string{common, first}, "load()"},
+	} {
+		out := Emit(checked(t, c.files...))
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		var rust strings.Builder
+		for _, f := range out.Files {
+			rust.WriteString(f.Rust)
+		}
+		if !strings.Contains(rust.String(), "println!(\"{}\", "+c.want+")") {
+			t.Errorf("no %s in\n%s", c.want, rust.String())
 		}
 	}
 }
