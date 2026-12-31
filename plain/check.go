@@ -123,6 +123,7 @@ type judge struct {
 	slicePlan
 	readerPlan
 	filePlan
+	pathPlan
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string

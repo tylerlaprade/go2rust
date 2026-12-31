@@ -1,0 +1,255 @@
+package plain
+
+import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
+	"strings"
+)
+
+type pathKind int
+
+const (
+	notPath pathKind = iota
+	programPath
+	folderPath
+)
+
+type pathPlan struct {
+	pathValues    map[types.Object]pathKind
+	pathFunctions map[types.Object]pathKind
+}
+
+const (
+	pathDir  = "path/filepath.Dir"
+	pathJoin = "path/filepath.Join"
+)
+
+func (j *judge) pathKind(x ast.Expr) pathKind {
+	switch v := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		return j.pathValues[j.object(v)]
+	case *ast.CallExpr:
+		switch j.functionName(v) {
+		case pathDir, pathJoin:
+			return folderPath
+		}
+		return j.pathFunctions[j.callee(v)]
+	}
+	return notPath
+}
+
+func (j *judge) planPaths() {
+	j.pathPlan = pathPlan{map[types.Object]pathKind{}, map[types.Object]pathKind{}}
+	var calls []*ast.CallExpr
+	var functions []*ast.FuncDecl
+	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			switch v := n.(type) {
+			case *ast.CallExpr:
+				calls = append(calls, v)
+				if j.functionName(v) == "os.Executable" {
+					j.executable(v)
+				}
+			case *ast.FuncDecl:
+				functions = append(functions, v)
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		learn := func(known map[types.Object]pathKind, obj types.Object, kind pathKind) {
+			if kind != notPath && known[obj] == notPath {
+				known[obj] = kind
+				changed = true
+			}
+		}
+		for _, f := range j.Syntax {
+			for n := range ast.Preorder(f) {
+				if x, ok := n.(ast.Expr); ok && j.pathKind(x) != notPath {
+					if v := j.newLocal(x); v != nil {
+						learn(j.pathValues, v, j.pathKind(x))
+					}
+				}
+			}
+		}
+		for _, d := range functions {
+			learn(j.pathFunctions, j.TypesInfo.Defs[d.Name], j.returnedPath(d))
+		}
+	}
+	for _, c := range calls {
+		switch j.functionName(c) {
+		case pathDir:
+			if j.pathKind(c.Args[0]) == notPath {
+				j.no(c, "the path doesn't come from the program's own")
+			}
+		case pathJoin:
+			j.joinsNames(c)
+		}
+	}
+	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			x, ok := n.(ast.Expr)
+			if id, named := n.(*ast.Ident); named && j.TypesInfo.Uses[id] == nil {
+				continue
+			}
+			if ok && j.pathKind(x) != notPath && !j.keepsPath(x) {
+				j.no(x, "a path may contain bytes outside UTF-8 here")
+			}
+		}
+	}
+}
+
+func (j *judge) executable(c *ast.CallExpr) {
+	s, branch := j.checkedFirst(c)
+	if s == nil {
+		j.no(c, "the program's path and its error need a separate check")
+		return
+	}
+	j.reads[s] = branch
+	j.pathValues[branch.value] = programPath
+	if branch.used {
+		j.pathErrors[branch.err] = true
+	}
+}
+
+func (j *judge) returnedPath(d *ast.FuncDecl) pathKind {
+	results := j.TypesInfo.Defs[d.Name].(*types.Func).Signature().Results()
+	if d.Body == nil || results.Len() != 1 || results.At(0).Name() != "" || !types.Identical(results.At(0).Type(), types.Typ[types.String]) {
+		return notPath
+	}
+	kind := notPath
+	for n := range ast.Preorder(d.Body) {
+		r, ok := n.(*ast.ReturnStmt)
+		if !ok {
+			continue
+		}
+		next := j.pathKind(r.Results[0])
+		if next == notPath {
+			return notPath
+		}
+		if kind == notPath || next < kind {
+			kind = next
+		}
+	}
+	return kind
+}
+
+func (j *judge) joinsNames(c *ast.CallExpr) {
+	if c.Ellipsis.IsValid() || len(c.Args) < 2 || j.pathKind(c.Args[0]) != folderPath {
+		j.no(c, "the first part isn't a folder found from the program's own path")
+		return
+	}
+	for _, x := range c.Args[1:] {
+		name := j.TypesInfo.Types[x].Value
+		if name == nil || !plainName(constant.StringVal(name)) {
+			j.no(x, "it joins something other than a fixed plain name")
+		}
+	}
+}
+
+func plainName(name string) bool {
+	return strings.Trim(name, ".") != "" && !strings.ContainsAny(name, "/\\:\x00")
+}
+
+func (j *judge) keepsPath(x ast.Expr) bool {
+	switch p := j.parents[x].(type) {
+	case *ast.AssignStmt:
+		return p.Tok == token.DEFINE && j.newLocal(x) != nil
+	case *ast.ReturnStmt:
+		for n := ast.Node(p); n != nil; n = j.parents[n] {
+			switch d := n.(type) {
+			case *ast.FuncLit:
+				return false
+			case *ast.FuncDecl:
+				return j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath
+			}
+		}
+	case *ast.CallExpr:
+		name := j.functionName(p)
+		return takesPath[name] || name == pathDir || name == pathJoin || j.printsText(p)
+	}
+	return false
+}
+
+func (e *writer) pathType() string {
+	e.helpers["path"] = "use std::path::PathBuf;"
+	return "PathBuf"
+}
+
+func (e *writer) ownPath(*ast.CallExpr) string {
+	text := "String"
+	if e.bytePaths() {
+		text = "Vec<u8>"
+	}
+	e.helpers["message"] = errorMessage
+	e.helpers["executable"] = strings.Replace(executable, "TEXT", text, 1)
+	return "executable()"
+}
+
+func (e *writer) folderOf(c *ast.CallExpr) string {
+	e.helpers["dir"] = folderOf
+	return "dir(" + e.pathRef(c.Args[0]) + ")"
+}
+
+func (e *writer) joinPath(c *ast.CallExpr) string {
+	code := e.expr(c.Args[0])
+	for _, name := range c.Args[1:] {
+		code += ".join(" + e.expr(name) + ")"
+	}
+	return code
+}
+
+const folderOf = `
+pub(super) fn dir(path: impl AsRef<std::path::Path>) -> std::path::PathBuf {
+    let mut folder = std::path::PathBuf::new();
+    for part in path.as_ref().parent().into_iter().flat_map(std::path::Path::components) {
+        if part == std::path::Component::ParentDir {
+            folder.pop();
+        } else {
+            folder.push(part);
+        }
+    }
+    folder
+}
+`
+
+const executable = `
+pub(super) fn executable() -> Result<std::path::PathBuf, TEXT> {
+    let path = if cfg!(target_os = "linux") {
+        std::fs::read_link("/proc/self/exe")
+            .map_err(|error| format!("readlink /proc/self/exe: {}", message(&error)))?
+    } else {
+        std::env::current_exe().map_err(|error| message(&error))?
+    };
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        if let Some(name) = path.as_os_str().as_bytes().strip_suffix(b" (deleted)") {
+            return Ok(std::ffi::OsStr::from_bytes(name).into());
+        }
+    }
+    #[cfg(target_os = "macos")]
+    if path.is_relative() {
+        use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
+        let id = |folder: &std::path::Path| {
+            let found = std::fs::metadata(folder).ok()?;
+            Some((found.dev(), found.ino()))
+        };
+        let named = std::env::var_os("PWD")
+            .map(std::path::PathBuf::from)
+            .filter(|folder| folder.is_absolute() && id(folder) == id(".".as_ref()));
+        let mut full = match named {
+            Some(folder) => folder,
+            None => std::env::current_dir().map_err(|error| format!("getwd: {}", message(&error)))?,
+        }
+        .into_os_string();
+        let name = path.as_os_str().as_bytes();
+        full.push("/");
+        full.push(std::ffi::OsStr::from_bytes(name.strip_prefix(b"./").unwrap_or(name)));
+        return Ok(full.into());
+    }
+    Ok(path)
+}
+`

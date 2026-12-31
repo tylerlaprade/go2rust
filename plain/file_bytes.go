@@ -12,6 +12,10 @@ import (
 )
 
 func (j *judge) byteValue(x ast.Expr) bool {
+	return j.pathKind(x) != notPath || j.fileText(x)
+}
+
+func (j *judge) fileText(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		obj := j.object(v)
@@ -19,9 +23,9 @@ func (j *judge) byteValue(x ast.Expr) bool {
 	case *ast.CallExpr:
 		return j.handles[v] && j.functionName(v) == "bufio.Text"
 	case *ast.SliceExpr:
-		return j.byteValue(v.X)
+		return j.fileText(v.X)
 	case *ast.BinaryExpr:
-		return v.Op == token.ADD && (j.byteValue(v.X) || j.byteValue(v.Y))
+		return v.Op == token.ADD && (j.fileText(v.X) || j.fileText(v.Y))
 	}
 	return false
 }
@@ -46,7 +50,7 @@ func (j *judge) planBytes() {
 		for n := range ast.Preorder(f) {
 			switch v := n.(type) {
 			case *ast.CallExpr:
-				if j.byteValue(v) {
+				if j.fileText(v) {
 					todo = append(todo, v)
 				}
 			case *ast.Ident:
@@ -104,6 +108,8 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 	}
 	s := e.expr(x)
 	switch {
+	case e.pathKind(x) != notPath:
+		s += ".as_os_str().as_encoded_bytes()"
 	case e.ownsBytes(x):
 		s = fmt.Sprintf(borrow, s)
 	case e.byteValue(x):

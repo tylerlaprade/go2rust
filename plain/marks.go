@@ -22,6 +22,7 @@ var libraryPaths = map[string]string{
 	"Option":     "std::option::Option",
 	"PartialEq":  "std::cmp::PartialEq",
 	"PartialOrd": "std::cmp::PartialOrd",
+	"PathBuf":    "std::path::PathBuf",
 	"Rc":         "std::rc::Rc",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",

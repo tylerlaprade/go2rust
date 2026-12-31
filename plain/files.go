@@ -155,6 +155,9 @@ func (j *judge) planFiles() {
 	}
 	for _, f := range j.Syntax {
 		j.planReader(f)
+	}
+	j.planPaths()
+	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
 			switch x := n.(type) {
 			case *ast.IndexExpr:
@@ -235,11 +238,11 @@ func (e *writer) openFile(c *ast.CallExpr) string {
 		}
 		text, failed := "String", `format!("open {}: {}", path.display(), `+reason+`)`
 		if e.bytePaths() {
-			text, failed = "Vec<u8>", `[b"open ", path.as_encoded_bytes(), b": ", `+reason+`.as_bytes()].concat()`
+			text, failed = "Vec<u8>", `[b"open ", path.as_os_str().as_encoded_bytes(), b": ", `+reason+`.as_bytes()].concat()`
 		}
 		if create {
 			failed = `{
-        let reason = if cfg!(windows) && std::path::Path::new(path).is_dir() {
+        let reason = if cfg!(windows) && path.is_dir() {
             "is a directory".to_string()
         } else {
             message(&error)
@@ -248,7 +251,7 @@ func (e *writer) openFile(c *ast.CallExpr) string {
     }`
 		}
 		result = "Result<std::fs::File, " + text + ">"
-		open = `let opened = if path.is_empty() {
+		open = `let opened = if path.as_os_str().is_empty() {
         Err(std::io::Error::from_raw_os_error(2))
     } else {
         options.open(path)
@@ -256,19 +259,13 @@ func (e *writer) openFile(c *ast.CallExpr) string {
     opened.map_err(|error| ` + failed + `)`
 	}
 	e.helpers[name] = `
-pub(super) fn ` + name + `(path: &std::ffi::OsStr) -> ` + result + ` {
+pub(super) fn ` + name + `(path: impl AsRef<std::path::Path>) -> ` + result + ` {
+    let path = path.as_ref();
     let mut options = std::fs::File::options();
     ` + options + `
     ` + open + `
 }`
-	path := c.Args[0]
-	if e.pathArgs[e.object(path)] {
-		return name + "(" + e.ref(path) + ")"
-	}
-	if x, ok := path.(*ast.IndexExpr); ok && e.isArgList(x.X) {
-		return name + "(&" + e.expr(path) + ")"
-	}
-	return name + "(std::ffi::OsStr::new(" + e.ref(path) + "))"
+	return name + "(" + e.pathRef(c.Args[0]) + ")"
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
@@ -279,7 +276,7 @@ func (e *writer) newScanner(c *ast.CallExpr) string {
 		from = "&" + e.expr(c.Args[0])
 		path := e.scannedPaths[e.newLocal(c)]
 		text = e.ref(path)
-		if e.TypesInfo.Types[path].Value == nil && !e.pathArgs[e.object(path)] {
+		if e.isArgIndex(path) {
 			text = e.expr(path)
 		}
 	}

@@ -17,7 +17,7 @@ type fileTest struct {
 var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true}
 
 func (j *judge) fixedPath(path ast.Expr) {
-	if j.isArgIndex(path) || j.pathArgs[j.object(path)] {
+	if j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath {
 		return
 	}
 	text := j.TypesInfo.Types[path].Value
@@ -51,6 +51,9 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 	}
 	j.fileTests[test] = fileTest{c, err}
 	if err != nil {
+		if _, call := ast.Unparen(path).(*ast.CallExpr); call {
+			j.no(c, "the path is worked out again for its error")
+		}
 		j.pathErrors[err] = j.TypesInfo.Types[path].Value == nil
 	}
 	if set := j.parents[c].(*ast.AssignStmt); test.Init != set {
@@ -125,8 +128,11 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 }
 
 func (e *writer) pathRef(path ast.Expr) string {
-	if x, ok := path.(*ast.IndexExpr); ok && e.isArgList(x.X) {
+	if e.isArgIndex(path) {
 		return "&" + e.expr(path)
+	}
+	if _, call := ast.Unparen(path).(*ast.CallExpr); call && e.pathKind(path) != notPath {
+		return e.expr(path)
 	}
 	return e.ref(path)
 }

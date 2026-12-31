@@ -66,7 +66,12 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	visible := map[types.Object]bool{}
 	for _, pkg := range pkgs {
-		for _, obj := range pkg.TypesInfo.Uses {
+		for id, obj := range pkg.TypesInfo.Uses {
+			for _, j := range judges {
+				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
+					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
+				}
+			}
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
 				visible[obj] = true
 			}
@@ -90,6 +95,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 				}
 			}
 		}
+	}
+	if len(reasons) > 0 {
+		return Translation{Refusals: reasons}
 	}
 	plan := planLooks(judges)
 	var files []File
@@ -173,7 +181,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	if e.waits {
 		imports = append(imports, "use std::time::Duration;")
 	}
-	for _, key := range []string{"write", "cells"} {
+	for _, key := range []string{"write", "path", "cells"} {
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
@@ -587,6 +595,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			results = append(results, "usize")
 		} else if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
+		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
+			results = append(results, e.pathType())
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}
