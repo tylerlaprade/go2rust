@@ -79,5 +79,5 @@ keys; nobody typed them. Windows on ARM hasn't been run.
 
 ## License
 
-MIT or Apache-2.0, as you choose. The parts that follow Go's own source also
-carry Go's license, in `LICENSE-GO`.
+MIT or Apache-2.0, as you choose, plus Go's BSD license for the parts that
+follow Go's own source. Go's is in `LICENSE-GO`.
