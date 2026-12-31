@@ -133,6 +133,11 @@ func TestPlainInput(t *testing.T) {
 		"\xff\xe2\x82q\n 08 09 0o7 0B10 1_4 0x_7\n",
 		"今夜\n@\u2003_1 \x00x 0x__8 32 0x2a",
 		" name\n0 1 2 3 4 5 tail",
+		"-7 0x7f 2.5 true word\nrest",
+		"9223372036854775808 1",
+		"-0b11 128\n1.5e1 F x\n",
+		"1 -128 0x1p-2 T",
+		"3 4\n1.6 yes no\n",
 	} {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
@@ -250,7 +255,8 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 			if err != nil {
 				return err
 			}
-			panicExit := wantExit == 2 && strings.HasPrefix(goErr, "panic: ")
+			printed, _, panicExit := strings.Cut("\n"+goErr, "\npanic: ")
+			panicExit = panicExit && wantExit == 2
 			if panicExit {
 				wantExit = 101
 			}
@@ -266,7 +272,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 				if !maps.Equal(rustFiles, goFiles) {
 					return fmt.Errorf("built for %s with input %+v, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
 				}
-				if got != want || exit != wantExit || !panicExit && rustErr != goErr {
+				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !strings.HasPrefix("\n"+rustErr, printed+"\n") {
 					return fmt.Errorf("built for %s with input %+v, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}
@@ -667,16 +673,15 @@ func TestPlainPromptIsFlushed(t *testing.T) {
 	}
 }
 
-func TestPlainInputModule(t *testing.T) {
+func TestPlainInputIsReadByItsPackage(t *testing.T) {
 	src := plainPrograms(t, "input")["questions"]
 	out := filepath.Join(t.TempDir(), "out")
 	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false) }); err != nil {
 		t.Fatal(err)
 	}
 	files := readTree(t, out)
-	main, input := files["src/main.rs"], files["src/input.rs"]
-	if !strings.Contains(main, "mod input;") || strings.Contains(main, "fn scan_") || !strings.Contains(input, "pub(super) fn scan_line(") || !strings.Contains(main, "use std::io::{self, Write};") || !strings.Contains(main, "io::stdout()") {
-		t.Errorf("unexpected modules: %v", slices.Sorted(maps.Keys(files)))
+	if len(files) != 4 || !strings.HasSuffix(files["Cargo.toml"], "\n[dependencies]\ngo_input = \"0.1.0\"\n") || !strings.Contains(files["src/main.rs"], "io::stdout()") {
+		t.Errorf("unexpected files %v with %s", slices.Sorted(maps.Keys(files)), files["Cargo.toml"])
 	}
 }
 

@@ -102,8 +102,7 @@ func (e *writer) testResult(set *ast.AssignStmt, test *ast.IfStmt) string {
 		}
 		condition += e.membership(rhs)
 	case *ast.CallExpr:
-		name := e.scanName(rhs)
-		if name == "" || e.scanModes[name] == scanFull {
+		if !e.typedInput(rhs) || e.scanUse(rhs) != scanTested {
 			return ""
 		}
 		check, ok := test.Cond.(*ast.BinaryExpr)
@@ -203,6 +202,22 @@ func (e *writer) needsBlock(s, init ast.Stmt) bool {
 	return false
 }
 
+func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
+	if post == nil {
+		return false
+	}
+	for n := range ast.Preorder(post) {
+		id, ok := n.(*ast.Ident)
+		if !ok || e.TypesInfo.Uses[id] == nil || e.TypesInfo.Uses[id].Parent() == nil {
+			continue
+		}
+		if e.TypesInfo.Scopes[body].Lookup(id.Name) != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *writer) stmt(s ast.Stmt) string {
 	switch v := s.(type) {
 	case nil, *ast.EmptyStmt, *ast.DeferStmt:
@@ -290,7 +305,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		} else {
 			body = e.body(v.Body)
 		}
-		if t.BodyLabel != "" {
+		if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
 			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 		}
 		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")

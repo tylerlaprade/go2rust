@@ -105,7 +105,6 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 			}
 			if !j.scansOnce(next, receiver) {
 				j.no(c, "a scanner may be read again after its loop ends")
-				return
 			}
 			j.scanners[receiver] = next
 		} else if loop == nil || c.Pos() <= loop.Body.Pos() || c.End() >= loop.Body.End() {

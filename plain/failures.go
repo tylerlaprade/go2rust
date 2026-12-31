@@ -213,7 +213,7 @@ func (j *judge) errorDestination(x ast.Expr) bool {
 	return false
 }
 
-func (e *writer) messageGuard(branch *ast.IfStmt) types.Object {
+func (e *judge) messageGuard(branch *ast.IfStmt) types.Object {
 	cond, ok := branch.Cond.(*ast.BinaryExpr)
 	if !ok || cond.Op != token.NEQ || !e.TypesInfo.Types[cond.Y].IsNil() {
 		return nil
