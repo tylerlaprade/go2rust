@@ -19,6 +19,11 @@ jobs:
         working-directory: go_input
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: The tagged commit is on master
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/master
       - name: Move to the newest stable Rust
         run: |
           rustup update stable --no-self-update
