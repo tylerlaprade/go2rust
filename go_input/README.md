@@ -1,4 +1,4 @@
-# go_input
+# `go_input`
 
 **Please remove this and add checks.**
 

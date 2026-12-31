@@ -125,7 +125,7 @@ fn parse_hex<T: Float>(text: &str) -> Option<f64> {
         for digit in digits.chars() {
             let digit = u64::from(digit.to_digit(16)?);
             if mantissa >> 60 == 0 {
-                mantissa = mantissa << 4 | digit;
+                mantissa = (mantissa << 4) | digit;
                 exponent = exponent.saturating_add(shift_kept);
             } else {
                 inexact |= digit != 0;
@@ -145,7 +145,7 @@ fn times_power_of_two(value: f64, exponent: i64) -> f64 {
     let fraction = bits & ((1 << fraction_bits) - 1);
     let (mantissa, biased) = match bits >> fraction_bits {
         0 => (fraction, 1),
-        biased => (fraction | 1 << fraction_bits, biased.cast_signed()),
+        biased => (fraction | (1 << fraction_bits), biased.cast_signed()),
     };
     let own_exponent = biased - f64::HIGHEST_EXPONENT - i64::from(fraction_bits);
     round::<f64>(mantissa, exponent.saturating_add(own_exponent), false).copysign(value)
@@ -156,7 +156,7 @@ fn round<T: Float>(mut mantissa: u64, mut exponent: i64, inexact: bool) -> f64 {
         return 0.0;
     }
     let kept_bits = T::FRACTION_BITS + 3;
-    let halve = |mantissa: u64| mantissa >> 1 | mantissa & 1;
+    let halve = |mantissa: u64| (mantissa >> 1) | (mantissa & 1);
     while mantissa >> (kept_bits - 1) == 0 {
         mantissa <<= 1;
         exponent = exponent.saturating_sub(1);
