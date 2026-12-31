@@ -524,6 +524,52 @@ fn main() {
 	}
 }
 
+func TestAPlainOutputKeepsTheCommentsOfAScannersError(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/comments\n\ngo 1.27\n",
+		"main.go": `package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+)
+
+func main() {
+	file, err := os.Open(".")
+	if err != nil {
+		return
+	}
+	defer file.Close()
+	lines := bufio.NewScanner(file)
+	n := 0
+	for lines.Scan() {
+		n++
+	}
+	// Reading a folder fails.
+	if lines.Err() != nil {
+		// Alone in a branch.
+		fmt.Println("no lines")
+	}
+	fmt.Println(n)
+}
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(err)
+	}
+	want := `
+        // Reading a folder fails.
+        if let Err(_) = line {
+            // Alone in a branch.
+            println!("no lines");
+`
+	if got := readTree(t, out)["src/main.rs"]; !strings.Contains(got, want) {
+		t.Errorf("main.rs is\n%s", got)
+	}
+}
+
 func TestPlainRefusalLeavesNoOutput(t *testing.T) {
 	src := writeModule(t, map[string]string{"go.mod": "module example.org/unsupported\n\ngo 1.27\n", "main.go": "package main\nimport \"net\"\nfunc main(){\n net.ParseIP(\"\")\n net.ParseIP(\"bad\")\n}\n"})
 	out := filepath.Join(t.TempDir(), "out")

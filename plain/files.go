@@ -247,11 +247,8 @@ func (e *writer) newScanner(c *ast.CallExpr) string {
 	e.helpers["scan_lines"] = failingLines(e.bytePaths())
 	path := e.scannedPaths[e.newLocal(c)]
 	text := e.ref(path)
-	switch constant := e.TypesInfo.Types[path].Value != nil; {
-	case e.bytePaths() && constant:
-		text = "std::ffi::OsStr::new(" + text + ")"
-	case !constant && !e.pathArgs[e.object(path)]:
-		text = "&" + e.expr(path)
+	if e.TypesInfo.Types[path].Value == nil && !e.pathArgs[e.object(path)] {
+		text = e.expr(path)
 	}
 	lines := "scan_lines(" + file + ", " + text + ")"
 	if _, tested := e.scanFailures[e.newLocal(c)]; !tested {
@@ -265,8 +262,8 @@ func failingLines(bytes bool) string {
 	failed := `format!("read {path}: {}", message(&error))`
 	long := `"bufio.Scanner: token too long".to_string()`
 	if bytes {
-		path, text = "&std::ffi::OsStr", "Vec<u8>"
-		failed = `[b"read ", path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
+		path, text = "impl AsRef<std::ffi::OsStr>", "Vec<u8>"
+		failed = `[b"read ", path.as_ref().as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
 		long = `b"bufio.Scanner: token too long".to_vec()`
 	}
 	return `
