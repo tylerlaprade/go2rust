@@ -18,21 +18,21 @@ func (b *badge) size() int { return b.count }
 
 func TestRecordsAreLentToCalls(t *testing.T) {
 	for source, wants := range map[string][]string{
-		`func main() { b := badge{"a", 1}; rename(&b, "b"); show(&b); fmt.Println(b.bump(), b.size()) }`: {"fn rename(b: &mut badge", "fn show(b: &badge)", "fn bump(&mut self)", "fn size(&self)", "let mut b = badge", "rename(&mut b, ", "show(&b)"},
+		`func main() { b := badge{"a", 1}; rename(&b, "b"); show(&b); fmt.Println(b.bump(), b.size()) }`: {"fn rename(b: &mut Badge", "fn show(b: &Badge)", "fn bump(&mut self)", "fn size(&self)", "let mut b = Badge", "rename(&mut b, ", "show(&b)"},
 		`func newBadge() *badge { b := badge{"a", 1}; return &b }
-func main() { b := newBadge(); b.bump(); show(b) }`: {"fn newBadge() -> badge", "let mut b = newBadge()", "show(&b)"},
-		`func main() { b := &badge{"a", 1}; c := *b; show(b); show(&c) }`: {"let b = badge", "b.clone()", "show(&c)"},
+func main() { b := newBadge(); b.bump(); show(b) }`: {"fn new_badge() -> Badge", "let mut b = new_badge()", "show(&b)"},
+		`func main() { b := &badge{"a", 1}; c := *b; show(b); show(&c) }`: {"let b = Badge", "b.clone()", "show(&c)"},
 		`func (b *badge) twice() { b.bump(); b.bump() }
-func main() { b := badge{"a", 1}; b.twice() }`: {"fn twice(&mut self)", "let mut b = badge"},
+func main() { b := badge{"a", 1}; b.twice() }`: {"fn twice(&mut self)", "let mut b = Badge"},
 		`func main() { b := &badge{"a", 1}; before := *b; b.bump(); show(&before) }`: {"let before = b.clone()"},
 		`func reset(b *badge) { *b = badge{} }
 func main() { b := badge{"a", 1}; reset(&b); show(&b) }`: {"*b = ", "reset(&mut b)"},
 		`func set(b *badge) { (*b).count = 1; ((*b)).count++ }
-func main() { b := badge{"a", 1}; set((&b)); show(&b) }`: {"fn set(b: &mut badge)", "set(&mut b)"},
+func main() { b := badge{"a", 1}; set((&b)); show(&b) }`: {"fn set(b: &mut Badge)", "set(&mut b)"},
 		`func take(a int, b *badge, c int) { b.count = a + c }
 func main() { b := badge{"a", 1}; take(b.bump(), &b, b.count); show(&b) }`: {"let value1 = b.bump();", "let value2 = b.count;", "take(value1, &mut b, value2)"},
 		`func (b *badge) grow(by int) int { b.count += by; return b.count }
-func main() { b := badge{"a", 1}; fmt.Println("now", b.grow(b.bump())); n := b.grow(b.bump()); fmt.Println(n) }`: {"let value1 = b.bump();\n    println!(\"now {}\", b.grow(value1))", "let n = b.grow(value2)"},
+func main() { b := badge{"a", 1}; fmt.Println("now", b.grow(b.bump())); n := b.grow(b.bump()); fmt.Println(n) }`: {"let value1 = b.bump();", "\nprintln!(\"now {}\", b.grow(value1))", "let n = b.grow(value2)"},
 		`func main() { b := badge{"a", 1}; rename(&b, b.name) }`: {"let value1 = b.name.clone();", "rename(&mut b, value1)"},
 	} {
 		out := Emit(checked(t, badge+source))

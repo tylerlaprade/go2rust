@@ -204,6 +204,16 @@ func (l *lender) outer(x ast.Expr) ast.Expr {
 	}
 }
 
+func (l *lender) reachedAs(x ast.Expr) ast.Expr {
+	x = l.outer(x)
+	if address, ok := l.parents[x].(*ast.UnaryExpr); ok && address.Op == token.AND {
+		if _, picked := l.parents[l.outer(address)].(*ast.SelectorExpr); picked {
+			return l.outer(address)
+		}
+	}
+	return x
+}
+
 func (l *lender) returnsWhole(x ast.Expr) bool {
 	back, ok := l.parents[l.outer(x)].(*ast.ReturnStmt)
 	return ok && l.owning[l.within[back]]
@@ -323,6 +333,10 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 		if to := l.argument(pkg, v); to != nil {
 			return l.borrowing[to]
 		}
+		if sel, ok := l.parents[l.outer(v)].(*ast.SelectorExpr); ok {
+			use := l.reach(pkg, sel)
+			return use.fine && (use.to == nil || l.borrowing[use.to])
+		}
 		return l.returnsWhole(v)
 	}
 	return false
@@ -382,7 +396,7 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 	for _, id := range l.uses[obj] {
 		var at ast.Expr = id
 		for {
-			at = l.outer(at)
+			at = l.reachedAs(at)
 			sel, ok := l.parents[at].(*ast.SelectorExpr)
 			if !ok || l.info[pkg].Selections[sel] == nil {
 				break
@@ -480,7 +494,7 @@ func (l *lender) reach(pkg *types.Package, place ast.Expr) pointerUse {
 		if _, pointer := info.TypeOf(place).Underlying().(*types.Pointer); pointer {
 			return pointerUse{fine: !l.written(l.outer(place)), writes: false}
 		}
-		place = l.outer(place)
+		place = l.reachedAs(place)
 		switch p := l.parents[place].(type) {
 		case *ast.SelectorExpr:
 			place = p

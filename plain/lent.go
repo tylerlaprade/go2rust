@@ -75,6 +75,11 @@ func (j *judge) rootOf(x ast.Expr) (types.Object, []types.Object) {
 			x = v.X
 		case *ast.StarExpr:
 			x = v.X
+		case *ast.UnaryExpr:
+			if v.Op != token.AND {
+				return nil, nil
+			}
+			x = v.X
 		default:
 			return nil, nil
 		}

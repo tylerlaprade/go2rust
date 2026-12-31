@@ -69,16 +69,21 @@ func main() {
 	fmt.Println(pair(b.count, &b, b.bump(), b.count))
 	fmt.Println(pair(say(1), &b, say(2), b.count))
 	b.count = 1
-	fmt.Println(b.grow(b.bump()), b.count)
+	fmt.Println(b.grow(b.bump()))
+	fmt.Println(b.count)
 	b.grow(b.bump())
-	fmt.Println(b.count, b.nest(), b.count)
-	fmt.Println(b.add(b.bump(), b.bump()), b.count)
-	fmt.Println(b.add(b.count, b.bump()), b.count)
+	fmt.Println(b.count)
+	fmt.Println("nested", b.nest())
+	fmt.Println(b.add(b.bump(), b.bump()))
+	fmt.Println(b.count)
+	fmt.Println(b.add(b.count, b.bump()))
+	fmt.Println(b.count)
 	rename(&b, title(&b))
 	fmt.Println(b.name, b.count)
 	b.count = 3
 	other := badge{"other", 5}
-	fmt.Println(join(&other, double(&b), b.count), b.count, other.count)
+	fmt.Println(join(&other, double(&b), b.count))
+	fmt.Println(b.count, other.count)
 	list := []badge{{"zero", 0}, {"one", 10}}
 	list[0].grow(list[1].count)
 	list[1].grow(list[0].bump())
