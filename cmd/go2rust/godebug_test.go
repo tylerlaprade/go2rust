@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	goversion "go/version"
 	"maps"
 	"os"
 	"os/exec"
@@ -40,11 +41,19 @@ func newestGo(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return minorVersion(strings.TrimSpace(version))
+	return strings.TrimPrefix(goversion.Lang(strings.TrimSpace(version)), "go")
 }
 
 func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 	newest := newestGo(t)
+	changed, err := changedSettings("../../rt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ofNewest := ""
+	if len(changed.before(newest)) > 0 {
+		ofNewest = newest
+	}
 	module := func(lines string) string { return "module program\n\n" + lines + "\n" }
 	directive := func(setting string) string { return "//go:debug " + setting + "\n" + emptyProgram }
 	for _, test := range []struct {
@@ -56,9 +65,11 @@ func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 		version     string
 		chosen      string
 	}{
-		{name: "the newest Go", files: map[string]string{"go.mod": module("go " + newest), "main.go": emptyProgram}},
+		{name: "the newest Go", files: map[string]string{"go.mod": module("go " + newest), "main.go": emptyProgram}, version: ofNewest},
 		{name: "Go 1.20", files: map[string]string{"go.mod": module("go 1.20"), "main.go": emptyProgram}, version: "1.20"},
 		{name: "a patch release", files: map[string]string{"go.mod": module("go 1.23.4"), "main.go": emptyProgram}, version: "1.23"},
+		{name: "a release candidate", files: map[string]string{"go.mod": module("go 1.23rc1"), "main.go": emptyProgram}},
+		{name: "a setting beside a release candidate", files: map[string]string{"go.mod": module("go 1.23rc1\n\ngodebug panicnil=1"), "main.go": emptyProgram}, version: changed.newest(), chosen: "panicnil=1"},
 		{name: "an old Go", files: map[string]string{"go.mod": module("go 1.5"), "main.go": emptyProgram}, version: "1.5"},
 		{name: "no go line", files: map[string]string{"go.mod": module(""), "main.go": emptyProgram}, version: "1.16"},
 		{name: "a godebug line", files: map[string]string{"go.mod": module("go 1.20\n\ngodebug panicnil=0"), "main.go": emptyProgram}, version: "1.20", chosen: "panicnil=0"},
@@ -97,10 +108,6 @@ func TestAProgramHasTheSettingsGoLinksIn(t *testing.T) {
 				t.Errorf("the settings are Go %s with %q, want Go %s with %q", got.version, got.chosen, test.version, test.chosen)
 			}
 			listed, err := askGo(dir, "linux/amd64", build, "list", "-f", "{{.DefaultGODEBUG}}", command)
-			if err != nil {
-				t.Fatal(err)
-			}
-			changed, err := changedSettings("../../rt")
 			if err != nil {
 				t.Fatal(err)
 			}

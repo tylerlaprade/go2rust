@@ -73,7 +73,7 @@ func settingsIn(srcDir, command, target string, build buildFlags, rt string, dir
 		name, value, _ := strings.Cut(setting, "=")
 		settings[name] = value
 	}
-	environment, err := askGo(srcDir, target, build, "env", "GOVERSION", "GOMOD", "GOWORK")
+	environment, err := askGo(srcDir, target, build, "env", "GOMOD", "GOWORK")
 	if err != nil {
 		return linkedSettings{}, err
 	}
@@ -82,7 +82,7 @@ func settingsIn(srcDir, command, target string, build buildFlags, rt string, dir
 	if err != nil {
 		return linkedSettings{}, err
 	}
-	version := declaredVersion(srcDir, command, target, build.tags, moduleFile, of[1], of[2], directives)
+	version := declaredVersion(srcDir, command, target, build.tags, moduleFile, of[0], of[1], directives)
 	defaults := changed.before(version)
 	for name := range defaults {
 		if _, ok := settings[name]; !ok {
@@ -90,8 +90,7 @@ func settingsIn(srcDir, command, target string, build buildFlags, rt string, dir
 		}
 	}
 	if version == "" {
-		version = minorVersion(of[0])
-		defaults = changed.before(version)
+		version, defaults = changed.newest(), nil
 	}
 	l := linkedSettings{version: version}
 	for _, name := range slices.Sorted(maps.Keys(settings)) {
@@ -139,6 +138,14 @@ func changedSettings(rt string) (settingsChanged, error) {
 		all = append(all, changedSetting{m[1], minor, m[3]})
 	}
 	return all, nil
+}
+
+func (all settingsChanged) newest() string {
+	minor := 0
+	for _, setting := range all {
+		minor = max(minor, setting.minor)
+	}
+	return fmt.Sprintf("1.%d", minor)
 }
 
 func (all settingsChanged) before(version string) map[string]string {
