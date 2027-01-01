@@ -274,6 +274,7 @@ The body of a range over a function is a closure, so it cannot leave the code ar
 - `map[K]V{k: v}` → `gort::Map::from([(k, v)])`; `map[K]V{}` → `gort::Map::<K, V>::new()`.
 - `make([]T, n)`, `make(map[K]V)`, `make(chan T)` write their type: `gort::Slice::<T>::make_len(n)`, which evaluates `n` once. Nothing around a literal or a `make` tells Rust its type.
 - `&T{…}` → `Ptr::new(T { … })`, a new variable.
+- A literal without its type, such as `{1, 2}`, is the literal of the type Go gives it there: `T{1, 2}`, or `&T{1, 2}` where that type is `*T`. Go allows one inside another literal, and since Go 1.28 wherever the type it's assigned to is known, such as an argument or a returned value.
 
 ### 4.3 Index, slice
 

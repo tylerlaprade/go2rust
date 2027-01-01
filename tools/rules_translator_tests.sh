@@ -8,6 +8,7 @@ builds=(
     TestAnEditedProgramGetsBackWhatWasLeftOut
     TestTheTestedPackageIsWrittenOnce
     TestTheSmallestRuntimeHasNothingUnused
+    TestLiteralsThatLeaveOutTheirType
 )
 folders=(
     TestAMovedOutputBuildsAlone
