@@ -4,3 +4,11 @@ range_over_channels: rate_limiting ranges over a channel closed with values stil
 source_stdlib_flag_parsing: merged into flag_parsing in e40837cff
 deferred_calls_report_the_return_line: recorded where Go's compiler gives a deferred call the return's line; a translated function always has its closing brace's, which deferred_calls_report_the_closing_brace compares
 returns_report_their_lines_past_removed_code: recorded which line Go's compiler gives a deferred call after code it removes; deferred_calls_report_the_closing_brace compares the lines that don't depend on that
+crash_reports_for_nil_pointers_and_stack_overflows: now nil_pointers_and_stack_overflows_end_the_program, which leaves out the layout of Go's crash report
+faults_keep_go_s_reports_whatever_os_signal_is_told: now faults_do_as_in_go_whatever_os_signal_is_told, which leaves out the layout of Go's crash report
+stack_overflows_keep_go_s_report_after_os_signal_is_told_again: now stack_overflows_end_the_program_after_os_signal_is_told_again, which leaves out the layout of Go's crash report
+stack_overflows_keep_go_s_report_whatever_os_signal_is_told: now stack_overflows_end_the_program_whatever_os_signal_is_told, which leaves out the layout of Go's crash report
+stacks_that_overflow_at_the_same_moment_give_go_s_report: now stacks_that_overflow_at_the_same_moment_end_the_program, which leaves out the layout of Go's crash report
+panic_prints_every_kind_of_value: compared how Go's crash report writes a value of each kind, which a translation no longer copies; crashes_call_the_panic_values_methods checks the message for an error, a string and a number
+panic_prints_values_with_methods_and_nested_panics: compared the text of Go's crash report, which a translation no longer copies; crashes_call_the_panic_values_methods checks which Error and String methods run, and when
+panics_print_the_panics_they_interrupt: compared Go's list of interrupted and recovered panics, which a translation no longer copies; crashes_call_the_panic_values_methods crashes during and after other panics
