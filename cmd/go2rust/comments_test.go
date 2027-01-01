@@ -1,12 +1,16 @@
 package main
 
 import (
+	"fmt"
+	"go/ast"
 	"go/scanner"
 	"go/token"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -151,7 +155,7 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 		want             bool
 	}{
 		{"main.go", "the package comment as the module's documentation", `(?m)^//! Package main holds a comment in every place Go allows one\.$`, true},
-		{"main.go", "an indented example fenced as text, which cargo test does not compile", "(?m)^//! ```text\n//!\ttotal := add\\(1, 2\\)\n//!\tprintln\\(total\\)\n//! ```$", true},
+		{"main.go", "an indented example fenced as text, which cargo test does not compile", "(?m)^//! ```text\n//! total := add\\(1, 2\\)\n//! println\\(total\\)\n//! ```$", true},
 		{"main.go", "a header above the package clause as plain comments", `(?m)^// Copyright line: a header`, true},
 		{"main.go", "a build line as it was", `(?m)^//go:build !skip_comments$`, true},
 		{"main.go", "a type's doc comment as Rust documentation", `(?m)^/// Celsius is a temperature\.$`, true},
@@ -186,6 +190,188 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 			t.Errorf("the Rust of %s: %s: found %v, want %v", tt.file, tt.what, found, tt.want)
 		}
 	}
+}
+
+func TestADocCommentReadsAsRustDocumentation(t *testing.T) {
+	doc := `// Shapes doubles a number:
+//
+//	shapes [flags]
+//
+// The flags are:
+//
+//	-v
+//		Print more.
+//
+//	-n	a count
+//
+// It has a list:
+//   - the first item
+//   - the second item, which goes on
+//     over another line
+//  1. a number, which goes on
+//     too
+//
+// Then text	with a tab.
+//    three spaces
+//     four spaces
+//go:noinline
+`
+	want := `/// Shapes doubles a number:
+///
+/// ~~~text
+/// shapes [flags]
+/// ~~~
+///
+/// The flags are:
+///
+/// ~~~text
+/// -v
+///     Print more.
+///
+/// -n  a count
+/// ~~~
+///
+/// It has a list:
+///   - the first item
+///   - the second item, which goes on
+///     over another line
+///  1. a number, which goes on
+///     too
+///
+/// Then text   with a tab.
+///    three spaces
+/// ~~~text
+/// four spaces
+/// ~~~
+//go:noinline
+`
+	c := &goComment{}
+	for _, line := range strings.Split(strings.TrimSuffix(doc, "\n"), "\n") {
+		c.lines = append(c.lines, &ast.Comment{Text: line})
+	}
+	if got := strings.ReplaceAll(c.rust("///"), "```", "~~~"); got != want {
+		t.Errorf("the doc comment became\n%s\nwant\n%s", got, want)
+	}
+	if got := c.rust("//"); got != doc {
+		t.Errorf("the plain comment became\n%s\nwant\n%s", got, doc)
+	}
+}
+
+func TestADocCommentKeepsTheShapeOfItsExamples(t *testing.T) {
+	for doc, want := range map[string]string{
+		"- run this:\n\tif ready {\n\t\tstart()\n\t}\n- next": "/// - run this:\n/// ~~~text\n/// if ready {\n///     start()\n/// }\n/// ~~~\n/// - next\n",
+		"- use:\n\tjobs:\n\t  - name: a\n\t    run: b":        "/// - use:\n/// ~~~text\n/// jobs:\n///   - name: a\n///     run: b\n/// ~~~\n",
+		"  - * * * *\n    not rust at all":                    "///   - * * * *\n///     not rust at all\n",
+		"- a\n  - b\n    - c\n      of c\n  - d\n    of d":    "/// - a\n///   - b\n///     - c\n///       of c\n///   - d\n///     of d\n",
+	} {
+		if got := strings.ReplaceAll(docComment(doc), "```", "~~~"); got != want {
+			t.Errorf("the doc comment became\n%s\nwant\n%s", got, want)
+		}
+	}
+}
+
+func docComment(doc string) string {
+	c := &goComment{}
+	for _, line := range strings.Split(doc, "\n") {
+		if line != "" && line[0] != '\t' {
+			line = " " + line
+		}
+		c.lines = append(c.lines, &ast.Comment{Text: "//" + line})
+	}
+	return c.rust("///")
+}
+
+func TestRustdocCompilesNoGoComment(t *testing.T) {
+	docs := []string{
+		"Every minute is\n\n* * * * *\n    not rust at all",
+		"A line:\n\n- - -\n    not rust at all",
+		"Every minute is\n\n  - * * * *\n    not rust at all",
+		"List:\n\n- run this:\n\tif ready {\n\t\tstart()\n\t}",
+		"List:\n\n- # Title\n      not rust at all",
+		"List:\n\n-     first bit\n      not rust at all",
+		"List:\n\n- item\n    goes on over here",
+		"List:\n\n- item\n\tgoes on over here",
+		"List:\n\n- item\n  goes on\n    and on",
+		"List:\n\n- item\n    - nested goes\n      on here",
+		"List:\n\n- item\n          - nested far in\n          - and again\n- next",
+		"List:\n\n- 1. both\n        goes on",
+		"List:\n  - item\n    goes on\n 10. ten\n     goes on",
+		"List:\n\n- run this:\n\tnot rust at all\n\tnot rust again\n- next",
+		"List:\n  - item\n\n\tnot rust at all\n\n  - next",
+		"Text:\n\n  \tnot rust at all",
+		"Math:\n\n- 1 is minus one\n    not rust at all",
+		"Text\n* a * b\n\tnot rust at all\n\n\tnot rust again",
+		"In\n1999. That year\n    not rust at all",
+	}
+	var b strings.Builder
+	b.WriteString("pub struct Schedules {\n")
+	for i, doc := range docs {
+		fmt.Fprintf(&b, "%spub cron%d: u8,\n", docComment(doc), i)
+	}
+	b.WriteString("}\n")
+	dir := writeModule(t, map[string]string{
+		"Cargo.toml": "[package]\nname = \"documented\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+		"src/lib.rs": b.String(),
+	})
+	doctests := exec.Command("rustdoc", "--test", "--edition", "2024", "src/lib.rs")
+	doctests.Dir = dir
+	if out, err := doctests.CombinedOutput(); err != nil || !strings.Contains(string(out), "running 0 tests") {
+		t.Errorf("%v\n%s\n%s", err, out, b.String())
+	}
+	clippyAcceptsDocs(t, dir)
+}
+
+var docCommentLint = regexp.MustCompile(`index\.html#(?:doc_|\w+_in_doc|\w*doc_comment)\w*`)
+
+func clippyAcceptsDocs(t *testing.T, dir string) {
+	t.Helper()
+	clippy := exec.Command("cargo", "clippy", "--quiet")
+	clippy.Dir = dir
+	out, err := clippy.CombinedOutput()
+	if docCommentLint.Match(out) || err != nil && !strings.Contains(string(out), "index.html#") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+func TestClippyAcceptsDocComments(t *testing.T) {
+	src, out := writeModule(t, map[string]string{
+		"go.mod": "module example.org/documented\n\ngo 1.27\n",
+		"main.go": `// Documented prints a number:
+//
+//	documented [flags]
+//		-n	a count
+package main
+
+import "fmt"
+
+// double doubles n:
+//   - it adds n
+//     to itself
+//
+//	double(2) == 4
+//
+// Then text	with a tab.
+func double(n int) int { return n + n }
+
+type pair struct {
+	// a is first:
+	//
+	//	a = 1
+	a int
+}
+
+func main() {
+	p := pair{a: 2}
+	fmt.Println(double(p.a))
+}
+`,
+	}), filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return runWhole(src, out, t.TempDir(), []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	clippyAcceptsDocs(t, out)
 }
 
 func TestCommentsShowTextDirectionCharacters(t *testing.T) {

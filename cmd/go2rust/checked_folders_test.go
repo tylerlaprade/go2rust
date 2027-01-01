@@ -49,8 +49,6 @@ func TestEveryFolderOfTheTranslatorIsChecked(t *testing.T) {
 		{"tools/rules_selfhost.sh", `archive .*`, ` %s\b`, folders},
 		{"tools/rules_translator_tests.sh", `go test -c .*`, ` \./%s/go2rust\b`, []string{"cmd"}},
 		{"tools/rules_translator_tests.sh", `start packages \. go test .*`, ` \./%s\b`, tested},
-		{".github/workflows/ci.yml", `gofmt -l .*`, ` %s\b`, folders},
-		{".github/workflows/ci.yml", `go vet .*`, ` \./%s/`, folders},
 		{".github/workflows/rules.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},
 		{".github/workflows/rules-mac.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},
 		{".github/workflows/speed.yml", `paths:\n( +- .*\n)+`, `"%s/`, folders},

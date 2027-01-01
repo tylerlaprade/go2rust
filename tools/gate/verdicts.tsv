@@ -11,3 +11,8 @@ f94a45222	accept	inventory,handwritten/1hello	a Mac system call returns its whol
 51e0abc8e	accept	inventory,handwritten/1hello	a program that stopped using the runtime links
 b1e20f915	refuse	inventory	the command gained startup code for packages it already started
 64de73620	refuse	inventory	the command gained setup code it does not need
+12c472fe0	accept	handwritten/1hello	hello world lost setup code it does not need
+12c472fe0..12c472fe0^	refuse	handwritten/1hello	hello world got that setup code back
+12c472fe0..3fc02d98d	accept	inventory,gobyexample/goroutines	a command and a larger program shed most of their library
+3fc02d98d..12c472fe0	refuse	inventory	the command got that library back
+12c472fe0..235a8630a	refuse	gobyexample/exit,gobyexample/goroutines	two programs gained four tokens each

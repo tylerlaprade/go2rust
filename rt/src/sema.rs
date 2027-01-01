@@ -232,7 +232,7 @@ pub fn release(sema: &AtomicU32, handoff: bool) {
         unsafe { (*w.ticket).store(true, SeqCst) };
     }
     sched::unpark(w.who);
-    if handed {
+    if handed && !crate::native::sync::pinned() {
         sched::yield_now();
     }
 }

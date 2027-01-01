@@ -259,6 +259,9 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 			if strings.HasPrefix(file, "vendor/") {
 				t.Fatalf("%s isn't written as a plain program", name)
 			}
+			if found := hiddenWarning(file, written[file]); found != "" {
+				t.Errorf("%s: %s hides a warning with %s", name, file, found)
+			}
 		}
 		binaries[name] = programName.FindStringSubmatch(written["Cargo.toml"])[1]
 		needsReader = needsReader || strings.Contains(written["Cargo.toml"], "\ngo_input = ")
@@ -372,74 +375,6 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 func panicsAfter(stderr, printed string) bool {
 	rest, ok := strings.CutPrefix(stderr, printed)
 	return ok && strings.HasPrefix(strings.TrimPrefix(rest, "\n"), "thread '")
-}
-
-var (
-	hidesAWarning = regexp.MustCompile(`(?m)#!?\[[^\]]*\b(?:allow|expect)\s*\(`)
-	quietFlag     = regexp.MustCompile(`(?:-A|--allow|--cap-lints).*`)
-	lintTable     = regexp.MustCompile(`(?m)^\s*\[(?:workspace\.)?lints\b.*\n(?:[^\[\n].*\n|\n)*|^\s*(?:workspace\.)?lints\b.*`)
-	loweredLint   = regexp.MustCompile(`(?m)^(?:\[lints\.rust\]|(?:arithmetic_overflow|unconditional_panic) = "warn")?\n`)
-)
-
-func hiddenWarning(file, text string) string {
-	if strings.HasSuffix(file, ".toml") {
-		for _, table := range lintTable.FindAllString(text, -1) {
-			if other := loweredLint.ReplaceAllString(table, ""); other != "" {
-				return other
-			}
-		}
-		return quietFlag.FindString(text)
-	}
-	return hidesAWarning.FindString(text)
-}
-
-func TestOnlyALoweredLintIsLetThrough(t *testing.T) {
-	const lowered = "[package]\nname = \"p\"\n\n[lints.rust]\narithmetic_overflow = \"warn\"\nunconditional_panic = \"warn\"\n\n[profile.dev]\noverflow-checks = false\n"
-	if found := hiddenWarning("Cargo.toml", lowered); found != "" {
-		t.Errorf("a lowered lint is refused: %q", found)
-	}
-	for _, manifest := range []string{
-		strings.Replace(lowered, `overflow = "warn"`, `overflow = "allow"`, 1),
-		strings.Replace(lowered, `panic = "warn"`, `panic = { level = "allow", priority = 1 }`, 1),
-		strings.Replace(lowered, "unconditional_panic", "dead_code", 1),
-		strings.Replace(lowered, "[lints.rust]", "[lints.clippy]", 1),
-		strings.Replace(lowered, "[lints.rust]", "[workspace.lints.rust]", 1),
-		lowered + "\n[lints.clippy]\nall = \"allow\"\n",
-		"[lints]\nworkspace = true\n",
-		"lints.rust.dead_code = \"allow\"\n",
-	} {
-		if hiddenWarning("Cargo.toml", manifest) == "" {
-			t.Errorf("nothing is found in\n%s", manifest)
-		}
-	}
-	for _, flags := range []string{`rustflags = ["-Awarnings"]`, `rustflags = ["-A", "dead_code"]`, `rustflags = "--cap-lints allow"`} {
-		if hiddenWarning(".cargo/config.toml", flags+"\n") == "" {
-			t.Errorf("nothing is found in %s", flags)
-		}
-	}
-	for _, rust := range []string{"#![allow(dead_code)]", "#[expect(unused)]", "#[cfg_attr(all(), allow(dead_code))]"} {
-		if hiddenWarning("src/main.rs", rust+"\n") == "" {
-			t.Errorf("nothing is found in %s", rust)
-		}
-	}
-}
-
-func TestNoSmallProgramHidesAWarning(t *testing.T) {
-	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
-	for _, kind := range []string{"accepted", "values", "files", "input", "log"} {
-		eachProgram(t, plainPrograms(t, kind), func(name, dir string) error {
-			out := filepath.Join(dir, "in-rust")
-			if err := writeProgram(dir, out, nil, host, false); err != nil {
-				return err
-			}
-			for file, text := range readTree(t, out) {
-				if found := hiddenWarning(file, text); found != "" {
-					return fmt.Errorf("%s has %s", file, found)
-				}
-			}
-			return nil
-		})
-	}
 }
 
 func TestHelloWorldIsFiveLines(t *testing.T) {

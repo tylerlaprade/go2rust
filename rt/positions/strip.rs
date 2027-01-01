@@ -27,16 +27,16 @@ macro_rules! fields {
 pub fn loaded(image: Vec<u8>) -> Result<Vec<u8>> {
     match FileKind::parse(&*image)? {
         FileKind::Elf64 => {
-            cut::<FileHeader64<Endianness>>(image, fields!(FileHeader64, SectionHeader64, u64))
+            cut::<FileHeader64<Endianness>>(image, &fields!(FileHeader64, SectionHeader64, u64))
         }
         FileKind::Elf32 => {
-            cut::<FileHeader32<Endianness>>(image, fields!(FileHeader32, SectionHeader32, u32))
+            cut::<FileHeader32<Endianness>>(image, &fields!(FileHeader32, SectionHeader32, u32))
         }
         kind => Err(format!("cannot strip {kind:?}").into()),
     }
 }
 
-fn cut<H: FileHeader<Endian = Endianness>>(mut image: Vec<u8>, at: Fields) -> Result<Vec<u8>> {
+fn cut<H: FileHeader<Endian = Endianness>>(mut image: Vec<u8>, at: &Fields) -> Result<Vec<u8>> {
     let data = &*image;
     let header = H::parse(data)?;
     let endian = header.endian()?;

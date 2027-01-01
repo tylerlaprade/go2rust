@@ -1,5 +1,5 @@
 name: Approve
-run-name: Approve ${{ inputs.commit }}
+run-name: Approve ${{ inputs.commit }} by ${{ inputs.session }}
 
 on:
   workflow_dispatch:

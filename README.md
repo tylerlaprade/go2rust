@@ -1,4 +1,4 @@
-# Go2Rust [![CI](https://github.com/tylerlaprade/go2rust/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerlaprade/go2rust/actions/workflows/ci.yml)
+# Go2Rust [![Gate](https://github.com/tylerlaprade/go2rust/actions/workflows/gate.yml/badge.svg?branch=master&event=push)](https://github.com/tylerlaprade/go2rust/actions/workflows/gate.yml?query=event%3Apush)
 
 The last Go program you'll ever need!
 

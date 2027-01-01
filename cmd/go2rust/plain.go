@@ -172,20 +172,6 @@ const overflowsAsGoDoes = `
 overflow-checks = false
 `
 
-func loweredLints(overflows, panics bool) string {
-	var lints string
-	if overflows {
-		lints += "arithmetic_overflow = \"warn\"\n"
-	}
-	if panics {
-		lints += "unconditional_panic = \"warn\"\n"
-	}
-	if lints == "" {
-		return ""
-	}
-	return "\n[lints.rust]\n" + lints
-}
-
 func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if err := os.RemoveAll(o.top); err != nil {
 		return err
@@ -210,7 +196,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if crates != "" {
 		written["Cargo.toml"] += "\n[dependencies]\n" + crates
 	}
-	written["Cargo.toml"] += loweredLints(o.plain.overflows, o.plain.panics)
+	if lints := loweredLints(o.plain.overflows, o.plain.panics); lints != "" {
+		written["Cargo.toml"] += "\n" + strings.TrimSuffix(lints, "\n")
+	}
 	if o.plain.overflows {
 		written["Cargo.toml"] += overflowsAsGoDoes
 	}

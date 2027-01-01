@@ -126,6 +126,15 @@ jobs:
         run: |
           names=$(python3 tools/mac_checks.py list release)
           tools/rules_fixtures.sh $names
+      - name: Fixtures with big stacks or thousands of goroutines
+        if: ${{ matrix.os == 'macos-latest' && !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'programs' }}
+        run: |
+          names=$(python3 tools/mac_checks.py list heavy)
+          failed=0
+          for profile in dev release; do
+            RULES_PROFILE=$profile tools/rules_fixtures.sh $names || failed=1
+          done
+          exit "$failed"
       - name: A build without the generated flags leaves out Go lines
         if: ${{ !cancelled() && steps.setup.outcome == 'success' && matrix.part == 'builds' }}
         run: python3 tools/rules_lines.py --without-flags

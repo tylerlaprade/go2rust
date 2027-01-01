@@ -687,6 +687,48 @@ fn unbuffered_handoff_is_not_a_deadlock() {
     }
 }
 
+mod a_pinned_goroutine {
+    use gort::native::sync::{runtime_Semacquire, runtime_Semrelease, runtime_procPin, runtime_procUnpin};
+    use std::sync::Mutex;
+    use std::thread::ThreadId;
+
+    pub const RUN: &str = "--hand-over-a-lock-while-pinned";
+    static WAITER_RAN_ON: Mutex<Option<ThreadId>> = Mutex::new(None);
+
+    pub fn run() -> ! {
+        gort::gc::init();
+        gort::sched::run_main(|| {
+            assert_eq!(gort::native::runtime::GOMAXPROCS(0), 1);
+            let lock = gort::Ptr::new(0u32);
+            let key = lock.raw() as usize;
+            let waiters = lock.clone();
+            gort::sched::spawn(move || {
+                runtime_Semacquire(waiters);
+                *WAITER_RAN_ON.lock().unwrap() = Some(std::thread::current().id());
+            });
+            while !gort::sema::lock(key).waited(key) {
+                gort::sched::yield_now();
+            }
+            runtime_procPin();
+            let here = std::thread::current().id();
+            runtime_Semrelease(lock.clone(), true, 0);
+            let switched = *WAITER_RAN_ON.lock().unwrap() == Some(here);
+            runtime_procUnpin();
+            assert_eq!(unsafe { *lock.raw() }, 0, "the lock was not handed over");
+            assert!(!switched, "the goroutine that got the lock ran in place of the one that released it, which was pinned");
+            while WAITER_RAN_ON.lock().unwrap().is_none() {
+                gort::sched::yield_now();
+            }
+            std::process::exit(0)
+        })
+    }
+
+    pub fn keeps_running_when_it_hands_over_a_lock() {
+        let out = std::process::Command::new(std::env::current_exe().unwrap()).arg(RUN).env("GOMAXPROCS", "1").output().unwrap();
+        assert!(out.status.success(), "{:?}: {}", out.status, String::from_utf8_lossy(&out.stderr));
+    }
+}
+
 /// The descriptors of T wrapped in each of eight types, and those wrapped
 /// again, three levels deep.
 macro_rules! wrapped {
@@ -1580,6 +1622,9 @@ fn main() {
     #[cfg(windows)]
     let initial = windows::threads();
 
+    if std::env::args().nth(1).as_deref() == Some(a_pinned_goroutine::RUN) {
+        a_pinned_goroutine::run();
+    }
     #[cfg(target_os = "linux")]
     if std::env::args().nth(1).as_deref() == Some(signals_without_room::RUN) {
         signals_without_room::run();
@@ -1646,7 +1691,7 @@ fn main() {
         ("aligned_allocations_survive_neighbor_frees", aligned_allocations_survive_neighbor_frees),
         ("the_settings_of_every_go_version_are_go_lists", the_settings_of_every_go_version_are_go_lists),
         ("a_thread_that_ends_keeps_its_state_until_it_drops_it", a_thread_that_ends_keeps_its_state_until_it_drops_it),
-        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("every_thread_keeps_what_only_it_holds", every_thread_keeps_what_only_it_holds), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), #[cfg(unix)] ("objects_held_only_in_registers_a_signal_interrupts_stay", registers_a_signal_interrupts::stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("the_windows_collector_is_compiled_file_by_file", the_windows_collector_is_compiled_file_by_file), ("itabs", itabs), ("the_small_printer_prints_only_what_it_prints_as_go_does", the_small_printer_prints_only_what_it_prints_as_go_does), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_sent_again_only_when_asked", signals_of_the_collector::are_sent_again_only_when_asked), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_others_without_a_sender", signals_of_the_collector::are_told_from_others_without_a_sender), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_the_program_s_own_without_room", signals_of_the_collector::are_told_from_the_program_s_own_without_room), #[cfg(target_os = "linux")] ("signals_of_the_collector_arrive_without_room_in_the_queue", signals_of_the_collector::arrive_without_room_in_the_queue), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
+        ("arrays_larger_than_the_stack", arrays_larger_than_the_stack), ("append_with_spare_capacity", append_with_spare_capacity), ("append_shared_storage", append_shared_storage), ("grown_slices_are_zero_past_their_length", grown_slices_are_zero_past_their_length), ("collections_wait_for_as_much_garbage_as_gos", collections_wait_for_as_much_garbage_as_gos), ("copying_shared_storage", copying_shared_storage), ("profile_stacks_share_the_record", profile_stacks_share_the_record), ("switches_there_and_back", switches_there_and_back), ("thread_locals_hold_objects", thread_locals_hold_objects), #[cfg(target_os = "macos")] ("variadic_c_functions_get_their_arguments", variadic_c_functions_get_their_arguments), ("backtraces_end_at_the_goroutine", backtraces_end_at_the_goroutine), ("many_stacks", many_stacks), ("deep_running_stacks_are_scanned_once", deep_running_stacks_are_scanned_once), ("every_thread_keeps_what_only_it_holds", every_thread_keeps_what_only_it_holds), ("objects_held_only_in_vector_registers_stay", objects_held_only_in_vector_registers_stay), #[cfg(unix)] ("objects_held_only_in_registers_a_signal_interrupts_stay", registers_a_signal_interrupts::stay), ("pointers_that_move_while_others_collect_stay", pointers_that_move_while_others_collect_stay), ("the_windows_collector_is_compiled_file_by_file", the_windows_collector_is_compiled_file_by_file), ("itabs", itabs), ("the_small_printer_prints_only_what_it_prints_as_go_does", the_small_printer_prints_only_what_it_prints_as_go_does), ("coroutines", coroutines), #[cfg(target_os = "linux")] ("signals_without_room_are_a_stack_overflow", signals_without_room::are_a_stack_overflow), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_sent_again_only_when_asked", signals_of_the_collector::are_sent_again_only_when_asked), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_others_without_a_sender", signals_of_the_collector::are_told_from_others_without_a_sender), #[cfg(target_os = "linux")] ("signals_of_the_collector_are_told_from_the_program_s_own_without_room", signals_of_the_collector::are_told_from_the_program_s_own_without_room), #[cfg(target_os = "linux")] ("signals_of_the_collector_arrive_without_room_in_the_queue", signals_of_the_collector::arrive_without_room_in_the_queue), ("unbuffered_handoff_is_not_a_deadlock", unbuffered_handoff_is_not_a_deadlock), ("a_pinned_goroutine_keeps_running_when_it_hands_over_a_lock", a_pinned_goroutine::keeps_running_when_it_hands_over_a_lock), ("headers_are_gcs", abi_data::headers_are_gcs), ("kinds_point_at_their_parts", abi_data::kinds_point_at_their_parts), ("pointers_are_direct", abi_data::pointers_are_direct), ("methods_are_in_the_uncommon_type", abi_data::methods_are_in_the_uncommon_type), ("threads_agree_on_a_methods_name", abi_data::threads_agree_on_a_methods_name), ("function_objects", function_objects), ("runtime_types_have_their_methods", runtime_types_have_their_methods), ("only_this_thread_rs_reaches_a_thread_directly", only_this_thread_rs_reaches_a_thread_directly), ("no_wait_hides_its_registers_from_the_collector", no_wait_hides_its_registers_from_the_collector), #[cfg(all(unix, target_arch = "x86_64"))] ("objects_held_only_below_the_stack_pointer_stay", objects_held_only_below_the_stack_pointer_stay), ("self_referring_generic_types_are_described", self_referring_generic_types_are_described), ("named_descriptors_keep_their_identity", named_descriptors_keep_their_identity), ("small_values_share_boxes", small_values_share_boxes), ("pointer_free_types_say_so", pointer_free_types_say_so)];
     thread_locals_hold_objects();
     let filter = std::env::args().nth(1).filter(|a| !a.starts_with('-'));
     let args: Vec<String> = std::env::args().collect();

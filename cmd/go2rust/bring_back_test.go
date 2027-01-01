@@ -94,14 +94,9 @@ func TestAnEditedProgramGetsBackWhatWasLeftOut(t *testing.T) {
 			if err := os.WriteFile(own, []byte(changed), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			cargo := func(command string) (string, error) {
-				run := exec.Command("cargo", command, "--quiet", "--target-dir", filepath.Join(outputs, "target"))
-				run.Dir = edited
-				printed, err := run.CombinedOutput()
-				return string(printed), err
-			}
-			if said, err := cargo("run"); err == nil || !strings.Contains(said, test.leftOut) {
-				t.Fatalf("without what was left out, cargo run gives %v and doesn't name %s:\n%s", err, test.leftOut, said)
+			target := filepath.Join(outputs, "target")
+			if said, err := builtAndRun(edited, target, "greet"); err == nil || !strings.Contains(said, test.leftOut) {
+				t.Fatalf("without what was left out, the program gives %v and doesn't name %s:\n%s", err, test.leftOut, said)
 			}
 
 			for name, content := range readTree(t, filepath.Join(again, "vendor", "go")) {
@@ -126,9 +121,19 @@ func TestAnEditedProgramGetsBackWhatWasLeftOut(t *testing.T) {
 					}
 				}
 			}
-			if printed, err := cargo("run"); err != nil || printed != test.printed {
-				t.Errorf("cargo run gives %v and prints:\n%s\nwant:\n%s", err, printed, test.printed)
+			if printed, err := builtAndRun(edited, target, "greet"); err != nil || printed != test.printed {
+				t.Errorf("the program gives %v and prints:\n%s\nwant:\n%s", err, printed, test.printed)
 			}
 		})
 	}
+}
+
+func builtAndRun(dir, target, name string) (string, error) {
+	build := exec.Command("cargo", "build", "--quiet", "--target-dir", target)
+	build.Dir = dir
+	if said, err := build.CombinedOutput(); err != nil {
+		return string(said), err
+	}
+	printed, err := exec.Command(filepath.Join(target, "debug", name)).CombinedOutput()
+	return string(printed), err
 }

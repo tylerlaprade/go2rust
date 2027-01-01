@@ -34,6 +34,7 @@ var rustNames = map[string]string{
 }
 
 type crate struct {
+	own          bool
 	name         string
 	rootFile     string
 	files        map[string]rustFile

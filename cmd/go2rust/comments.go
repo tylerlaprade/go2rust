@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/token"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,8 @@ var (
 	anyMark       = regexp.MustCompile("/\\*\x01[^*]*\\*/")
 	goDirective   = regexp.MustCompile(`^(?:[a-z0-9]+:[a-z0-9]|line |extern |export )`)
 	rustDocMarker = regexp.MustCompile(`^[/!]`)
+	listItem      = regexp.MustCompile(`^( *(?:[-*+]|[0-9]{1,9}[.)]))( +)[^ ]`)
+	docRule       = regexp.MustCompile(`^ *(?:-(?: *-){2,}|\*(?: *\*){2,}) *$`)
 )
 
 type commentPlace struct {
@@ -418,35 +421,95 @@ func (c *goComment) rust(marker string) string {
 		}
 		return b.String()
 	}
-	indented := func(i int) bool {
-		text := strings.TrimPrefix(bodies[i], " ")
-		return strings.HasPrefix(text, "\t") || strings.HasPrefix(text, "    ")
-	}
-	inBlock := false
-	for i, body := range bodies {
-		if goDirective.MatchString(body) {
-			b.WriteString("//" + body + "\n")
-			continue
-		}
-		continues := indented(i)
-		for j := i; inBlock && !continues && j < len(bodies) && strings.TrimSpace(bodies[j]) == ""; j++ {
-			continues = j+1 < len(bodies) && indented(j+1)
-		}
-		if continues != inBlock {
-			fence := "```"
-			if continues {
-				fence += "text"
+	texts, code := docLines(bodies)
+	for i := 0; i < len(texts); i++ {
+		switch {
+		case goDirective.MatchString(bodies[i]):
+			b.WriteString("//" + bodies[i] + "\n")
+		case code[i]:
+			end := i
+			for end < len(texts) && code[end] {
+				end++
 			}
-			b.WriteString(marker + " " + fence + "\n")
-			inBlock = continues
+			indent := sharedIndent(texts[i:end])
+			b.WriteString(marker + " ```text\n")
+			for _, text := range texts[i:end] {
+				b.WriteString(docLine(marker, strings.TrimPrefix(text, indent)))
+			}
+			b.WriteString(marker + " ```\n")
+			i = end - 1
+		default:
+			b.WriteString(docLine(marker, texts[i]))
 		}
-		if body != "" && !strings.HasPrefix(body, " ") && !strings.HasPrefix(body, "\t") {
-			body = " " + body
-		}
-		b.WriteString(marker + body + "\n")
-	}
-	if inBlock {
-		b.WriteString(marker + " ```\n")
 	}
 	return b.String()
+}
+
+func docLine(marker, text string) string {
+	if text == "" {
+		return marker + "\n"
+	}
+	return marker + " " + text + "\n"
+}
+
+func tabsAsSpaces(text string) string {
+	const width = 4
+	var b strings.Builder
+	column := 0
+	for _, r := range text {
+		if r != '\t' {
+			b.WriteRune(r)
+			column++
+			continue
+		}
+		spaces := width - column%width
+		b.WriteString(strings.Repeat(" ", spaces))
+		column += spaces
+	}
+	return b.String()
+}
+
+func docLines(bodies []string) ([]string, []bool) {
+	texts := make([]string, len(bodies))
+	code := make([]bool, len(bodies))
+	var items []int
+	last := -1
+	for i, body := range bodies {
+		text := tabsAsSpaces(strings.TrimPrefix(body, " "))
+		indent := len(text) - len(strings.TrimLeft(text, " "))
+		around := items
+		for len(around) > 0 && around[len(around)-1] > indent {
+			around = around[:len(around)-1]
+		}
+		inside := 0
+		if len(around) > 0 {
+			inside = around[len(around)-1]
+		}
+		item := listItem.FindStringSubmatch(text)
+		switch {
+		case text == "":
+			items = nil
+		case item != nil && !docRule.MatchString(text) && indent < inside+4:
+			if len(item[2]) > 4 {
+				text = item[1] + strings.TrimPrefix(text[len(item[1]):], item[2][1:])
+			}
+			start := len(text) - len(strings.TrimLeft(text[len(item[1]):], " "))
+			items = append(slices.Clone(around), start)
+			last = -1
+		case len(items) > 0 && indent == items[len(items)-1]:
+			last = -1
+		case indent < 4:
+			items = around
+			last = -1
+		default:
+			items = nil
+			code[i] = true
+			for j := last + 1; last >= 0 && j < i; j++ {
+				code[j] = true
+			}
+			last = i
+		}
+		texts[i] = text
+	}
+	return texts, code
 }

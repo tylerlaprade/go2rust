@@ -10,6 +10,28 @@ import (
 	"testing"
 )
 
+func commitTo(t *testing.T, repo, message string, files map[string]string, parents ...string) string {
+	t.Helper()
+	write(t, repo, files)
+	git := func(input string, args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir, cmd.Stdin = repo, strings.NewReader(input)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("", "add", "-A")
+	text := "tree " + git("", "write-tree") + "\n"
+	for _, p := range parents {
+		text += "parent " + p + "\n"
+	}
+	who := "Example <example@example.org> 1234567890 +0000\n"
+	return git(text+"author "+who+"committer "+who+"\n"+message+"\n", "hash-object", "-w", "-t", "commit", "--stdin")
+}
+
 func TestLandingBoundary(t *testing.T) {
 	g := gate{repo: t.TempDir()}
 	git := func(args ...string) string {
@@ -23,21 +45,7 @@ func TestLandingBoundary(t *testing.T) {
 	git("init", "-q")
 	commit := func(files map[string]string, parents ...string) string {
 		t.Helper()
-		write(t, g.repo, files)
-		git("add", "-A")
-		text := "tree " + git("write-tree") + "\n"
-		for _, p := range parents {
-			text += "parent " + p + "\n"
-		}
-		who := "Example <example@example.org> 1234567890 +0000\n"
-		cmd := exec.Command("git", "hash-object", "-w", "-t", "commit", "--stdin")
-		cmd.Dir = g.repo
-		cmd.Stdin = strings.NewReader(text + "author " + who + "committer " + who + "\ntrial\n")
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%v: %s", err, out)
-		}
-		return strings.TrimSpace(string(out))
+		return commitTo(t, g.repo, "trial", files, parents...)
 	}
 	const file = "tools/gate/verdicts.tsv"
 	const program = everydayPrograms + "/handwritten/hello/main.go"
@@ -205,20 +213,18 @@ func TestOnlyAnotherSessionApprovesWhatWaits(t *testing.T) {
 	for _, test := range []struct {
 		name, commit, session, state string
 		messages                     []string
-		behind                       int
 		approved                     bool
 	}{
-		{"another session", commit, read, "pending", []string{signed, signed}, 0, true},
-		{"the session that wrote it", commit, wrote, "pending", []string{signed}, 0, false},
-		{"one of the sessions that wrote it", commit, read, "pending", []string{signed, signed + "Agent-Session-Id: " + read}, 0, false},
-		{"no session", commit, read, "pending", []string{"Change"}, 0, false},
-		{"no session beside one", commit, read, "pending", []string{signed, "Change"}, 0, false},
-		{"already passed", commit, read, "success", []string{signed}, 0, false},
-		{"refused", commit, read, "failure", []string{signed}, 0, false},
-		{"master moved", commit, read, "pending", []string{signed}, 1, false},
-		{"nothing to land", commit, read, "pending", nil, 0, false},
-		{"part of a commit", "aaaaaaa", read, "pending", []string{signed}, 0, false},
-		{"part of a session", commit, "99999999", "pending", []string{signed}, 0, false},
+		{"another session", commit, read, "pending", []string{signed, signed}, true},
+		{"the session that wrote it", commit, wrote, "pending", []string{signed}, false},
+		{"one of the sessions that wrote it", commit, read, "pending", []string{signed, signed + "Agent-Session-Id: " + read}, false},
+		{"no session", commit, read, "pending", []string{"Change"}, false},
+		{"no session beside one", commit, read, "pending", []string{signed, "Change"}, false},
+		{"already passed", commit, read, "success", []string{signed}, false},
+		{"refused", commit, read, "failure", []string{signed}, false},
+		{"nothing to land", commit, read, "pending", nil, false},
+		{"part of a commit", "aaaaaaa", read, "pending", []string{signed}, false},
+		{"part of a session", commit, "99999999", "pending", []string{signed}, false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			bin := t.TempDir()
@@ -226,7 +232,7 @@ func TestOnlyAnotherSessionApprovesWhatWaits(t *testing.T) {
 			for i, message := range test.messages {
 				compared = append(compared, map[string]any{"sha": fmt.Sprint(i), "commit": map[string]string{"message": message}})
 			}
-			commits, err := json.Marshal(map[string]any{"commits": compared, "behind_by": test.behind})
+			commits, err := json.Marshal(map[string]any{"commits": compared})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -274,7 +280,7 @@ func TestMasterIsRedWhenItsNewestResultFailed(t *testing.T) {
 		{"GitHub doesn't answer", nil, "", "stops"},
 		{"it ended in a way GitHub added since", []string{run(2, "push", "exploded")}, "", "stops"},
 	} {
-		for _, workflow := range []string{"ci.yml", "rules.yml", "go-truth.yml", "release.yml"} {
+		for _, workflow := range []string{"rules.yml", "go-truth.yml", "release.yml", "slow-checks.yml"} {
 			t.Run(test.name+" in "+workflow, func(t *testing.T) {
 				bin := t.TempDir()
 				answer := `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`
@@ -292,7 +298,7 @@ esac
 				if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				cmd := exec.Command("bash", "red.sh")
+				cmd := exec.Command("bash", "red.sh", "rules.yml", "go-truth.yml", "release.yml", "slow-checks.yml")
 				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "BIN="+bin, "WORKFLOW="+workflow)
 				out, err := cmd.Output()
 				if test.red == "stops" {
@@ -304,5 +310,96 @@ esac
 				}
 			})
 		}
+	}
+}
+
+func TestWhatWaitsForAYes(t *testing.T) {
+	const larger, fails, changes, judged = "makes a program larger", "would land while master fails", "changes the gate", "was judged more than once"
+	const checks = "changes master's checks"
+	const rules, jobs = ".github/workflows/rules.yml", "on:\n    paths:\n      - \"rt/**\"\n    paths-ignore:\n      - \"docs/**\"\njobs:\n  fixtures:\n    run: >-\n      tools/rules_fixtures.sh\n        hello_world\n    skipped: >-\n        slow_one\n"
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git("init", "-q")
+	before := commitTo(t, repo, "before", map[string]string{rules: jobs, ".github/workflows/speed.yml": jobs, ".github/actions/setup/action.yml": jobs})
+	git("update-ref", "refs/heads/base", before)
+	edited := func(file, old, now string) string {
+		commit := commitTo(t, repo, "change", map[string]string{file: strings.Replace(jobs, old, now, 1)}, before)
+		write(t, repo, map[string]string{file: jobs})
+		return commit
+	}
+	const fixture, folder = "        hello_world\n", "      - \"rt/**\"\n"
+	commit := edited("main.go", "", "")
+	for _, test := range []struct {
+		name, scope, result, attempt string
+		grew, red                    string
+		state, says                  string
+		commit                       string
+	}{
+		{"nothing to ask", "code", "success", "1", "", "success", "success", "Passed", commit},
+		{"documents", "docs", "success", "1", "", "failure", "success", "Passed", commit},
+		{"documents that fail a check", "docs", "failure", "1", "", "success", "failure", "Refused", commit},
+		{"documents that nothing checked", "docs", "skipped", "1", "", "success", "failure", "Refused", commit},
+		{"its files may not land together", "", "skipped", "1", "", "success", "failure", "Refused", commit},
+		{"a part refused it", "code", "failure", "1", "true", "success", "failure", "Refused", commit},
+		{"it grew", "code", "success", "1", "true", "success", "pending", larger, commit},
+		{"it changes the gate", "judge", "success", "1", "", "failure", "pending", changes, commit},
+		{"it was judged again", "code", "success", "2", "", "success", "pending", judged, commit},
+		{"master began to fail", "code", "success", "1", "", "failure", "pending", fails, commit},
+		{"it grew while master fails", "code", "success", "1", "true", "failure", "pending", fails + ", " + larger, commit},
+		{"nobody can tell whether master fails", "code", "success", "1", "", "", "", "", commit},
+		{"it switches a check off", "code", "success", "1", "", "success", "pending", checks, edited(rules, "    run:", "    if: false\n    run:")},
+		{"it switches an action's step off", "code", "success", "1", "", "success", "pending", checks, edited(".github/actions/setup/action.yml", "    run:", "    if: false\n    run:")},
+		{"it takes a fixture out", "code", "success", "1", "", "success", "pending", checks, edited(rules, fixture, "")},
+		{"it skips a folder", "code", "success", "1", "", "success", "pending", checks, edited(rules, folder, folder+"      - \"!rt/src/**\"\n")},
+		{"it ignores a folder", "code", "success", "1", "", "success", "pending", checks, edited(rules, "      - \"docs/**\"\n", "      - \"docs/**\"\n      - \"rt/**\"\n")},
+		{"it skips a fixture", "code", "success", "1", "", "success", "pending", checks, edited(rules, "        slow_one\n", "        slow_one\n        hello_world\n")},
+		{"it ends a script early", "code", "success", "1", "", "success", "pending", checks, edited(rules, "      tools/", "      exit;\n      tools/")},
+		{"it adds fixtures", "code", "success", "1", "", "success", "success", "Passed", edited(rules, fixture, fixture+"        XFAIL/go_s_order\n        two_maps\n")},
+		{"it adds a folder", "code", "success", "1", "", "success", "success", "Passed", edited(rules, folder, folder+"      - \"prints/**\"\n")},
+		{"it changes a workflow that holds nothing", "code", "success", "1", "", "success", "success", "Passed", edited(".github/workflows/speed.yml", "    run:", "    if: false\n    run:")},
+		{"nobody can tell what it changes", "code", "success", "1", "", "success", "", "", strings.Repeat("a", 40)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			bin, checkout := t.TempDir(), filepath.Join(t.TempDir(), "checkout")
+			git("clone", "-q", "--depth=1", "--branch=base", "file://"+filepath.ToSlash(repo), checkout)
+			write(t, bin, map[string]string{"gh": `#!/bin/sh
+case "$2" in
+  *workflows/rules.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;
+  *workflows/*) ;;
+  */statuses/$COMMIT) echo "$6|$8" > "$BIN/posted" ;;
+  *) exit 1 ;;
+esac
+`})
+			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			plan := "success"
+			if test.scope == "" {
+				plan = "failure"
+			}
+			verdict, err := filepath.Abs("verdict.sh")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", verdict, test.commit)
+			cmd.Dir = checkout
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "BIN="+bin, "RED="+test.red, "COMMIT="+test.commit, "BEFORE="+before,
+				"GITHUB_REPOSITORY=o/r", "GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_RUN_ATTEMPT="+test.attempt, "GITHUB_RUN_ID=1", "GITHUB_SERVER_URL=url", "GITHUB_STEP_SUMMARY="+filepath.Join(bin, "summary"),
+				"RUNNER_TEMP="+bin, "POST=true", "PLAN="+plan, "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
+			log, err := cmd.CombinedOutput()
+			if passes := test.state == "success" || test.state == "pending"; (err == nil) != passes {
+				t.Errorf("it passes should be %t: %v, %s", passes, err, log)
+			}
+			posted, err := os.ReadFile(filepath.Join(bin, "posted"))
+			state, says, _ := strings.Cut(strings.TrimSpace(string(posted)), "|")
+			if (err == nil) != (test.state != "") || state != "state="+test.state && test.state != "" || !strings.Contains(says, test.says) {
+				t.Errorf("it posted %q, want %s with %q: %s", posted, test.state, test.says, log)
+			}
+		})
 	}
 }
