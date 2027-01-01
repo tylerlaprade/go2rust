@@ -56,6 +56,9 @@ func families() []family {
 		{prefix: "choice: ", holders: choiceHolders, uses: choiceUses, parts: choiceParts},
 		{prefix: "chain: ", holders: chainHolders, uses: chainUses, parts: chainParts, shared: chainSteps},
 		{prefix: "line: ", holders: lineHolders(), uses: lineUses, parts: lineParts},
+		{prefix: "owned: ", holders: ownedHolders, uses: ownedUses, parts: ownedParts},
+		{prefix: "owner: ", holders: ownedHolders[2:], uses: boxUses, parts: ownedParts},
+		{prefix: "tree: ", holders: treeHolders, uses: treeUses, parts: treeParts},
 	}, lockFamilies()...)
 }
 
