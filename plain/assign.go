@@ -324,18 +324,18 @@ func (e *writer) needsNoCopies(x ast.Expr, op token.Token) bool {
 	}
 }
 
-func (e *writer) callsTheProgram(x ast.Expr) bool {
+func (j *judge) callsTheProgram(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
 		c, ok := n.(*ast.CallExpr)
-		if !ok || e.TypesInfo.Types[c.Fun].IsType() || e.builtin(c) != "" || e.used.reads[c] {
+		if !ok || j.TypesInfo.Types[c.Fun].IsType() || j.builtin(c) != "" || j.used.reads[c] {
 			continue
 		}
-		fn := e.callee(c)
-		if fn == nil || fn.Pkg() == nil || fn.Pkg() == e.Package.Types || fn.Signature().Recv() != nil || e.local[fn.Pkg().Path()] != "" {
+		fn := j.callee(c)
+		if fn == nil || fn.Pkg() == nil || fn.Pkg() == j.Types || fn.Signature().Recv() != nil || j.local[fn.Pkg().Path()] != "" {
 			return true
 		}
 		for _, arg := range c.Args {
-			switch e.typ(arg).Underlying().(type) {
+			switch j.TypesInfo.TypeOf(arg).Underlying().(type) {
 			case *types.Basic:
 			default:
 				return true

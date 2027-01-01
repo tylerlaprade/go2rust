@@ -213,28 +213,7 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 	}
 	found := false
 	ast.Inspect(loop.Body, func(n ast.Node) bool {
-		var places []ast.Expr
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			places = n.Lhs
-		case *ast.IncDecStmt:
-			places = []ast.Expr{n.X}
-		case *ast.UnaryExpr:
-			if j.scanAddress(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.SliceExpr:
-			if j.fillsFromInput(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.CallExpr:
-			if j.builtin(n) == "delete" {
-				places = n.Args[:1]
-			} else {
-				places = append(j.changedPlaces(n), j.writtenInPlace(n)...)
-			}
-		}
-		found = found || slices.ContainsFunc(places, func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })
+		found = found || slices.ContainsFunc(j.changes(n), func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })
 		return true
 	})
 	return found

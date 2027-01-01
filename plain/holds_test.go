@@ -57,7 +57,7 @@ func TestListsThatCouldBeShared(t *testing.T) {
 		`func (t *tally) use() { t.seen[t.add("x")] = "y" }`:                                             "found by reading it",
 		`func (t *tally) use() { fmt.Println(t.rows[t.add("x")][0]) }`:                                   "found by changing it",
 		`func (t *tally) use() { t.rows[0][0] = t.add("x") }`:                                            "its own assignment waits for",
-		`func (t *tally) use() { t.fill(t.seen) }; func (t *tally) fill(w []string) { t.add(w[0]) }`:     "lent a list from a record that it changes",
+		`func (t *tally) use() { t.fill(t.seen) }; func (t *tally) fill(w []string) { t.add(w[0]) }`:     "lent a list that it changes",
 		`func (t *tally) use() { t.seen = append(t.seen, fmt.Sprintf("%d", t.add("x"))) }`:               "no rule covers this append",
 		`func (t *tally) use() { p := &t.rows[0][0]; *p = 1 }`:                                           "it uses &",
 		`func (t *tally) use() { all := map[string][]int{}; all["a"] = append(all["a"], 1) }`:            "no rule covers",

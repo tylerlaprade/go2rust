@@ -445,7 +445,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			obj := e.object(v.Value)
 			if mode := e.borrows[obj]; mode != owned {
 				a = unchanging(a)
-				if e.changesWhatItReads(v, obj) {
+				if e.copiesItem(v, obj) {
 					copy := e.cloned(obj.Type(), a, a)
 					if mode == textLiteral {
 						copy = a + ".to_string()"
@@ -488,7 +488,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 				}
 				return "&" + name
 			}
-			if e.changesWhatItReads(v, e.object(x)) {
+			if e.copiesItem(v, e.object(x)) {
 				initial += "let " + e.changeable(e.object(x)) + name + " = " + e.cloned(typ, name, name) + ";\n"
 			} else {
 				e.borrows[e.object(x)] = byRef

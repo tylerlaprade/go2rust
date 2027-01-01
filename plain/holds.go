@@ -217,14 +217,14 @@ func (j *judge) loopChangesHeldList(loop *ast.RangeStmt) bool {
 	return false
 }
 
-func (j *judge) lendsHeldLists(c *ast.CallExpr) {
+func (j *judge) lendsLists(c *ast.CallExpr) {
 	places := j.changedPlaces(c)
 	for _, x := range c.Args {
-		if !j.heldList(x) {
+		if !j.heldList(x) && !j.lends(c, x) {
 			continue
 		}
 		if slices.ContainsFunc(places, func(place ast.Expr) bool { return j.overlap(place, x) }) || slices.ContainsFunc(c.Args, func(other ast.Expr) bool { return j.changesPlace(other, x) }) {
-			j.no(c, "a call is lent a list from a record that it changes")
+			j.no(c, "a call is lent a list that it changes")
 		}
 	}
 }

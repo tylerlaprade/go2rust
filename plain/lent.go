@@ -60,16 +60,6 @@ func (j *judge) changedPlaces(c *ast.CallExpr) []ast.Expr {
 	return places
 }
 
-func (j *judge) writtenInPlace(c *ast.CallExpr) []ast.Expr {
-	var places []ast.Expr
-	for _, lent := range j.lentTo(c) {
-		if t := j.TypesInfo.TypeOf(lent.place); j.mutable[lent.to] && !j.sharedPointer(t) && j.hasCells(t) {
-			places = append(places, lent.place)
-		}
-	}
-	return places
-}
-
 func (j *judge) rootOf(x ast.Expr) (types.Object, []types.Object) {
 	var way []types.Object
 	for {
@@ -133,7 +123,7 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 			}
 		}
 	}
-	j.lendsHeldLists(c)
+	j.lendsLists(c)
 	if !slices.Contains(j.heldFirst(c), true) {
 		return
 	}

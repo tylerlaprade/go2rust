@@ -433,6 +433,32 @@ func (j *judge) writes(n ast.Node) []ast.Expr {
 	return nil
 }
 
+func (j *judge) changes(n ast.Node) []ast.Expr {
+	if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "delete" {
+		return c.Args[:1]
+	}
+	return j.writes(n)
+}
+
+func (j *judge) changesCells(body ast.Node) bool {
+	for n := range ast.Preorder(body) {
+		if c, ok := n.(*ast.CallExpr); ok && j.callsTheProgram(c) {
+			return true
+		}
+		if slices.ContainsFunc(j.changes(n), func(place ast.Expr) bool {
+			_, whole := ast.Unparen(place).(*ast.StarExpr)
+			return whole || j.throughCell(place)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) copiesItem(loop *ast.RangeStmt, item types.Object) bool {
+	return j.changesWhatItReads(loop, item) || j.hasCells(item.Type()) && j.changesCells(loop.Body)
+}
+
 func (j *judge) assigns(body ast.Node, v types.Object) bool {
 	for n := range ast.Preorder(body) {
 		for _, place := range j.writes(n) {
