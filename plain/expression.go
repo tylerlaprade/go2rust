@@ -479,6 +479,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}
 	}
+	if err := e.boxes.words[c]; err != nil {
+		return e.expr(err) + ".to_string()"
+	}
 	var name string
 	switch f := ast.Unparen(c.Fun).(type) {
 	case *ast.Ident:
