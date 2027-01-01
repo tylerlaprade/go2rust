@@ -20,7 +20,6 @@ func (j *judge) ownOpenFile(c *ast.CallExpr) bool {
 
 func (j *judge) asksAboutFile(c *ast.CallExpr) {
 	if j.callee(c).Signature().Recv() == nil {
-		j.fixedPath(c.Args[0])
 		j.handles[c] = true
 	} else if j.ownOpenFile(c) {
 		j.fileMethod(c)

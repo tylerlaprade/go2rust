@@ -25,11 +25,11 @@ func TestPlainProgramReadsItsEnvironment(t *testing.T) {
 		targets = append(targets, "x\xff/y/z", "\xfe", `a\b/c`, "a:b/c", "/dev/null", "/dev/null/x", "é\xff/ü")
 	}
 	windowsDevices := []string{"NUL", "CON", `\\.\NUL`}
-	for _, name := range []string{"saves", "folders", "arguments", "fixed", "names", "logged", "asked", "one_folder", "passed_errors"} {
+	for _, name := range []string{"saves", "folders", "arguments", "fixed", "names", "logged", "asked", "one_folder", "passed_errors", "text_paths"} {
 		inGo, inRust := bothPrograms(t, "environment", name)
 		for _, target := range targets {
 			for _, text := range []string{"", "plain", "é\n"} {
-				if name == "names" && target != "" || (name == "fixed" || name == "passed_errors") && target+text != "" || (name == "folders" || name == "arguments" || name == "asked" || name == "one_folder") && text != "" {
+				if name == "names" && target != "" || (name == "fixed" || name == "passed_errors" || name == "text_paths") && target+text != "" || (name == "folders" || name == "arguments" || name == "asked" || name == "one_folder") && text != "" {
 					continue
 				}
 				if name == "asked" && runtime.GOOS == "windows" && slices.Contains(windowsDevices, target) {

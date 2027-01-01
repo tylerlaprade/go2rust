@@ -85,7 +85,7 @@ func (l *lender) onlyLooks(j *judge, id *ast.Ident) bool {
 		if r.to != nil {
 			return l.lent[r.to]
 		}
-		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strings.Split", "strings.Join", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
+		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strings.Split", "strings.Join", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && (takesPath[j.functionName(p)] || slices.Contains(writesText, j.functionName(p)))
 	}
 	return r.part
 }

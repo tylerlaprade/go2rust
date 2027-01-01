@@ -34,8 +34,7 @@ func (j *judge) scanFailed(c *ast.CallExpr, scanner types.Object) {
 	j.keepsError[scanner] = true
 	j.scanTests[test] = scanTest{scanner, err}
 	if err != nil {
-		path := j.scannedPaths[scanner]
-		j.pathErrors[err] = !j.isStandardInput(path) && j.TypesInfo.Types[path].Value == nil
+		j.pathErrors[err] = j.systemPath(j.scannedPaths[scanner])
 	}
 }
 

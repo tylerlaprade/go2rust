@@ -25,6 +25,7 @@ type filePlan struct {
 
 	filePaths    map[types.Object]ast.Expr
 	scannedPaths map[types.Object]ast.Expr
+	scannedLater []types.Object
 	scannerCalls map[types.Object]*ast.CallExpr
 	keepsError   map[types.Object]bool
 	scanTests    map[*ast.IfStmt]scanTest
@@ -43,7 +44,6 @@ func (j *judge) newLocal(x ast.Expr) *types.Var {
 
 func (j *judge) openResult(c *ast.CallExpr) {
 	path := c.Args[0]
-	j.fixedPath(path)
 	s, branch := j.checkedFirst(c)
 	if s == nil {
 		j.no(c, "the file and its error need a separate check")
@@ -128,6 +128,9 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.handles[c.Args[0]] = true
 		j.scanners[scanner] = nil
 		j.scannedPaths[scanner] = j.filePaths[handle]
+		if !j.openedJustBefore(c, handle) {
+			j.scannedLater = append(j.scannedLater, handle)
+		}
 	case "bufio.Scan", "bufio.Text", "bufio.Err":
 		sel, ok := c.Fun.(*ast.SelectorExpr)
 		if !ok || len(c.Args) != 0 {
@@ -211,6 +214,7 @@ func (j *judge) planFiles() {
 		}
 	}
 	j.planTyped()
+	j.keepScannedPaths()
 	j.settlePathErrors()
 	j.passedAsText()
 	j.settleWriters()
