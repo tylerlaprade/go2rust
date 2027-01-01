@@ -33,7 +33,9 @@ func libraryFunctions() map[string]libraryRule {
 		"os.Stat":            (*writer).askAboutFile,
 		"io/fs.Size":         (*writer).fileSize,
 		"io/fs.IsDir":        (*writer).isFolder,
+		"os.Mkdir":           (*writer).createOneFolder,
 		"os.MkdirAll":        (*writer).createFolders,
+		"os.IsNotExist":      (*writer).isMissing,
 		"os.WriteFile":       (*writer).writeFile,
 		"os.Remove":          (*writer).removeFile,
 		"bufio.NewWriter":    (*writer).bufferedWriter,
@@ -63,9 +65,9 @@ func libraryFunctions() map[string]libraryRule {
 		"strings.ToUpper":    methodCall("to_ascii_uppercase"),
 		"os.Exit":            (*writer).exit,
 		"strings.Contains":   predicate("contains"),
-		"strings.HasPrefix":  predicate("starts_with"),
-		"strings.HasSuffix":  predicate("ends_with"),
-		"strings.TrimSpace":  methodCall("trim"),
+		"strings.HasPrefix":  (*writer).startsWith,
+		"strings.HasSuffix":  (*writer).endsWith,
+		"strings.TrimSpace":  (*writer).trimSpace,
 		"fmt.Printf":         (*writer).printf,
 		"fmt.Println":        (*writer).println,
 		"fmt.Fprint":         (*writer).printError,
@@ -242,7 +244,7 @@ func (e *writer) patternBytes(args []ast.Expr) []string {
 			return
 		}
 		flush()
-		parts = append(parts, e.byteParts(x, "&%s")...)
+		parts = append(parts, e.byteParts(x, asReference)...)
 	})
 	flush()
 	return parts

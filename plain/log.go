@@ -221,7 +221,7 @@ func (e *writer) logsBytes(c *ast.CallExpr) string {
 			if e.spaceBefore(c, i) {
 				parts = append(parts, `b" "`)
 			}
-			parts = append(parts, e.byteParts(x, "&%s")...)
+			parts = append(parts, e.byteParts(x, asReference)...)
 		}
 		if strings.HasSuffix(name, "ln") {
 			parts = append(parts, `b"\n"`)

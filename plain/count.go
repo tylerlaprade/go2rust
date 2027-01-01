@@ -201,7 +201,7 @@ func (e *writer) lengthOf(x ast.Expr) string {
 	if c, ok := x.(*ast.CallExpr); ok && e.splits(c) {
 		return e.pieces(c, e.expr(c.Args[0])) + ".count()"
 	}
-	return e.expr(x) + ".len()"
+	return e.measured(x) + ".len()"
 }
 
 type scanLoop struct {

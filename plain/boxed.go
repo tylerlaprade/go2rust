@@ -481,6 +481,9 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	case e.TypesInfo.Types[last].IsNil() && len(r.Results) == 1:
 		return "return Ok(());\n"
 	case e.TypesInfo.Types[last].IsNil():
+		if e.byteResults[e.fn.Sig.Results().At(0)] {
+			return "return Ok(" + e.lastLine(r.Results[0]) + ");\n"
+		}
 		return "return Ok(" + e.returned(r.Results[0]) + ");\n"
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
@@ -532,6 +535,7 @@ func (e *writer) boxCheck(c boxCheck) string {
 	}
 	if c.kept {
 		value = "mut " + e.name(c.value)
+		e.ownedBytes[c.value] = e.byteText[c.value]
 	} else if c.call != nil && e.callee(c.call).Signature().Results().Len() == 1 {
 		value = "()"
 	}

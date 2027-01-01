@@ -78,13 +78,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 		switch {
 		case e.vanishes[x]:
 		case e.byteText[e.textParameter(c, x)]:
-			args[i] = e.expr(x)
-			switch {
-			case e.ownsBytes(x):
-				args[i] = "&" + args[i]
-			case !e.byteValue(x):
-				args[i] += ".as_bytes()"
-			}
+			args[i] = e.asBytes(x, asReference)
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
 			args[i] = e.index(x)
 		case e.lent[e.parameter(c, x)]:

@@ -29,6 +29,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 		return lets.String()
 	}
+	if line := e.bindLine(left, right); line != "" {
+		return line
+	}
 	var names, typs []string
 	for _, x := range left {
 		id := x.(*ast.Ident)
@@ -40,6 +43,10 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, "mut "+e.name(v))
 		typ := e.rust(v.Type())
+		if e.byteText[v] {
+			typ = "Vec<u8>"
+			e.ownedBytes[v] = true
+		}
 		if e.unsigned[v] {
 			typ = "usize"
 		}
@@ -61,8 +68,6 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			values = append(values, e.index(x))
 		} else if e.view(left[i]) {
 			values = append(values, e.newView(x))
-		} else if e.byteText[e.object(left[i])] && e.ownsBytes(x) {
-			values = append(values, e.expr(x)+".as_slice()")
 		} else {
 			values = append(values, e.value(x))
 		}
@@ -132,6 +137,9 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 			return base + ".push(" + items[0] + ");\n"
 		}
 		return base + ".extend([" + strings.Join(items, ", ") + "]);\n"
+	}
+	if len(s.Lhs) == 1 && e.byteText[e.object(s.Lhs[0])] {
+		return e.storeLine(s)
 	}
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])

@@ -19,8 +19,9 @@ type filePlan struct {
 	handles    map[ast.Node]bool
 	pathArgs   map[types.Object]bool
 
-	pathErrors map[types.Object]bool
-	byteText   map[types.Object]bool
+	pathErrors  map[types.Object]bool
+	byteText    map[types.Object]bool
+	byteResults map[types.Object]bool
 
 	filePaths    map[types.Object]ast.Expr
 	scannedPaths map[types.Object]ast.Expr
@@ -99,10 +100,14 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.newWriter(c)
 	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
 		j.changesFile(c)
-	case "os.Lstat", "os.MkdirAll", "os.WriteFile":
+	case "os.Lstat", "os.Mkdir", "os.MkdirAll", "os.WriteFile":
 		j.namedFile(c)
 	case "os.Stat":
 		j.asksAboutFile(c)
+	case "os.IsNotExist":
+		if !j.handles[c] {
+			j.no(c, "it asks about an error that isn't from looking up a fixed name in the program's own folder")
+		}
 	case "io/fs.Size", "io/fs.IsDir":
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
 			j.fileMethod(c)
@@ -157,15 +162,16 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 
 func (j *judge) planFiles() {
 	j.filePlan = filePlan{
-		files:      map[types.Object]bool{},
-		created:    map[types.Object]bool{},
-		fileTests:  map[*ast.IfStmt]fileTest{},
-		testedNext: map[*ast.AssignStmt]bool{},
-		scanners:   map[types.Object]*ast.ForStmt{},
-		handles:    map[ast.Node]bool{},
-		pathArgs:   map[types.Object]bool{},
-		pathErrors: map[types.Object]bool{},
-		byteText:   map[types.Object]bool{},
+		files:       map[types.Object]bool{},
+		created:     map[types.Object]bool{},
+		fileTests:   map[*ast.IfStmt]fileTest{},
+		testedNext:  map[*ast.AssignStmt]bool{},
+		scanners:    map[types.Object]*ast.ForStmt{},
+		handles:     map[ast.Node]bool{},
+		pathArgs:    map[types.Object]bool{},
+		pathErrors:  map[types.Object]bool{},
+		byteText:    map[types.Object]bool{},
+		byteResults: map[types.Object]bool{},
 
 		filePaths:    map[types.Object]ast.Expr{},
 		scannedPaths: map[types.Object]ast.Expr{},
@@ -395,11 +401,17 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 	}
 	list := loop.Body.List
 	if len(reads) == 1 {
-		if first, ok := list[0].(*ast.AssignStmt); ok && first.Rhs[0] == reads[0] {
-			line := e.newLocal(reads[0])
+		if line := e.newLocal(reads[0]); line != nil && list[0] == e.parents[reads[0]] {
+			first := list[0]
 			e.ownedBytes[line] = true
+			if e.assigns(loop.Body, line) {
+				head = "mut "
+			}
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
-			return "for " + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+			return "for " + head + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+		}
+		if set, ok := e.parents[reads[0]].(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
+			e.onlyRead[reads[0]] = true
 		}
 	}
 	line := "_"

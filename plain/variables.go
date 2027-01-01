@@ -15,7 +15,7 @@ type scope struct {
 	all, open []*variable
 }
 
-var changers = strings.Fields("push extend entry insert remove append scan isize read_line write_all flush")
+var changers = strings.Fields("push extend extend_from_slice entry insert remove append scan isize read_line write_all flush")
 
 func isAssignment(text string) bool {
 	return strings.HasSuffix(text, "=") && !slices.Contains([]string{"==", "!=", "<=", ">=", "..="}, text)

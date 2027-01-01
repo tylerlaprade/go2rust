@@ -62,6 +62,9 @@ func (g judging) run() (string, []Refusal) {
 			if slices.ContainsFunc(g.judges, func(other *judge) bool { return other.Types != j.Types && other.pathFunctions[obj] != notPath }) {
 				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
 			}
+			if slices.ContainsFunc(g.judges, func(other *judge) bool { return other.Types != j.Types && other.handlesLines(obj) }) {
+				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "another package's function takes or returns file text, which may contain bytes outside UTF-8"})
+			}
 		}
 	}
 	if len(g.pkgs) > 0 && !slices.Contains(g.names, "main") {

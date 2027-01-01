@@ -279,6 +279,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if label := e.leaves[v]; label != "" {
 			return "break " + label + ";\n"
 		}
+		if lines := e.returnedLines(v); lines != "" {
+			return lines
+		}
 		if d, ok := e.fn.Node.(*ast.FuncDecl); ok && e.boxes.functions[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			return e.boxedReturn(v)
 		}
@@ -675,7 +678,7 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
 		return byRef
 	}
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" || e.givesFixedText(e.looks, x) {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
 		return textLiteral
 	}
 	if id, ok := ast.Unparen(x).(*ast.Ident); ok {

@@ -97,12 +97,14 @@ type plainInput struct {
 	files  map[string]string
 }
 
+const workedLines = "\n  \t\n-- note\n  function go()\n\u00a0\u3000x = 1 \u2003\n\xff\n \xff \n\xff \xe2\x80\n\u2003\xa0 \x85\nend\xc2\u00a0\n\v\f\u0085\n\u200bkept\u200b\n  --\xff  "
+
 func TestPlainFiles(t *testing.T) {
 	inputs := []plainInput{{}}
 	for _, path := range []string{"", ".", "missing", "input/missing", "input", "empty", "terminated", "long"} {
 		inputs = append(inputs, plainInput{args: []string{path}, stdin: "   y\nrest", shared: true})
 	}
-	for _, data := range []string{strings.Repeat("x", 65535) + "\nend", strings.Repeat("x", 65535), strings.Repeat("x", 65536), "AλB\r\n\xffQ\x00\r"} {
+	for _, data := range []string{strings.Repeat("x", 65535) + "\nend", strings.Repeat("x", 65535), strings.Repeat("x", 65536), "AλB\r\n\xffQ\x00\r", workedLines} {
 		inputs = append(inputs, plainInput{args: []string{"sample"}, files: map[string]string{"sample": data}})
 	}
 	if runtime.GOOS != "windows" {

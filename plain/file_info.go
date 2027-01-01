@@ -2,7 +2,10 @@ package plain
 
 import (
 	"go/ast"
+	"go/constant"
+	"go/token"
 	"go/types"
+	"strings"
 )
 
 func (j *judge) ownOpenFile(c *ast.CallExpr) bool {
@@ -38,9 +41,66 @@ func (j *judge) asksAboutFile(c *ast.CallExpr) {
 		}
 		err = j.testsFailure(c)
 	}
-	if err != nil {
+	if err != nil && !j.onlyIfMissing(c, err) {
 		j.no(c, "it uses the reason why a file can't be looked up")
 	}
+}
+
+func (j *judge) asksIfMissing(cond ast.Expr) (*ast.CallExpr, string) {
+	not := ""
+	if u, ok := cond.(*ast.UnaryExpr); ok && u.Op == token.NOT {
+		cond, not = u.X, "!"
+	}
+	if c, ok := cond.(*ast.CallExpr); ok && j.functionName(c) == "os.IsNotExist" {
+		return c, not
+	}
+	return nil, ""
+}
+
+func (j *judge) onlyIfMissing(c *ast.CallExpr, err *types.Var) bool {
+	if j.callee(c).Signature().Recv() != nil || !j.belowTheProgram(c.Args[0]) {
+		return false
+	}
+	uses, asked := 0, []*ast.CallExpr{}
+	for id, v := range j.TypesInfo.Uses {
+		if v != err {
+			continue
+		}
+		uses++
+		switch p := j.parents[id].(type) {
+		case *ast.BinaryExpr:
+		case *ast.CallExpr:
+			if j.functionName(p) != "os.IsNotExist" {
+				return false
+			}
+			asked = append(asked, p)
+		default:
+			return false
+		}
+	}
+	tested := false
+	for test, t := range j.fileTests {
+		if t.call == c {
+			first, _ := j.asksIfMissing(test.Cond)
+			tested = first == nil || uses == 1
+		}
+	}
+	if !tested {
+		return false
+	}
+	for _, c := range asked {
+		j.fileMethod(c)
+	}
+	return true
+}
+
+func (j *judge) belowTheProgram(path ast.Expr) bool {
+	k := j.TypesInfo.Types[path].Value
+	return k != nil && !strings.ContainsRune(constant.StringVal(k), ':') && strings.TrimLeft(constant.StringVal(k), `/\`) == constant.StringVal(k)
+}
+
+func (e *writer) isMissing(c *ast.CallExpr) string {
+	return "(" + e.expr(c.Args[0]) + ".kind() == " + e.library("io") + "::ErrorKind::NotFound)"
 }
 
 func (e *writer) askAboutFile(c *ast.CallExpr) string {

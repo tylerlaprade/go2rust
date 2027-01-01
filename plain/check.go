@@ -92,6 +92,7 @@ func openProgram(p *packages.Package, local map[string]string, underscores map[t
 		j.separateNames()
 	}
 	j.separateErrors()
+	j.textBuilders()
 	j.planRecords()
 	j.planLoans()
 	j.planSlices()
