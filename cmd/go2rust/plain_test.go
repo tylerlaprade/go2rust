@@ -111,6 +111,18 @@ func TestPlainFiles(t *testing.T) {
 	comparePlain(t, plainPrograms(t, "files"), inputs, "dev", "release")
 }
 
+func TestPlainAnswersLeaveWhatGoLeaves(t *testing.T) {
+	var numbers strings.Builder
+	for n := range 6000 {
+		fmt.Fprintln(&numbers, 1000+n)
+	}
+	var inputs []plainInput
+	for _, n := range []int{1, 4094, 4095, 4096, 4097, 9000} {
+		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String(), shared: true})
+	}
+	comparePlain(t, map[string]string{"typed_lines": plainPrograms(t, "input")["typed_lines"]}, inputs, "dev")
+}
+
 func TestPlainInput(t *testing.T) {
 	var inputs []plainInput
 	for _, s := range []string{
@@ -142,14 +154,61 @@ func TestPlainInput(t *testing.T) {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
 	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
-	var numbers strings.Builder
-	for n := range 6000 {
-		fmt.Fprintln(&numbers, 1000+n)
-	}
-	for _, n := range []int{1, 4094, 4095, 4096, 4097, 9000} {
-		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String(), shared: true})
+	inputs = append(inputs, plainInput{stdin: "stop\n" + strings.Repeat("rest\n", 3000), shared: true})
+	for _, n := range []int{4095, 4096, 8191, 65535, 65536} {
+		inputs = append(inputs, plainInput{stdin: "a\r\n\n" + strings.Repeat("\xff", n) + "\r\nb\r"})
 	}
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
+}
+
+func TestPlainInputOpenOnlyForWriting(t *testing.T) {
+	inGo, inRust := bothPrograms(t, "input", "lines_until")
+	run := func(program string) string {
+		file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		cmd := exec.Command(program)
+		cmd.Stdin = file
+		printed, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(printed)
+	}
+	want, got := run(inGo), run(inRust)
+	if got != want || !strings.Contains(want, "failed to read: read /dev/stdin: ") {
+		t.Errorf("printed %q, and in Go %q", got, want)
+	}
+}
+
+func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {
+	t.Helper()
+	source := plainPrograms(t, kind)[name]
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error {
+		return writeProgram(source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+	}); err != nil {
+		t.Fatal(printed, err)
+	}
+	build := exec.Command("cargo", "build", "--quiet", "--jobs", "2")
+	build.Dir = out
+	build.Env = append(os.Environ(), "CARGO_TARGET_DIR="+filepath.Join(out, "target"))
+	if printed, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, printed)
+	}
+	inGo = filepath.Join(source, "in-go.exe")
+	build = exec.Command("go", "build", "-o", inGo, ".")
+	build.Dir = source
+	if printed, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, printed)
+	}
+	inRust = filepath.Join(out, "target", "debug", "p_"+name)
+	if runtime.GOOS == "windows" {
+		inRust += ".exe"
+	}
+	return inGo, inRust
 }
 
 func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput, profiles ...string) {
@@ -600,10 +659,10 @@ func main() {
 		t.Fatal(err)
 	}
 	want := `
-        // Reading a folder fails.
-        if line.is_err() {
-            // Alone in a branch.
-            println!("no lines");
+    // Reading a folder fails.
+    if lines.error.is_some() {
+        // Alone in a branch.
+        println!("no lines");
 `
 	if got := readTree(t, out)["src/main.rs"]; !strings.Contains(got, want) {
 		t.Errorf("main.rs is\n%s", got)

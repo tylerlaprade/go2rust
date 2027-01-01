@@ -22,6 +22,7 @@ var libraryPaths = map[string]string{
 	"Option":     "std::option::Option",
 	"PartialEq":  "std::cmp::PartialEq",
 	"PartialOrd": "std::cmp::PartialOrd",
+	"PathBuf":    "std::path::PathBuf",
 	"Rc":         "std::rc::Rc",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
@@ -81,10 +82,13 @@ func (f *File) importOf(use string) string {
 	open := strings.Index(use, "{")
 	if open < 0 {
 		name := strings.TrimSuffix(use[strings.LastIndex(use, "::")+2:], ";")
-		if f.taken[name] {
-			return ""
+		switch {
+		case !f.taken[name]:
+			return use
+		case name == "Write":
+			return strings.TrimSuffix(use, ";") + " as _;"
 		}
-		return use
+		return ""
 	}
 	var items []string
 	for _, item := range strings.Split(strings.TrimSuffix(use[open+1:], "};"), ", ") {

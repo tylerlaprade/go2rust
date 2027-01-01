@@ -63,11 +63,16 @@ func Emit(pkgs ...*packages.Package) Translation {
 		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	visible := map[types.Object]bool{}
 	for _, pkg := range pkgs {
-		for _, obj := range pkg.TypesInfo.Uses {
+		for id, obj := range pkg.TypesInfo.Uses {
+			for _, j := range judges {
+				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
+					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
+				}
+			}
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
 				visible[obj] = true
 			}
@@ -92,6 +97,9 @@ func Emit(pkgs ...*packages.Package) Translation {
 			}
 		}
 	}
+	if len(reasons) > 0 {
+		return Translation{Refusals: inOrder(reasons)}
+	}
 	plan := planLooks(judges)
 	var files []File
 	helpers := map[string]string{}
@@ -100,7 +108,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, looks: plan, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -143,7 +151,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	overflows := finish(files)
 	for _, f := range files {
@@ -152,7 +160,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
 }
@@ -178,7 +186,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	case e.clock:
 		imports = append(imports, "use std::time::UNIX_EPOCH;")
 	}
-	for _, key := range []string{"write", "cells"} {
+	for _, key := range []string{"write", "path", "cells"} {
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
@@ -288,6 +296,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	looks
+	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting
 	visible map[types.Object]bool
@@ -605,6 +614,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	for v := range sig.Results().Variables() {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
+		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
+			results = append(results, e.pathType())
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}

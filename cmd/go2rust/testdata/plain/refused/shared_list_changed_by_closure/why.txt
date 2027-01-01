@@ -1,1 +1,1 @@
-no rule covers *ast.FuncLit
+a function written in place is kept

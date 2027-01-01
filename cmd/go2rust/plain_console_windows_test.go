@@ -3,8 +3,6 @@ package main
 import (
 	"os"
 	"os/exec"
-	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 	"syscall"
@@ -60,27 +58,7 @@ func (k keyboard) press(t *testing.T, keys []uint16) {
 }
 
 func TestPlainConsoleBytes(t *testing.T) {
-	source := plainPrograms(t, "console")["bytes"]
-	out := filepath.Join(t.TempDir(), "out")
-	if printed, err := printedBy(t, func() error {
-		return writeProgram(source, out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
-	}); err != nil {
-		t.Fatal(printed, err)
-	}
-	build := exec.Command("cargo", "build", "--quiet", "--jobs", "2")
-	build.Dir = out
-	build.Env = append(os.Environ(), "CARGO_TARGET_DIR="+filepath.Join(out, "target"))
-	if printed, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, printed)
-	}
-	inGo := filepath.Join(source, "in-go.exe")
-	build = exec.Command("go", "build", "-o", inGo, ".")
-	build.Dir = source
-	if printed, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, printed)
-	}
-	inRust := filepath.Join(out, "target", "debug", "p_bytes.exe")
-
+	inGo, inRust := bothPrograms(t, "console", "bytes")
 	startConsole(t)
 	end := slices.Repeat([]uint16{0x1A, '\r'}, 50)
 	read := func(keys keyboard, program string, bytes int) string {
@@ -138,4 +116,55 @@ func TestPlainConsoleBytes(t *testing.T) {
 	if want, got := rest(inGo), rest(inRust); want != "97 \n98 13 10 \n" || got != "97 \n98 97 13 \n" {
 		t.Errorf("a second program read %s, and in Go %s", got, want)
 	}
+}
+
+type typedKeys struct {
+	name  string
+	typed []uint16
+}
+
+func compareTyped(t *testing.T, program string, typed []typedKeys) {
+	t.Helper()
+	inGo, inRust := bothPrograms(t, "input", program)
+	startConsole(t)
+	end := slices.Repeat([]uint16{0x1A, '\r'}, 20)
+	for _, tc := range typed {
+		run := func(program string) string {
+			keys := openKeyboard(t)
+			defer keys.Close()
+			keys.press(t, slices.Concat(tc.typed, end))
+			cmd := exec.Command(program)
+			cmd.Stdin = keys.File
+			printed, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatal(err)
+			}
+			return string(printed)
+		}
+		if want, got := run(inGo), run(inRust); got != want {
+			t.Errorf("%s: printed %q, and in Go %q", tc.name, got, want)
+		}
+	}
+}
+
+func TestPlainConsoleLines(t *testing.T) {
+	compareTyped(t, "lines_until", []typedKeys{
+		{"nothing", nil},
+		{"a line", utf16.Encode([]rune("ab\r"))},
+		{"several lines", utf16.Encode([]rune("ab\r\rcde\r"))},
+		{"lines after the last one read", utf16.Encode([]rune("ab\rstop\rrest\r"))},
+		{"an accent and an emoji", utf16.Encode([]rune("aé😀b\r"))},
+		{"a long line", utf16.Encode([]rune(strings.Repeat("é", 200) + "\r"))},
+	})
+}
+
+func TestPlainConsoleAnswers(t *testing.T) {
+	compareTyped(t, "typed_lines", []typedKeys{
+		{"nothing", nil},
+		{"every answer", utf16.Encode([]rune("a\r12\r-3\rb\rstop\rc\r\r"))},
+		{"an answer that is asked for again", utf16.Encode([]rune("\rx\r\r7\r8\r\r90\r"))},
+		{"Ctrl-Z between answers", []uint16{'a', '\r', 0x1A, '\r', '5', '\r', '6', '\r'}},
+		{"an accent and an emoji", utf16.Encode([]rune("aé😀\r1\r2\r\ré0\r"))},
+		{"a long line", utf16.Encode([]rune("a" + strings.Repeat("é", 200) + "\r1\r2\r"))},
+	})
 }

@@ -110,11 +110,15 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 		j.file(f)
 	}
 	j.callsItself()
-	slices.SortFunc(j.whys, func(a, b Refusal) int {
+	j.whys = inOrder(j.whys)
+	return j
+}
+
+func inOrder(whys []Refusal) []Refusal {
+	slices.SortFunc(whys, func(a, b Refusal) int {
 		return cmp.Or(strings.Compare(a.Position.Filename, b.Position.Filename), cmp.Compare(a.Position.Offset, b.Position.Offset), strings.Compare(a.Reason, b.Reason))
 	})
-	j.whys = slices.Compact(j.whys)
-	return j
+	return slices.Compact(whys)
 }
 
 type judge struct {
@@ -124,6 +128,8 @@ type judge struct {
 	readerPlan
 	filePlan
 	linePlan
+	writerPlan
+	pathPlan
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string
@@ -297,9 +303,7 @@ func (j *judge) statement(n ast.Node) {
 		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
 	case *ast.DeferStmt:
-		if !j.handles[n] {
-			j.no(n, "the deferred call needs saved arguments and reverse order at exit")
-		}
+		j.defers(n)
 	case *ast.GoStmt:
 		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
@@ -543,6 +547,11 @@ func (j *judge) expression(e ast.Expr) {
 	case *ast.CallExpr:
 		j.call(e)
 		return
+	case *ast.FuncLit:
+		if !j.calledAtOnce(e) {
+			j.no(e, "a function written in place is kept")
+		}
+		return
 	default:
 		j.no(e, fmt.Sprintf("no rule covers %T", e))
 	}
@@ -656,6 +665,8 @@ func (j *judge) isFunction(e ast.Expr) bool {
 		return p.Fun == e
 	case *ast.SelectorExpr:
 		return p.Sel == e && j.isFunction(p)
+	case *ast.FuncLit:
+		return p.Type == e
 	case *ast.FuncDecl:
 		return true
 	}
@@ -669,7 +680,7 @@ func (j *judge) name(id *ast.Ident) {
 	}
 	switch o := o.(type) {
 	case *types.Builtin:
-		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "print", "println"}, o.Name()) {
+		if !slices.Contains([]string{"len", "cap", "append", "delete", "make", "panic", "print", "println"}, o.Name()) {
 			j.no(id, "it uses "+o.Name())
 		}
 		return
@@ -721,6 +732,10 @@ func (j *judge) call(c *ast.CallExpr) {
 			j.printsPlainly(c)
 			return
 		}
+		if name == "panic" {
+			j.panics(c)
+			return
+		}
 		j.manages(c, name)
 		return
 	}
@@ -738,7 +753,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		}
 	}
 	switch j.functionName(c) {
-	case "os.Open", "bufio.NewReader", "bufio.NewScanner", "os.ReadFile":
+	case "os.Open", "os.Create", "os.Remove", "bufio.NewReader", "bufio.NewScanner", "bufio.NewWriter", "os.ReadFile":
 		return
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {
@@ -758,7 +773,8 @@ var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdst]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
-	if _, alone := j.parents[c].(*ast.ExprStmt); !alone && name != "Sprintf" {
+	_, alone := j.parents[c].(*ast.ExprStmt)
+	if _, later := j.parents[c].(*ast.DeferStmt); !alone && !later && name != "Sprintf" {
 		j.no(c, "it asks how much was printed")
 	}
 	if printsTo("fmt." + name) {
