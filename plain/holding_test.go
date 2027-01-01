@@ -28,6 +28,10 @@ func TestHowAValueIsHeld(t *testing.T) {
 		{"a method named Drop on a shared record", `func (b *badge) Drop() int { return b.count }; func main() { b := &badge{}; c := b; fmt.Println(c.Drop()) }`, []string{"Badge::drop(&c)"}},
 		{"a method named Into on text", `func (k kind) Into() string { return string(k) }; func main() { k := red; fmt.Println(k.Into()) }`, []string{"Kind::into(k)"}},
 		{"text joined from a lent record", `func (b *badge) loud() string { s := b.name + "!"; return s }; func main() { b := badge{}; fmt.Println(b.loud()) }`, []string{`self.name.clone() + "!"`}},
+		{"a switch on text with methods", `func main() { k := red; switch k { case red: fmt.Println(1); case "blue": fmt.Println(2) } }`, []string{"match k {", "RED =>", `Kind("blue") =>`, "PartialEq, Eq"}},
+		{"a switch on text in a map", `func main() { all := map[string]kind{"a": red}; switch all["a"] { case red: fmt.Println(1); case blue: fmt.Println(2) } }`, []string{"RED =>"}},
+		{"trimmed text beside a change", `func main() { b := badge{"a", 1}; b.note(strings.TrimSpace(b.name)); fmt.Println(b.count) }`, []string{"b.note(&b.name.trim().to_string())"}},
+		{"a map updated at a converted key", `func main() { k := red; m := map[string]int{}; m[string(k)]++; fmt.Println(m["red"]) }`, []string{"k.0"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			out := Emit(checked(t, held+test.source))
@@ -41,5 +45,21 @@ func TestHowAValueIsHeld(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBorrowsThatCannotBeTaken(t *testing.T) {
+	for source, want := range map[string]string{
+		`type unit struct { at badge }; func main() { units := []*unit{{}}; units[0].at.bump(); fmt.Println(units[0].at.count) }`: "a part of a shared record is changed by a call",
+		`func main() { b := badge{"a", 1}; fmt.Println(strings.TrimSpace(b.name), b.bump()) }`:                                    "one part of this reads a record that another part changes",
+	} {
+		out := Emit(checked(t, held+source))
+		found := false
+		for _, r := range out.Refusals {
+			found = found || strings.Contains(r.Reason, want)
+		}
+		if !found {
+			t.Errorf("%s should be refused with %q: %v", source, want, out.Refusals)
+		}
 	}
 }

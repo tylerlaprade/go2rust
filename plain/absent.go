@@ -190,7 +190,7 @@ func (j *judge) keepsField(at *present, region []ast.Node) bool {
 			return j.owners[j.object(v)]
 		}
 		return false
-	})) > 0 {
+	})) > 0 || j.changesRoot(at.root, region) {
 		return false
 	}
 	if !at.owned {
@@ -206,6 +206,20 @@ func (j *judge) keepsField(at *present, region []ast.Node) bool {
 		}
 		return false
 	})
+}
+
+func (j *judge) changesRoot(root *types.Var, region []ast.Node) bool {
+	for _, n := range region {
+		for n := range ast.Preorder(n) {
+			if c, ok := n.(*ast.CallExpr); ok && slices.ContainsFunc(j.changedPlaces(c), func(place ast.Expr) bool {
+				changed, _ := j.rootOf(place)
+				return changed == types.Object(root)
+			}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (j *judge) testedBy(cond ast.Expr, body *ast.BlockStmt, post ast.Stmt) {

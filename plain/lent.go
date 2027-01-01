@@ -60,6 +60,16 @@ func (j *judge) changedPlaces(c *ast.CallExpr) []ast.Expr {
 	return places
 }
 
+func (j *judge) writtenInPlace(c *ast.CallExpr) []ast.Expr {
+	var places []ast.Expr
+	for _, lent := range j.lentTo(c) {
+		if t := j.TypesInfo.TypeOf(lent.place); j.mutable[lent.to] && !j.sharedPointer(t) && j.hasCells(t) {
+			places = append(places, lent.place)
+		}
+	}
+	return places
+}
+
 func (j *judge) rootOf(x ast.Expr) (types.Object, []types.Object) {
 	var way []types.Object
 	for {
@@ -111,6 +121,9 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 		if root, _ := j.rootOf(one.place); one.mutable && root != nil {
 			j.changed(one.place)
 		}
+		if one.mutable && j.insideShared(one.place) {
+			j.no(one.place, "a part of a shared record is changed by a call")
+		}
 		for _, two := range all[i+1:] {
 			if (one.mutable || two.mutable) && j.overlap(one.place, two.place) {
 				j.no(c, "one call is lent the same record twice and changes it")
@@ -140,6 +153,25 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 	}
 }
 
+func (j *judge) insideShared(place ast.Expr) bool {
+	for {
+		place = ast.Unparen(place)
+		if j.sharedPointer(j.TypesInfo.TypeOf(place)) || j.owners[j.object(place)] {
+			return true
+		}
+		switch v := place.(type) {
+		case *ast.SelectorExpr:
+			place = v.X
+		case *ast.IndexExpr:
+			place = v.X
+		case *ast.StarExpr:
+			place = v.X
+		default:
+			return false
+		}
+	}
+}
+
 func (j *judge) foundBy(place, changed ast.Expr) bool {
 	for n := range ast.Preorder(place) {
 		if at, ok := n.(*ast.IndexExpr); ok && j.readsRootOf(at.Index, changed) {
@@ -159,7 +191,18 @@ func (j *judge) changesWithin(x ast.Expr) []ast.Expr {
 	return places
 }
 
+func (j *judge) textSource(x ast.Expr) ast.Expr {
+	for {
+		c, ok := ast.Unparen(x).(*ast.CallExpr)
+		if !ok || j.functionName(c) != "strings.TrimSpace" && !(j.TypesInfo.Types[c.Fun].IsType() && is(j.TypesInfo.TypeOf(c.Args[0]), types.IsString)) {
+			return x
+		}
+		x = c.Args[0]
+	}
+}
+
 func (j *judge) joined(x ast.Expr) []ast.Expr {
+	x = j.textSource(x)
 	if sum, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && is(j.TypesInfo.TypeOf(sum), types.IsString) {
 		return append(j.joined(sum.X), j.joined(sum.Y)...)
 	}

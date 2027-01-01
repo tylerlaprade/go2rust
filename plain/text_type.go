@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -12,7 +13,7 @@ import (
 )
 
 type textType struct {
-	built, named, outside, compared, zeroed bool
+	built, named, outside, compared, switched, zeroed bool
 }
 
 type programPlan struct {
@@ -85,23 +86,66 @@ func (p *programPlan) holds(v *types.Var) {
 	if t == nil {
 		return
 	}
-	inside := v.IsField()
+	if array, ok := t.Underlying().(*types.Array); ok {
+		p.zeroes(array)
+	}
+	if !v.IsField() {
+		return
+	}
+	p.zeroes(t)
+	for {
+		switch inner := t.Underlying().(type) {
+		case *types.Array:
+			t = inner.Elem()
+			continue
+		case *types.Slice:
+			t = inner.Elem()
+			continue
+		case *types.Map:
+			if text := p.textOf(inner.Key()); text != nil {
+				text.compared = true
+			}
+			t = inner.Elem()
+			continue
+		}
+		if text := p.textOf(t); text != nil {
+			text.compared = true
+		}
+		return
+	}
+}
+
+func (p *programPlan) zeroes(t types.Type) {
 	for {
 		array, ok := t.Underlying().(*types.Array)
 		if !ok {
 			break
 		}
-		t, inside = array.Elem(), true
+		t = array.Elem()
 	}
-	if text := p.textOf(t); text != nil && inside {
-		text.compared, text.zeroed = true, true
+	if text := p.textOf(t); text != nil {
+		text.zeroed = true
 	}
 }
 
 func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 	info := pkg.TypesInfo
 	switch v := n.(type) {
+	case *ast.IndexExpr:
+		if m, ok := info.TypeOf(v.X).Underlying().(*types.Map); ok {
+			p.zeroes(m.Elem())
+		}
+	case *ast.CompositeLit:
+		if array, ok := info.TypeOf(v).Underlying().(*types.Array); ok {
+			p.zeroes(array)
+		}
+		if list, ok := info.TypeOf(v).Underlying().(*types.Slice); ok && slices.ContainsFunc(v.Elts, func(x ast.Expr) bool { _, keyed := x.(*ast.KeyValueExpr); return keyed }) {
+			p.zeroes(list.Elem())
+		}
 	case *ast.CallExpr:
+		if list, ok := info.TypeOf(v).Underlying().(*types.Slice); ok && info.Types[v.Fun].IsBuiltin() && len(v.Args) > 1 && info.Types[v.Args[0]].IsType() {
+			p.zeroes(list.Elem())
+		}
 		if len(v.Args) != 1 || !info.Types[v.Fun].IsType() {
 			return
 		}
@@ -121,6 +165,9 @@ func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 	case *ast.SwitchStmt:
 		if v.Tag != nil {
 			p.compares(info, v.Tag)
+			if text := p.textOf(info.TypeOf(v.Tag)); text != nil {
+				text.switched = true
+			}
 		}
 	case *ast.CaseClause:
 		for _, x := range v.List {
@@ -329,6 +376,9 @@ func (e *writer) textDeclaration(name, prefix string, text *textType) string {
 	if text.compared {
 		derives = append(derives, "PartialEq")
 	}
+	if text.switched && !text.built {
+		derives = append(derives, "Eq")
+	}
 	if text.outside {
 		inner = "pub " + inner
 	}
@@ -406,10 +456,13 @@ func (e *writer) compareWords(v *ast.BinaryExpr) string {
 func (e *writer) receiver(v *types.Var) string {
 	if text := e.textOf(v.Type()); text != nil {
 		if text.built {
+			if e.assigns(e.fn.Node, v) {
+				e.no(v, "a method replaces the text it is called on")
+			}
 			e.borrows[v] = byRef
 			return "&self"
 		}
-		return "self"
+		return e.changeable(v) + "self"
 	}
 	if e.lentPointer(v.Type()) {
 		return e.reference(v) + "self"

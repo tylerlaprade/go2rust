@@ -526,7 +526,7 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 }
 
 func (e *writer) matched(v *ast.SwitchStmt) (string, bool) {
-	if v.Tag == nil || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil {
+	if v.Tag == nil || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil || e.textOf(e.typ(v.Tag)) != nil && e.textOf(e.typ(v.Tag)).built {
 		return "", false
 	}
 	var arms strings.Builder
@@ -559,6 +559,9 @@ func (e *writer) matched(v *ast.SwitchStmt) (string, bool) {
 }
 
 func (e *writer) tagText(tag ast.Expr) string {
+	if e.textOf(e.typ(tag)) != nil {
+		return e.bare(tag)
+	}
 	text := e.expr(tag)
 	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.holding(tag).form != fixed {
 		text += ".as_str()"
@@ -585,6 +588,9 @@ func (e *writer) casePattern(x ast.Expr) string {
 		return name
 	}
 	tv := e.TypesInfo.Types[x]
+	if e.textOf(tv.Type) != nil {
+		return e.textLiteral(tv.Type, constant.StringVal(tv.Value))
+	}
 	if r, ok := e.character(x); ok && (e.besideACharacter(x) || r < utf8.RuneSelf && types.Identical(tv.Type.Underlying(), types.Typ[types.Uint8])) {
 		return e.characterValue(ast.Unparen(x).(*ast.BasicLit))
 	}

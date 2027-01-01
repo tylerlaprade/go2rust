@@ -163,7 +163,7 @@ func (e *writer) changesDuring(c *ast.CallExpr, x ast.Expr) bool {
 	if e.TypesInfo.Types[x].Value != nil {
 		return false
 	}
-	changes := func(place ast.Expr) bool { return e.overlap(place, pointee(x)) }
+	changes := func(place ast.Expr) bool { return e.overlap(place, pointee(e.textSource(x))) }
 	if slices.ContainsFunc(e.changedPlaces(c), changes) {
 		return true
 	}

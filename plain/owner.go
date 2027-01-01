@@ -177,6 +177,9 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	}
 	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) {
 		for n := range ast.Preorder(at.Index) {
+			if c, ok := n.(*ast.CallExpr); ok && j.TypesInfo.Types[c.Fun].IsType() {
+				continue
+			}
 			switch n.(type) {
 			case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
 				j.no(place, "a map is updated at a key found by a call or another place")
@@ -219,7 +222,7 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 			if j.builtin(n) == "delete" {
 				places = n.Args[:1]
 			} else {
-				places = j.changedPlaces(n)
+				places = append(j.changedPlaces(n), j.writtenInPlace(n)...)
 			}
 		}
 		found = found || slices.ContainsFunc(places, func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })
