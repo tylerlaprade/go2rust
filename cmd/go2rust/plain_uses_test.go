@@ -950,6 +950,13 @@ func translatedInto(folder string, program ...*packages.Package) (refused, wrong
 	return "", ""
 }
 
+const roomForWindowsExceptions = `//go:noinline
+func roomForWindowsExceptions() byte {
+	var room [64 << 10]byte
+	room[len(os.Args)] = 1
+	return room[len(os.Args)-1]
+}`
+
 func compareHeld(t *testing.T, rust string, files map[string]string, ids []string, accepted []bool, results []caseResult) {
 	t.Helper()
 	for i, id := range ids {
@@ -983,7 +990,7 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 		goImports += "\t\"held/" + id + "\"\n"
 		goCalls += fmt.Sprintf("\trun(%q, %s.Main)\n", id, id)
 	}
-	goRun["main.go"] = "package main\n\nimport (\n\t\"fmt\"\n" + goImports + ")\n\nfunc run(name string, use func()) {\n\tfmt.Printf(\"\\x1e%s\\n\", name)\n\tdefer func() { fmt.Printf(\"\\x1f%t\\n\", recover() == nil) }()\n\tuse()\n}\n\nfunc main() {\n" + goCalls + "}\n"
+	goRun["main.go"] = "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n" + goImports + ")\n\n" + roomForWindowsExceptions + "\n\nfunc run(name string, use func()) {\n\tfmt.Printf(\"\\x1e%s\\n\", name)\n\tdefer func() { fmt.Printf(\"\\x1f%t\\n\", recover() == nil) }()\n\troomForWindowsExceptions()\n\tuse()\n}\n\nfunc main() {\n" + goCalls + "}\n"
 	goBinary := filepath.Join(t.TempDir(), "in-go.exe")
 	build := exec.Command("go", "build", "-p", "2", "-o", goBinary, ".")
 	build.Dir = writeModule(t, goRun)
