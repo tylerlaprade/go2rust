@@ -1,6 +1,8 @@
 package plain
 
 import (
+	"go/importer"
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -59,6 +61,25 @@ func TestStandardInputIsScanned(t *testing.T) {
 		whys := strings.Join(Check(checked(t, "package main\nimport (\"bufio\";\"fmt\";\"os\")\n"+tc.decls+"\nfunc main(){"+tc.body+"}")), "\n")
 		if tc.why == "" && strings.Contains(whys, "standard input is read") || !strings.Contains(whys, tc.why) {
 			t.Errorf("%s %s: %s", tc.decls, tc.body, whys)
+		}
+	}
+}
+
+func TestOneScannerAcrossPackages(t *testing.T) {
+	for body, once := range map[string]bool{
+		"lines.Read()":                        true,
+		"lines.Read(); lines.Read()":          false,
+		"for range 2 { lines.Read() }":        false,
+		"lines.Read();var n int;fmt.Scan(&n)": false,
+		"f:=lines.Read; f()":                  false,
+	} {
+		other := checked(t, `package lines
+import ("os";"fmt";"bufio")
+func Read(){ s:=bufio.NewScanner(os.Stdin);for s.Scan(){fmt.Println(s.Text())};if err:=s.Err();err!=nil{fmt.Println(err)} }`)
+		main := checkedWith(t, types.Config{Importer: withPackage{importer.Default(), other.Types}}, `package main; import ("lines";"fmt");func main(){fmt.Println("start");`+body+"}")
+		out := Emit(main, other)
+		if (len(out.Refusals) == 0) != once {
+			t.Errorf("%s: %v", body, out.Refusals)
 		}
 	}
 }
