@@ -485,9 +485,9 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			break
 		}
 		over = e.value(v.X)
-		iterator := false
+		form := rangeCollection
 		if list, ok := t.(*types.Slice); ok {
-			over, iterator = e.sliceLoop(v, s, list)
+			over, form = e.sliceLoop(v, s, list)
 			obj := e.object(v.Value)
 			if mode := e.borrows[obj]; mode != owned {
 				a = unchanging(a)
@@ -501,21 +501,33 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 				}
 			}
 		}
+		numbered := k != "_" && e.unsigned[e.object(v.Key)]
+		switch form {
+		case rangeIterator:
+		case rangeCollection:
+			if numbered {
+				over += ".into_iter()"
+			}
+		case rangeBorrowed:
+			if numbered {
+				over += ".iter()"
+			} else {
+				over = e.contents(v.X, over)
+			}
+		case rangeCopied:
+			over += ".iter()"
+			if numbered && !e.changesPart(v.Body, e.object(v.Value)) {
+				a = "&" + unchanging(a)
+			} else {
+				over += ".copied()"
+			}
+		default:
+			panic("unknown list iteration")
+		}
 		pattern = a
 		if k != "_" {
-			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.changesPart(v.Body, e.object(v.Value)) {
-				over = strings.TrimSuffix(over, ".copied()")
-				a = "&" + unchanging(a)
-			}
 			pattern = tuple([]string{k, a})
-			if e.unsigned[e.object(v.Key)] {
-				if strings.HasPrefix(over, "&") {
-					over = strings.TrimPrefix(over[1:], "*") + ".iter()"
-				} else if (e.loans[e.object(v.X)] || e.lentWhole(v.X)) && over == s {
-					over += ".iter()"
-				} else if !iterator {
-					over += ".into_iter()"
-				}
+			if numbered {
 				over += ".enumerate()"
 			} else {
 				over = "(0isize..).zip(" + over + ")"
@@ -747,23 +759,32 @@ const (
 	textLiteral
 )
 
-func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) (string, bool) {
+type rangeForm int
+
+const (
+	rangeCollection rangeForm = iota
+	rangeIterator
+	rangeBorrowed
+	rangeCopied
+)
+
+func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) (string, rangeForm) {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
 	if e.raw[obj] {
 		e.borrows[obj] = byRef
-		return s, true
+		return s, rangeIterator
 	}
 	if e.splits(loop.X) {
-		return e.splitLoop(loop), true
+		return e.splitLoop(loop), rangeIterator
 	}
 	if e.view(loop.X) {
-		return s + ".iter().map(std::cell::Cell::get)", true
+		return s + ".iter().map(std::cell::Cell::get)", rangeIterator
 	}
 	if e.lendsList(loop.X) {
 		return e.eachReference(loop, s)
 	}
 	if !e.needsClone(t.Elem()) {
-		return s + ".iter().copied()", true
+		return s, rangeCopied
 	}
 
 	if list, ok := loop.X.(*ast.CompositeLit); ok && is(t.Elem(), types.IsString) && len(list.Elts) > 0 {
@@ -777,13 +798,13 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) (strin
 		if len(values) == len(list.Elts) {
 			e.borrows[obj] = textLiteral
 			if len(values) == 1 {
-				return "std::iter::once(" + values[0] + ")", true
+				return "std::iter::once(" + values[0] + ")", rangeIterator
 			}
-			return "[" + strings.Join(values, ", ") + "]", false
+			return "[" + strings.Join(values, ", ") + "]", rangeCollection
 		}
 	}
 	e.borrows[obj] = byRef
-	return e.contents(loop.X, s), true
+	return s, rangeBorrowed
 }
 
 func (e *writer) contents(x ast.Expr, text string) string {
