@@ -16,7 +16,7 @@ var (
 
 var usesTheRest = []string{
 	"crypto_fips140", "crypto_internal_fips140", "internal_godebug", "internal_poll", "internal_poll_unix", "internal_poll_windows",
-	"internal_runtime_maps", "internal_synctest", "methods", "runtime_metrics",
+	"internal_runtime_maps", "internal_synctest", "methods", "runtime_metrics", "syscall",
 }
 
 func nativesNamed(rust []byte) []string {
