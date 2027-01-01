@@ -112,6 +112,9 @@ var recordHolders = []holder{
 	{"address in a list", "func main() {\n\tall := []badge{{\"a\", 1}, {\"b\", 2}}\n\tb := &all[0]\n\tBODY\n\tfmt.Println(all[0].name, all[0].count, b.count)\n}", "b", "*b", "b"},
 	{"address in a field", "func main() {\n\tr := box{badge{\"a\", 1}, 0}\n\tb := &r.b\n\tBODY\n\tfmt.Println(r.b.name, r.b.count, b.count)\n}", "b", "*b", "b"},
 	{"returned value", "func main() {\n\tBODY\n\tfmt.Println(\"end\")\n}", "value()", "value()", "&value()"},
+	{"local returned by its address", "func use() *badge {\n\tb := badge{\"a\", 1}\n\tBODY\n\treturn &b\n}\n\nfunc main() {\n\tc := use()\n\tfmt.Println(c.name, c.count)\n}", "b", "b", "&b"},
+	{"local returned beside a result", "func use() (*badge, int) {\n\tb := badge{\"a\", 1}\n\tif b.count == 0 {\n\t\treturn &b, 0\n\t}\n\tBODY\n\treturn &b, 1\n}\n\nfunc main() {\n\tc, n := use()\n\tfmt.Println(c.name, c.count, n)\n}", "b", "b", "&b"},
+	{"value parameter returned by its address", "func use(b badge) *badge {\n\tBODY\n\treturn &b\n}\n\nfunc main() {\n\tx := badge{\"a\", 1}\n\tc := use(x)\n\tfmt.Println(x.name, x.count, c.name, c.count)\n}", "b", "b", "&b"},
 	{"pointer from a call", "func main() {\n\tBODY\n\tfmt.Println(\"end\")\n}", "fresh()", "*fresh()", "fresh()"},
 }
 

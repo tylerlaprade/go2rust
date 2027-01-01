@@ -25,6 +25,7 @@ type sharing struct {
 	looping map[*types.Var]bool
 	goal    map[ast.Expr]*types.Var
 	callers map[*types.Var]bool
+	handed  map[ast.Expr]bool
 	leads   []lead
 
 	leadsInto map[*types.Var]sources
@@ -46,7 +47,7 @@ const (
 )
 
 func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
-	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}, goal: map[ast.Expr]*types.Var{}, callers: map[*types.Var]bool{}}
+	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}, goal: map[ast.Expr]*types.Var{}, callers: map[*types.Var]bool{}, handed: map[ast.Expr]bool{}}
 	for _, p := range pkgs {
 		s := &sharer{l, plan, p.TypesInfo}
 		for _, f := range p.Syntax {
@@ -220,7 +221,11 @@ func (s *sharer) address(x ast.Expr, to *types.Var) {
 		s.flow(v.X, to)
 	case *ast.Ident:
 		if obj, ok := s.info.Uses[v].(*types.Var); ok && obj.Parent() != obj.Pkg().Scope() && !s.borrowing[to] {
-			s.holders[obj] = true
+			if s.leavesWithReturn(v, obj) {
+				s.handed[s.parents[s.outer(v)].(*ast.UnaryExpr)] = true
+			} else {
+				s.holders[obj] = true
+			}
 		}
 		s.add(to, origins{held: true})
 	case *ast.SelectorExpr, *ast.IndexExpr:
@@ -228,6 +233,22 @@ func (s *sharer) address(x ast.Expr, to *types.Var) {
 	default:
 		s.add(to, origins{unknown: true})
 	}
+}
+
+func (s *sharer) leavesWithReturn(id *ast.Ident, obj *types.Var) bool {
+	address, ok := s.parents[s.outer(id)].(*ast.UnaryExpr)
+	if !ok {
+		return false
+	}
+	back, ok := s.parents[s.outer(address)].(*ast.ReturnStmt)
+	return ok && s.within[back] != nil && !slices.ContainsFunc(s.lender.uses[obj], func(use *ast.Ident) bool {
+		for n := s.parents[use]; n != nil; n = s.parents[n] {
+			if _, kept := n.(*ast.FuncLit); kept || n == back && use != id {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 func (s *sharer) elements(list *ast.CompositeLit, to *types.Var) {

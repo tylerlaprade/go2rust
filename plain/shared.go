@@ -199,7 +199,7 @@ func (j *judge) addressShared(x *ast.UnaryExpr) bool {
 	case *ast.CompositeLit:
 		return true
 	case *ast.Ident:
-		if j.owners[j.TypesInfo.Uses[v]] {
+		if j.owners[j.TypesInfo.Uses[v]] || j.handed[x] {
 			return true
 		}
 	}
@@ -440,7 +440,13 @@ func (e *writer) newPointer(x *ast.UnaryExpr) string {
 	if _, literal := ast.Unparen(x.X).(*ast.CompositeLit); literal {
 		return "Rc::new(" + e.expr(x.X) + ")"
 	}
-	return e.base(x.X) + ".clone()"
+	if !e.handed[x] || e.owners[e.object(x.X)] {
+		return e.base(x.X) + ".clone()"
+	}
+	if e.holding(x.X).form == itself {
+		return "Rc::new(" + e.expr(x.X) + ")"
+	}
+	return "Rc::new(" + e.value(x.X) + ")"
 }
 
 func (e *writer) handsBack(x ast.Expr) string {
@@ -449,6 +455,9 @@ func (e *writer) handsBack(x ast.Expr) string {
 	}
 	v, ok := e.object(pointee(x)).(*types.Var)
 	if !ok || e.holding(x).form != counted {
+		return ""
+	}
+	if e.handed[ast.Unparen(x)] && !e.owners[v] {
 		return ""
 	}
 	name := e.name(v)
