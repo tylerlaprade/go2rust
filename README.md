@@ -63,6 +63,7 @@ cargo test -- ./store -run 'TestAdd|TestSum' -v # one package, with go test's fl
 
 - Benchmarks (`-bench`) and examples run too. `-fuzz`, `-cover`, `-race` and `-json` work only with `go test` on the Go source, but a fuzz test's seeds run here as they do there.
 - When a package's tests can't be translated, go2rust names it, and `cargo test` reports it as failed. The program still builds.
+- When a test panics, the message leaves out Go's note `[recovered, repanicked]`.
 - Of the files beside your Go code, only the `testdata` folders are copied. A test that reads any other file, or runs the `go` command on your source, can fail or skip here, or pass without checking anything. `cargo test` names the files of your module that a package's tests looked for and didn't find.
 
 The output folder can be inside a Go module. go2rust then writes a `go.mod` there, so that Go leaves the folder out of your module.
