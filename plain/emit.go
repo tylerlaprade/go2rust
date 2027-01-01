@@ -515,6 +515,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
 		e.fn = e.Funcs[d]
+		clear(e.active)
 		e.countLoops(d.Body)
 		e.next = 0
 		out.WriteString(rules.DocMark(d.Pos()) + e.function(d) + rules.TrailingMark(d.Pos(), d.End()) + "\n")

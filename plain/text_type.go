@@ -474,7 +474,7 @@ func (e *writer) receiver(v *types.Var) string {
 	}
 	if e.sharedPointer(v.Type()) {
 		e.uses("Rc")
-		return "self: Rc<Self>"
+		return e.changeable(v) + "self: Rc<Self>"
 	}
 	return e.changeable(v) + "self"
 }

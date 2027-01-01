@@ -421,6 +421,7 @@ func (j *judge) statement(n ast.Node) {
 			}
 		}
 	case *ast.AssignStmt:
+		j.movesParameter(n)
 		for _, to := range n.Lhs {
 			if len(n.Lhs) > 1 && n.Tok == token.ASSIGN && j.addressedPlace(to) {
 				j.no(to, "a parallel assignment can write through a saved address")

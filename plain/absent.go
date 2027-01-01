@@ -237,31 +237,41 @@ func (j *judge) testedBy(cond ast.Expr, body *ast.BlockStmt, post ast.Stmt) {
 			region = append(region, later)
 		}
 		region = append(region, body)
-		last := ast.Stmt(nil)
-		if len(body.List) > 0 {
-			last = body.List[len(body.List)-1]
-		}
 		if post != nil {
-			region, last = append(region, post), post
+			region = append(region, post)
 		}
 		if !j.keepsField(at, region) {
 			continue
 		}
 		sets := j.assignedIn(region, func(x ast.Expr) bool { return j.object(x) == types.Object(at.root) })
-		if len(sets) > 1 || len(sets) == 1 && (ast.Stmt(sets[0]) != last || len(sets[0].Lhs) != 1) {
-			continue
-		}
-		if slices.ContainsFunc(j.usesOf(at, region), j.testedForNil) {
+		uses := j.usesOf(at, region)
+		if !movesOn(sets, body.List, post, uses) || slices.ContainsFunc(uses, j.testedForNil) {
 			continue
 		}
 		at.fresh = len(sets) == 1 || at.field != nil
-		for _, use := range j.usesOf(at, region) {
+		for _, use := range uses {
 			if len(sets) == 0 || ast.Unparen(sets[0].Lhs[0]) != use {
 				j.bound[use] = at
 			}
 		}
 		j.tests[one.(*ast.BinaryExpr)] = at
 	}
+}
+
+func movesOn(sets []*ast.AssignStmt, steps []ast.Stmt, post ast.Stmt, uses []ast.Expr) bool {
+	if len(sets) == 0 {
+		return true
+	}
+	set := sets[0]
+	if len(sets) > 1 || len(set.Lhs) != 1 {
+		return false
+	}
+	if ast.Stmt(set) == post {
+		return true
+	}
+	return slices.Contains(steps, ast.Stmt(set)) && !slices.ContainsFunc(uses, func(use ast.Expr) bool {
+		return use.Pos() >= set.End() || post != nil && use.Pos() >= post.Pos() && use.Pos() < post.End()
+	})
 }
 
 func (j *judge) leaves(body *ast.BlockStmt) bool {
@@ -290,7 +300,7 @@ func (j *judge) guardedIn(list []ast.Stmt, scope *types.Scope) {
 			continue
 		}
 		at := j.placeOf(place)
-		if at == nil || at.field != nil {
+		if at == nil {
 			continue
 		}
 		var region []ast.Node
@@ -305,6 +315,17 @@ func (j *judge) guardedIn(list []ast.Stmt, scope *types.Scope) {
 			j.bound[use] = at
 		}
 		sets := j.assignedIn(region, func(x ast.Expr) bool { return j.object(x) == types.Object(at.root) })
+		if at.field != nil {
+			if !j.keepsField(at, region) || !movesOn(sets, list[i+1:], nil, uses) {
+				for _, use := range uses {
+					delete(j.bound, use)
+				}
+				continue
+			}
+			at.fresh = true
+			j.guards[test] = at
+			continue
+		}
 		at.owned = at.root.Parent() == scope
 		if len(sets) > 0 && !at.owned || slices.ContainsFunc(sets, func(set *ast.AssignStmt) bool { return len(set.Lhs) != 1 || j.optional(set.Rhs[0]) }) {
 			for _, use := range uses {
@@ -345,6 +366,32 @@ func (j *judge) optional(x ast.Expr) bool {
 		return fn != nil && fn.Signature().Results().Len() == 1 && j.mayBeNil(fn.Signature().Results().At(0))
 	}
 	return j.mayBeNil(j.sharer().place(x))
+}
+
+func (j *judge) movesParameter(set *ast.AssignStmt) {
+	for i, to := range set.Lhs {
+		v, ok := j.object(to).(*types.Var)
+		if !ok || !isParameter(v) || !j.sharedPointer(v.Type()) {
+			continue
+		}
+		if j.pointsInside(v) {
+			j.no(to, "a parameter or receiver is moved to the address of something inside a list")
+		}
+		if v.Kind() != types.RecvVar {
+			continue
+		}
+		absent := true
+		if len(set.Lhs) == len(set.Rhs) {
+			absent = j.optional(set.Rhs[i])
+		} else if c, ok := ast.Unparen(set.Rhs[0]).(*ast.CallExpr); ok {
+			if fn := j.sharer().declared(c); fn != nil {
+				absent = j.mayBeNil(fn.Signature().Results().At(i))
+			}
+		}
+		if absent {
+			j.no(to, "a method's receiver is moved to a pointer that may be nil")
+		}
+	}
 }
 
 func (j *judge) sharer() *sharer { return &sharer{j.reader, j.sharing, j.TypesInfo} }
@@ -493,6 +540,9 @@ func (e *writer) foundFirst(v *ast.IfStmt) string {
 
 func (e *writer) guard(v *ast.IfStmt) string {
 	at := e.guards[v]
+	if at.field != nil {
+		return e.bindPresent(at, besideNil(e.TypesInfo, ast.Unparen(v.Cond).(*ast.BinaryExpr))) + " else " + strings.TrimSuffix(e.stmt(v.Body), "\n") + ";\n"
+	}
 	from := e.name(at.root)
 	if !at.owned && !e.refersTo(at.root) {
 		from = "&" + from

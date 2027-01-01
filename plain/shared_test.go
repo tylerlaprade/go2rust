@@ -46,6 +46,8 @@ func find(n int) *step { if n > 0 { return &step{number: n} }; return nil }
 		`func main() { s := find(1); if s != nil && s.number > 0 { fmt.Println(s.number) } }`:                                                                                             {"if let Some(s) = &s && s.number > 0"},
 		`func depth(s *step) int { n := 0; for s != nil { n++; s = s.before }; return n }; func main() { fmt.Println(depth(find(1)), depth(nil)) }`:                                       {"while let Some(step) = &s {", "s = step.before.clone()", "depth(None)"},
 		`func first(s *step) int { if s == nil { return 0 }; for s.before != nil { fmt.Println(s.number); s = s.before }; return s.number }; func main() { fmt.Println(first(find(1))) }`: {"let Some(mut s) = s else {", "while let Some(before) = &s.before {", "s = before.clone()"},
+		`func (s *step) depth() int { n := 1; for s.before != nil { s = s.before; n++ }; return n }; func main() { fmt.Println((&step{before: &step{}}).depth(), find(0) == nil) }`:       {"mut self: Rc<Self>", "while let Some(before) = &self.before {", "self = before.clone();"},
+		`func (s *step) older() int { if s.before == nil { return 0 }; s = s.before; return s.number }; func main() { fmt.Println((&step{before: &step{}}).older(), find(0) == nil) }`:    {"mut self: Rc<Self>", "let Some(before) = &self.before else {", "self = before.clone();"},
 		`func link(s *step) { s.before = nil }; func main() { s := &step{}; link(s); fmt.Println(s.before == nil) }`:                                                                      nil,
 		`func show(s *step) { fmt.Println("in"); fmt.Println(s.number) }; func main() { show(find(1)); show(nil); show(&step{}) }`:                                                        {"fn show(s: Option<&Step>)", "s.unwrap().number", "show(find(1).as_deref())", "show(None)", "show(Some(&Step {"},
 		`func even(s *step) bool { return s != nil && s.number%2 == 0 }; func main() { s := find(2); fmt.Println(even(s), s == nil || s.before == nil) }`:                                 {"fn even(s: Option<&Step>)", "s.is_some_and(|s| ", "even(s.as_deref())", "s.as_ref().is_none_or(|s| s.before.is_none())"},
@@ -76,15 +78,18 @@ func find(n int) *step { if n > 0 { return &step{number: n} }; return nil }
 
 func TestSharedRecordsThatAreRefused(t *testing.T) {
 	for source, want := range map[string]string{
-		`type link struct { next *link }; func main() { a := &link{}; a = &link{a}; a.next = a }`:                         "circle",
-		`func find() *badge { return nil }; func main() { find().size() }`:                                                "called on a pointer that may be nil",
-		`func (b *badge) none() bool { return b == nil }; func main() { b := &badge{}; c := b; fmt.Println(c.none()) }`:   "tests whether its receiver is nil",
-		`type tree struct { all []*tree }; func main() { a := &tree{}; b := &tree{[]*tree{a}}; fmt.Println(len(b.all)) }`: "linked through a list",
-		`type box struct { b badge }; func main() { x := &box{}; y := x; y.b = badge{}; x.b.count = 1; show(&y.b) }`:      "part of a shared record",
-		`type box struct { all []int }; func main() { x := &box{}; y := x; y.all = []int{1}; fmt.Println(len(x.all)) }`:   "list or map inside a shared record",
-		`type box struct { b *badge }; func main() { x := box{&badge{}}; y := x; fmt.Println(x == y) }`:                   "hold pointers are compared",
-		`func main() { b := badge{}; p := &b; fmt.Println((*badge).size(p)) }`:                                            "named without a record",
-		`func see(b badge) { p := &b; q := p; q.count = 1; show(p) }; func main() { see(badge{}) }`:                       "parameter, result or loop variable",
+		`type link struct { next *link }; func main() { a := &link{}; a = &link{a}; a.next = a }`:                                                                                 "circle",
+		`type link struct { next *link }; func (l *link) end() *link { l = l.next; return l }; func main() { a := &link{&link{}}; fmt.Println(a.end() == nil) }`:                  "receiver is moved to a pointer that may be nil",
+		`type dot struct { x int }; func (d *dot) other(dots []dot) int { d = &dots[0]; return d.x }; func main() { dots := []dot{{1}, {2}}; fmt.Println(dots[1].other(dots)) }`:  "inside a list",
+		`type dot struct { x int }; func other(d *dot, dots []dot) int { d = &dots[0]; return d.x }; func main() { dots := []dot{{1}, {2}}; fmt.Println(other(&dots[1], dots)) }`: "inside a list",
+		`func find() *badge { return nil }; func main() { find().size() }`:                                                                                                        "called on a pointer that may be nil",
+		`func (b *badge) none() bool { return b == nil }; func main() { b := &badge{}; c := b; fmt.Println(c.none()) }`:                                                           "tests whether its receiver is nil",
+		`type tree struct { all []*tree }; func main() { a := &tree{}; b := &tree{[]*tree{a}}; fmt.Println(len(b.all)) }`:                                                         "linked through a list",
+		`type box struct { b badge }; func main() { x := &box{}; y := x; y.b = badge{}; x.b.count = 1; show(&y.b) }`:                                                              "part of a shared record",
+		`type box struct { all []int }; func main() { x := &box{}; y := x; y.all = []int{1}; fmt.Println(len(x.all)) }`:                                                           "list or map inside a shared record",
+		`type box struct { b *badge }; func main() { x := box{&badge{}}; y := x; fmt.Println(x == y) }`:                                                                           "hold pointers are compared",
+		`func main() { b := badge{}; p := &b; fmt.Println((*badge).size(p)) }`:                                                                                                    "named without a record",
+		`func see(b badge) { p := &b; q := p; q.count = 1; show(p) }; func main() { see(badge{}) }`:                                                                               "parameter, result or loop variable",
 	} {
 		out := Emit(checked(t, badge+source))
 		found := false
