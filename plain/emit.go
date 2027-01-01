@@ -102,6 +102,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		e.declared = map[*types.Const]string{}
+		e.early = map[ast.Expr]string{}
 		start := len(files)
 		taken := e.itemNames()
 		for k, f := range p.Syntax {
@@ -304,6 +305,7 @@ type writer struct {
 	constants     map[*types.Const]bool
 	declared      map[*types.Const]string
 	constantDecls []constantDecl
+	early         map[ast.Expr]string
 	helpers       map[string]string
 	libraries     map[string]bool
 	borrows       map[types.Object]borrow

@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -527,11 +528,10 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
 	code := e.withInit(v, v.Init, func() string {
-		code, matched := e.matched(v)
-		if !matched {
-			code = e.chained(v)
+		if e.matches(v) {
+			return e.matched(v)
 		}
-		return code
+		return e.chained(v)
 	})
 	if name := e.target(v).Label; name != "" {
 		return e.label(name) + "{\n" + code + "}\n"
@@ -539,37 +539,35 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 	return code
 }
 
-func (e *writer) matched(v *ast.SwitchStmt) (string, bool) {
-	if v.Tag == nil || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil {
-		return "", false
+func (e *writer) matches(v *ast.SwitchStmt) bool {
+	if v.Tag == nil || len(v.Body.List) < 2 || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil {
+		return false
 	}
-	var arms strings.Builder
-	fallback := "_ => {}\n"
-	tests := 0
 	for i, s := range v.Body.List {
 		c := s.(*ast.CaseClause)
-		if fallsThrough(c) || c.List == nil && i != len(v.Body.List)-1 {
-			return "", false
+		if fallsThrough(c) || c.List == nil && i != len(v.Body.List)-1 || slices.ContainsFunc(c.List, func(x ast.Expr) bool { return e.TypesInfo.Types[x].Value == nil }) {
+			return false
 		}
+	}
+	return true
+}
+
+func (e *writer) matched(v *ast.SwitchStmt) string {
+	var arms strings.Builder
+	fallback := "_ => {}\n"
+	for _, s := range v.Body.List {
+		c := s.(*ast.CaseClause)
 		if c.List == nil {
 			fallback = rules.CommentMark(c.Pos()) + "_ => {\n" + e.statements(c.Body) + "}\n"
-			tests++
 			continue
 		}
 		var patterns []string
 		for _, x := range c.List {
-			if e.TypesInfo.Types[x].Value == nil {
-				return "", false
-			}
 			patterns = append(patterns, e.casePattern(x))
 		}
-		tests++
 		arms.WriteString(rules.CommentMark(c.Pos()) + strings.Join(patterns, " | ") + " => {\n" + e.statements(c.Body) + "}\n")
 	}
-	if tests < 2 {
-		return "", false
-	}
-	return "match " + e.tagText(v.Tag) + " {\n" + arms.String() + fallback + rules.CommentMark(v.Body.Rbrace) + "}\n", true
+	return "match " + e.tagText(v.Tag) + " {\n" + arms.String() + fallback + rules.CommentMark(v.Body.Rbrace) + "}\n"
 }
 
 func (e *writer) tagText(tag ast.Expr) string {
@@ -580,18 +578,26 @@ func (e *writer) tagText(tag ast.Expr) string {
 	return text
 }
 
-func (e *writer) readsTagInPlace(v *ast.SwitchStmt) bool {
-	choices := 0
+func caseTests(v *ast.SwitchStmt) []*ast.BinaryExpr {
+	if v.Tag == nil {
+		return nil
+	}
+	var tests []*ast.BinaryExpr
 	for _, s := range v.Body.List {
 		for _, x := range s.(*ast.CaseClause).List {
-			if e.TypesInfo.Types[x].Value == nil {
-				return false
-			}
-			choices++
+			tests = append(tests, &ast.BinaryExpr{X: v.Tag, OpPos: x.Pos(), Op: token.EQL, Y: x})
 		}
 	}
+	return tests
+}
+
+func (e *writer) readsTagInPlace(v *ast.SwitchStmt) bool {
+	tests := caseTests(v)
+	if len(tests) == 1 && !e.callsTheProgram(tests[0].Y) {
+		return true
+	}
 	_, variable := e.object(v.Tag).(*types.Var)
-	return is(e.typ(v.Tag), types.IsInteger|types.IsString) && (variable || choices == 1)
+	return (variable || e.TypesInfo.Types[v.Tag].Value != nil) && !slices.ContainsFunc(tests, func(test *ast.BinaryExpr) bool { return e.callsTheProgram(test.Y) })
 }
 
 func (e *writer) casePattern(x ast.Expr) string {
@@ -618,44 +624,49 @@ func fallsThrough(c *ast.CaseClause) bool {
 
 func (e *writer) chained(v *ast.SwitchStmt) string {
 	var pre, chain strings.Builder
-	tag := ""
-	switch {
-	case v.Tag == nil:
-	case e.readsTagInPlace(v):
-		tag = e.tagText(v.Tag)
-	default:
-		tag = e.temp("tag")
+	if v.Tag != nil && !e.readsTagInPlace(v) {
+		tag := e.temp("tag")
 		fmt.Fprintf(&pre, "let %s = %s;\n", tag, e.value(v.Tag))
+		e.early[v.Tag] = tag
+		defer delete(e.early, v.Tag)
+	}
+	tests := caseTests(v)
+	bodies := make([]string, len(v.Body.List))
+	body := func(i int) string {
+		c := v.Body.List[i].(*ast.CaseClause)
+		if bodies[i] == "" && fallsThrough(c) {
+			bodies[i] = "{\n" + e.statements(c.Body[:len(c.Body)-1]) + "}\n"
+		} else if bodies[i] == "" {
+			bodies[i] = e.statements(c.Body)
+		}
+		return bodies[i]
 	}
 	var fallback string
 	for i, s := range v.Body.List {
 		c := s.(*ast.CaseClause)
 		var choices []string
 		for _, x := range c.List {
-			value := e.expr(x)
-			if tag != "" {
-				value = "(" + tag + " == " + value + ")"
+			if v.Tag != nil {
+				x, tests = tests[0], tests[1:]
 			}
-			choices = append(choices, value)
+			choices = append(choices, e.expr(x))
 		}
-		body := "{\n"
+		code := "{\n"
 		for j := i; ; j++ {
-			next := v.Body.List[j].(*ast.CaseClause)
-			if fallsThrough(next) {
-				body += "{\n" + e.statements(next.Body[:len(next.Body)-1]) + "}\n"
-				continue
+			code += body(j)
+			if !fallsThrough(v.Body.List[j].(*ast.CaseClause)) {
+				break
 			}
-			body += e.statements(next.Body) + "}\n"
-			break
 		}
+		code += "}\n"
 		if c.List == nil {
-			fallback = body
+			fallback = code
 			continue
 		}
 		if chain.Len() != 0 {
 			chain.WriteString("else ")
 		}
-		chain.WriteString("if " + strings.Join(choices, " || ") + " " + body)
+		chain.WriteString("if " + strings.Join(choices, " || ") + " " + code)
 	}
 	if fallback != "" {
 		if chain.Len() > 0 {
@@ -675,6 +686,9 @@ const (
 )
 
 func (e *writer) borrowed(x ast.Expr) borrow {
+	if e.early[x] != "" {
+		return owned
+	}
 	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
 		return byRef
 	}
