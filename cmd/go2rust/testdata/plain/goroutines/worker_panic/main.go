@@ -3,13 +3,16 @@ package main
 import (
 	"fmt"
 	"sync"
+	"time"
 )
 
 func main() {
 	input := []int{4, 0}
 	fmt.Println("before")
 	divide(input)
-	fmt.Println("after")
+	for {
+		time.Sleep(time.Second)
+	}
 }
 
 func divide(input []int) {
@@ -23,5 +26,4 @@ func divide(input []int) {
 		}()
 	}
 	wg.Wait()
-	fmt.Println(out[0])
 }
