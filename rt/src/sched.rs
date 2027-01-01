@@ -555,10 +555,25 @@ pub enum Parked {
 pub struct ThreadPark {
     woken: Mutex<bool>,
     wake: Condvar,
+    idle: Mutex<Option<&'static Bubble>>,
+}
+
+impl ThreadPark {
+    fn idle(&self) -> MutexGuard<'_, Option<&'static Bubble>> {
+        self.idle.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn wait(&self) {
+        let mut woken = self.woken.lock().unwrap_or_else(|e| e.into_inner());
+        while !*woken {
+            woken = self.wake.wait(woken).unwrap_or_else(|e| e.into_inner());
+        }
+    }
 }
 
 this_thread! {
-    static THREAD_PARK: Arc<ThreadPark> = Arc::new(ThreadPark { woken: Mutex::new(false), wake: Condvar::new() });
+    static THREAD_PARK: Arc<ThreadPark> = Arc::new(ThreadPark { woken: Mutex::new(false), wake: Condvar::new(), idle: Mutex::new(None) });
+    static IS_A_GOROUTINE: Cell<bool> = const { Cell::new(false) };
 }
 
 /// What parks when this goroutine or thread does, to be woken by unpark.
@@ -594,10 +609,7 @@ pub(crate) fn park(guards: Guards) {
     if current().is_null() {
         let p = THREAD_PARK.with(|p| p.clone());
         drop(guards);
-        let mut woken = p.woken.lock().unwrap_or_else(|e| e.into_inner());
-        while !*woken {
-            woken = p.wake.wait(woken).unwrap_or_else(|e| e.into_inner());
-        }
+        p.wait();
     } else {
         switch_to_worker(Then::Unlock(guards));
     }
@@ -605,19 +617,36 @@ pub(crate) fn park(guards: Guards) {
 
 pub(crate) fn park_idle(guards: Guards) {
     let gp = current();
-    let Some(b) = local().bubble.get().filter(|_| !gp.is_null()) else { return park(guards) };
-    unsafe { (*gp).idle.set(Some(b)) };
+    let thread = (gp.is_null() && IS_A_GOROUTINE.with(Cell::get)).then(|| THREAD_PARK.with(|p| p.clone()));
+    let Some(b) = local().bubble.get().filter(|_| !gp.is_null() || thread.is_some()) else { return park(guards) };
+    match &thread {
+        Some(p) => *p.idle() = Some(b),
+        None => unsafe { (*gp).idle.set(Some(b)) },
+    }
     b.blocking();
     sleeping(1);
     now_blocked();
-    switch_to_worker(Then::Idle(guards, b));
+    match thread {
+        Some(p) => {
+            left_idle(guards, b);
+            p.wait();
+        }
+        None => switch_to_worker(Then::Idle(guards, b)),
+    }
+}
+
+fn left_idle(guards: Guards, b: &'static Bubble) {
+    drop(guards);
+    b.left();
+    sleeping(-1);
 }
 
 pub(crate) fn may_wake(p: &Parked) -> bool {
-    match p {
-        Parked::G(gp) => unsafe { (**gp).idle.get() }.is_none_or(|b| b.id == crate::bubble::current_id()),
-        Parked::Thread(_) => true,
-    }
+    let idle = match p {
+        Parked::G(gp) => unsafe { (**gp).idle.get() },
+        Parked::Thread(t) => *t.idle(),
+    };
+    idle.is_none_or(|b| b.id == crate::bubble::current_id())
 }
 
 /// Wakes a goroutine parked on a channel, which the caller took off the
@@ -627,6 +656,9 @@ pub(crate) fn unpark(p: Parked) {
     WEIGHT.fetch_sub(WAITER, Ordering::SeqCst);
     match p {
         Parked::Thread(t) => {
+            if let Some(b) = t.idle().take() {
+                b.woken();
+            }
             *t.woken.lock().unwrap_or_else(|e| e.into_inner()) = true;
             t.wake.notify_one();
         }
@@ -792,6 +824,34 @@ pub fn spawn(f: impl FnOnce() + Send + 'static) {
     }
     start_monitor(&mut g);
     ready(&mut g, gp);
+}
+
+#[track_caller]
+pub fn spawn_on_its_own_thread(f: impl FnOnce() + Send + 'static) {
+    let created = Created { by: StartedBy::Statement(std::panic::Location::caller()), in_goroutine: local().id.get() };
+    goroutine_started();
+    let bubble = crate::bubble::current();
+    if let Some(b) = bubble {
+        b.started();
+    }
+    let mut g = lock();
+    g.last_id += 1;
+    let id = g.last_id;
+    start_monitor(&mut g);
+    drop(g);
+    crate::gc::spawn(1 << 20, move || {
+        IS_A_GOROUTINE.with(|is| is.set(true));
+        let local = local();
+        local.bubble.set(bubble);
+        local.created.set(Some(created));
+        local.id.set(id);
+        crate::panic::run_goroutine(f);
+        if let Some(b) = bubble {
+            b.finished();
+        }
+        goroutine_finished();
+    })
+    .detach();
 }
 
 /// A goroutine that runs `f` on `stack`, or a goroutine's stack from the
@@ -982,11 +1042,7 @@ fn run_worker(first: bool) {
         match w.then.take() {
             Then::Release(guard) => drop(guard),
             Then::Unlock(guards) => drop(guards),
-            Then::Idle(guards, b) => {
-                drop(guards);
-                b.left();
-                sleeping(-1);
-            }
+            Then::Idle(guards, b) => left_idle(guards, b),
             Then::Requeue => {
                 let mut g = lock();
                 g.push(gp);

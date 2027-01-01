@@ -6,6 +6,8 @@ use windows_sys::Win32::System::IO::{CreateIoCompletionPort, GetQueuedCompletion
 use windows_sys::Win32::System::Threading::INFINITE;
 use super::internal_poll::{POLL_ERR_CLOSING, POLL_ERR_TIMEOUT, POLL_NO_ERROR};
 use crate::sched;
+use crate::func::Func;
+use crate::go::GoUnder;
 use crate::types::Uintptr;
 
 #[repr(C)]
@@ -58,7 +60,7 @@ impl PollDesc {
         POLL_NO_ERROR
     }
 
-    fn wait(&self, mode: isize, canceled: bool) -> isize {
+    fn wait(&self, mode: isize, canceled: bool, retry: i64) -> isize {
         let dir = self.direction(mode);
         sched::sleeping(1);
         let mut g = sched::lock();
@@ -71,9 +73,13 @@ impl PollDesc {
                 if status != POLL_NO_ERROR {
                     break status;
                 }
-                let at = dir.deadline.load(Ordering::Acquire);
-                if at > 0 {
-                    sched::wake_at(&mut g, at, dir.key());
+                if retry > 0 && super::nanotime() >= retry {
+                    break POLL_NO_ERROR;
+                }
+                for at in [dir.deadline.load(Ordering::Acquire), retry] {
+                    if at > 0 {
+                        sched::wake_at(&mut g, at, dir.key());
+                    }
                 }
             }
             g = sched::wait_on(g, dir.key());
@@ -135,11 +141,15 @@ pub fn runtime_pollClose(Uintptr(ctx): Uintptr) {
 }
 
 pub fn runtime_pollWait(Uintptr(ctx): Uintptr, mode: isize) -> isize {
-    desc(ctx).wait(mode, false)
+    desc(ctx).wait(mode, false, 0)
+}
+
+pub fn runtime_pollWaitWriteTimeout(Uintptr(ctx): Uintptr, timeout: i64) -> isize {
+    desc(ctx).wait(WRITE, false, super::nanotime().saturating_add(timeout))
 }
 
 pub fn runtime_pollWaitCanceled(Uintptr(ctx): Uintptr, mode: isize) {
-    desc(ctx).wait(mode, true);
+    desc(ctx).wait(mode, true, 0);
 }
 
 pub fn runtime_pollReset(Uintptr(ctx): Uintptr, mode: isize) -> isize {
@@ -170,4 +180,12 @@ pub fn runtime_pollUnblock(Uintptr(ctx): Uintptr) {
 
 pub fn runtime_isPollServerDescriptor(Uintptr(fd): Uintptr) -> bool {
     PORT.get() == Some(&fd)
+}
+
+pub fn runtime_startThread(run: Func<dyn Fn() + Send + Sync>) {
+    sched::spawn_on_its_own_thread(move || run.get()());
+}
+
+pub fn runtime_threadHandle<Handle: GoUnder<Under = usize>>() -> Handle {
+    Handle::wrap(crate::platform::thread_handle() as usize)
 }

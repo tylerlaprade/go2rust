@@ -19,7 +19,7 @@ mod symbols;
 #[cfg(go_debug)]
 pub(crate) use symbols::look_for_symbols_beside_the_program;
 mod threads;
-pub(crate) use threads::{push_running_stacks, set_stack_top, thread_registered, thread_unregistered};
+pub(crate) use threads::{push_running_stacks, set_stack_top, thread_handle, thread_registered, thread_unregistered};
 pub(crate) mod walk;
 
 pub const GOOS: &str = "windows";
