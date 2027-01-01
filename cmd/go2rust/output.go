@@ -383,24 +383,16 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		if err != nil {
 			return nil, formatter, err
 		}
-		var outcome plainOutcome
-		if saved == nil || len(tree.own) == 1 && len(tree.names) == 1 && tree.tests.none() {
-			outcome, err = plainProgram(made)
-		}
-		if err != nil {
-			return nil, formatter, err
-		}
-		if outcome.files != nil {
-			tree.plain, tree.formatter = &outcome, formatter
-			return made, formatter, nil
-		}
 		if saved == nil {
-			return nil, formatter, errors.New(outcome.reason)
-		}
-		if outcome.changed {
-			if made, formatter, err = planTree(srcDir, tree, targets); err != nil {
+			outcome, err := plainProgram(made)
+			if err != nil {
 				return nil, formatter, err
 			}
+			if outcome.files == nil {
+				return nil, formatter, errors.New(outcome.reason)
+			}
+			tree.plain, tree.formatter = &outcome, formatter
+			return made, formatter, nil
 		}
 		if err := planTrimmed(made, targets); err != nil {
 			return nil, formatter, err

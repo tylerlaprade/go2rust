@@ -445,7 +445,7 @@ func TestNoSmallProgramHidesAWarning(t *testing.T) {
 func TestHelloWorldIsFiveLines(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 	if printed, err := printedBy(t, func() error {
-		return runWhole(plainPrograms(t, "accepted")["1hello"], out, t.TempDir(), []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
+		return writeProgram(plainPrograms(t, "accepted")["1hello"], out, nil, []string{runtime.GOOS + "/" + runtime.GOARCH}, false)
 	}); err != nil {
 		t.Fatal(printed, err)
 	}
@@ -487,11 +487,10 @@ func TestProgramsThatNeedTheLibraryKeepIt(t *testing.T) {
 
 func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	for name, dir := range plainPrograms(t, "one_system") {
-		out := filepath.Join(t.TempDir(), "out")
-		if printed, err := printedBy(t, func() error { return runWhole(dir, out, savedForTests, oneOfEach, false) }); err != nil {
-			t.Fatal(printed, err)
-		}
-		if _, err := os.Stat(filepath.Join(out, "vendor")); err != nil {
+		_, err := printedBy(t, func() error {
+			return writeProgram(dir, filepath.Join(t.TempDir(), "out"), nil, oneOfEach, false)
+		})
+		if err == nil || !strings.Contains(err.Error(), "the program needs different Rust on different systems") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -528,20 +527,6 @@ func TestPlainProgramKeepsGoSettings(t *testing.T) {
 				t.Errorf("it says %v, not %q", err, test.why)
 			}
 		})
-	}
-}
-
-func TestAProgramWithItsOwnSettingsKeepsTheLibrary(t *testing.T) {
-	src := writeModule(t, map[string]string{
-		"go.mod":  "module example.org/settings\n\ngo 1.27\n\ngodebug panicnil=1\n",
-		"main.go": "package main\n\nimport \"fmt\"\n\nfunc half(n int) int { return n / 2 }\n\nfunc main() { fmt.Println(half(6)) }\n",
-	})
-	out := filepath.Join(t.TempDir(), "out")
-	if printed, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
-		t.Fatal(printed, err)
-	}
-	if _, err := os.Stat(filepath.Join(out, "vendor")); err != nil {
-		t.Error(err)
 	}
 }
 
@@ -587,7 +572,7 @@ func main() {
 	comparePlain(t, programs, []plainInput{{}}, "dev")
 }
 
-func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {
+func TestTheLibraryFormHasEachGoTestOnce(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod":       "module example.org/tested\n\ngo 1.27\n",
 		"main.go":      "package main\n\nimport \"fmt\"\n\nfunc double(n int) int { return n * 2 }\n\nfunc main() { fmt.Println(double(2)) }\n",
@@ -615,7 +600,7 @@ func TestAPlainOutputKeepsWhatSomeoneChanged(t *testing.T) {
 	})
 	out := filepath.Join(t.TempDir(), "out")
 	translate := func() error {
-		_, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) })
+		_, err := printedBy(t, func() error { return writeProgram(src, out, nil, nil, false) })
 		return err
 	}
 	if err := translate(); err != nil {
@@ -688,7 +673,7 @@ func main() {
 `,
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, nil, false) }); err != nil {
 		t.Fatal(err)
 	}
 	want := `// The file starts with a comment
@@ -767,7 +752,7 @@ func main() {
 `,
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, nil, false) }); err != nil {
 		t.Fatal(err)
 	}
 	want := `
@@ -849,7 +834,7 @@ func main() {
 `,
 	})
 	out := filepath.Join(t.TempDir(), "out")
-	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+	if _, err := printedBy(t, func() error { return writeProgram(src, out, nil, nil, false) }); err != nil {
 		t.Fatal(err)
 	}
 	want := `

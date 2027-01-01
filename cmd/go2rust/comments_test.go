@@ -189,10 +189,9 @@ func TestEveryGoCommentReachesTheRust(t *testing.T) {
 }
 
 func TestCommentsShowTextDirectionCharacters(t *testing.T) {
-	program := func(start string) map[string]string {
-		return map[string]string{
-			"go.mod": "module example.org/directions\n\ngo 1.27\n",
-			"main.go": strings.NewReplacer("RIGHT", "\u202e", "LEFT", "\u2066", "END", "\u2069").Replace(`// A comment above the package with RIGHT.
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/directions\n\ngo 1.27\n",
+		"main.go": strings.NewReplacer("RIGHT", "\u202e", "LEFT", "\u2066", "END", "\u2069").Replace(`// A comment above the package with RIGHT.
 package main
 
 import "fmt"
@@ -210,20 +209,18 @@ func show(s string) {
 
 func main() {
 	// Above, with END.
-	` + start + `show(title)
+	show(title)
 	/* inside RIGHT a line */
 	if title != "" {
 		// Alone, with RIGHT and END.
 	}
 }
 `),
-		}
-	}
-	plainly := writeModule(t, program(""))
-	plainProgramsMatchGo(t, map[string]string{"directions": plainly}, "dev")
-	for kind, src := range map[string]string{"plain": plainly, "with the library": writeModule(t, program("go "))} {
+	})
+	plainProgramsMatchGo(t, map[string]string{"directions": src}, "dev")
+	for kind, saved := range map[string]*savedCrates{"plain": nil, "with the library": {dir: savedForTests}} {
 		out := filepath.Join(t.TempDir(), "out")
-		if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		if _, err := printedBy(t, func() error { return writeProgram(src, out, saved, nil, false) }); err != nil {
 			t.Fatal(err)
 		}
 		var rust strings.Builder
