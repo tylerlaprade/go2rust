@@ -356,6 +356,7 @@ func (j *judge) boxReturn(d *ast.FuncDecl, r *ast.ReturnStmt, results *types.Tup
 		return ""
 	}
 	switch {
+	case j.singleError(j.TypesInfo.TypeOf(last)):
 	case called && j.functionName(c) == "errors.New":
 		j.boxes.made[c] = true
 	case called && j.functionName(c) == "fmt.Errorf":
@@ -387,6 +388,13 @@ func (j *judge) neverRead(d *ast.FuncDecl, x ast.Expr) bool {
 	if list, ok := x.(*ast.CompositeLit); ok {
 		return len(list.Elts) == 0
 	}
+	if address, ok := x.(*ast.UnaryExpr); ok && address.Op == token.AND {
+		if v, ok := j.object(address.X).(*types.Var); ok && v.Parent() != j.Types.Scope() {
+			return true
+		}
+		_, made := ast.Unparen(address.X).(*ast.CompositeLit)
+		return made && j.neverRead(d, address.X)
+	}
 	v, ok := j.object(x).(*types.Var)
 	if !ok || v.Parent() == j.Types.Scope() {
 		return false
@@ -409,11 +417,15 @@ func (j *judge) neverRead(d *ast.FuncDecl, x ast.Expr) bool {
 func (j *judge) boxRest() {
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
+			if _, open := n.(*ast.InterfaceType); open {
+				j.notBoxed(n, "an interface may hold an error")
+			}
+			if j.failure != nil {
+				continue
+			}
 			switch n := n.(type) {
 			case *ast.FuncType:
 				j.boxType(n)
-			case *ast.InterfaceType:
-				j.notBoxed(n, "an interface may hold an error")
 			case *ast.Ident:
 				v, ok := j.TypesInfo.Defs[n].(*types.Var)
 				if ok && failure(v.Type()) && n.Name != "_" && !j.boxes.errors[v] && !j.libraryError(n) {
@@ -469,6 +481,9 @@ func (j *judge) libraryError(id *ast.Ident) bool {
 }
 
 func (e *writer) boxedType(results []string) string {
+	if e.failure != nil {
+		return "Result<" + tuple(results) + ", " + e.name(e.failure.Obj()) + ">"
+	}
 	e.helpers["error"] = "use std::error::Error;"
 	return "Result<" + tuple(results) + ", Box<dyn Error>>"
 }
@@ -482,6 +497,9 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 		return "return Ok(());\n"
 	case e.TypesInfo.Types[last].IsNil():
 		return "return Ok(" + e.returned(r.Results[0]) + ");\n"
+	}
+	if e.singleError(e.typ(last)) {
+		return "return Err(" + e.plainValue(last) + ");\n"
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
 		return "return Err(" + e.boxedText(c) + ".into());\n"
