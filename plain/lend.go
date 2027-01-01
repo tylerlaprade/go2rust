@@ -306,6 +306,11 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 				}
 				continue
 			}
+			if test, ok := x.(*ast.BinaryExpr); ok {
+				if place := besideNil(p.TypesInfo, test); place != nil {
+					see(p.TypesInfo.TypeOf(place), false)
+				}
+			}
 			if tv.IsType() {
 				see(tv.Type, l.plainMention(x))
 			} else {
@@ -534,8 +539,20 @@ func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
 		return l.reach(l.follow(pkg, p))
 	case *ast.SelectorExpr:
 		return l.reach(l.follow(pkg, id))
+	case *ast.BinaryExpr:
+		return pointerUse{fine: besideNil(l.info[pkg], p) != nil}
 	}
 	return pointerUse{}
+}
+
+func besideNil(info *types.Info, test *ast.BinaryExpr) ast.Expr {
+	switch {
+	case info.Types[test.X].IsNil():
+		return test.Y
+	case info.Types[test.Y].IsNil():
+		return test.X
+	}
+	return nil
 }
 
 func (l *lender) reach(r reach) pointerUse {

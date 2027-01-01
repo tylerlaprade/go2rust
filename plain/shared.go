@@ -5,7 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"slices"
+	"maps"
 	"strings"
 
 	"golang.org/x/tools/go/ast/astutil"
@@ -144,8 +144,8 @@ func (j *judge) checkForm(at ast.Node, v *types.Var) {
 		j.no(at, "the address of a record inside another is kept")
 	case lentForm, countedForm:
 	}
-	if j.absent[v] {
-		j.no(at, "a shared pointer may be nil")
+	if v.IsField() && leadsTo(v.Type(), v) && (borrowedList(v.Type()) != nil || j.ownerOf(v) != types.Type(pointedRecord(t))) {
+		j.no(at, "records are linked through a list or another record, which Rust would free one inside another")
 	}
 	if j.looping[v] {
 		j.no(at, "records can point to each other in a circle, which Rust would never free")
@@ -204,8 +204,10 @@ func (j *judge) addressShared(x *ast.UnaryExpr) bool {
 }
 
 func (j *judge) comparesShared(x *ast.BinaryExpr) {
-	if j.TypesInfo.Types[x.X].IsNil() && j.sharedPointer(j.TypesInfo.TypeOf(x.Y)) || j.TypesInfo.Types[x.Y].IsNil() && j.sharedPointer(j.TypesInfo.TypeOf(x.X)) {
-		j.no(x, "a shared pointer may be nil")
+	if place := besideNil(j.TypesInfo, x); place != nil && j.sharedPointer(j.TypesInfo.TypeOf(place)) {
+		if v, ok := j.object(place).(*types.Var); ok && v.Kind() == types.RecvVar {
+			j.no(x, "a method tests whether its receiver is nil")
+		}
 	}
 	if t := j.TypesInfo.TypeOf(x.X); !j.sharedPointer(t) && j.holdsCounted(t) {
 		j.no(x, "two records that hold pointers are compared")
@@ -217,6 +219,11 @@ func (j *judge) methodOfShared(sel *ast.SelectorExpr) bool {
 	return pick != nil && pick.Kind() == types.MethodExpr && j.sharedPointer(pick.Obj().(*types.Func).Signature().Recv().Type())
 }
 
+func (j *judge) methodOfNil(sel *ast.SelectorExpr) bool {
+	pick := j.TypesInfo.Selections[sel]
+	return pick != nil && pick.Kind() == types.MethodVal && j.sharedPointer(j.TypesInfo.TypeOf(sel.X)) && j.optional(sel.X)
+}
+
 func knownVariables(p *packages.Package) map[types.Object]bool {
 	known := map[types.Object]bool{}
 	for _, obj := range p.TypesInfo.Defs {
@@ -226,22 +233,34 @@ func knownVariables(p *packages.Package) map[types.Object]bool {
 }
 
 func (j *judge) adopt(known map[types.Object]bool) {
-	s := &sharer{j.reader, j.sharing, j.TypesInfo}
+	j.dropLostTests()
+	s := j.sharer()
+	absent := maps.Clone(s.absent)
+	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			s.flows(n)
+		}
+	}
+	s.absent = absent
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
 			set, ok := n.(*ast.AssignStmt)
 			if !ok || set.Tok != token.DEFINE {
 				continue
 			}
-			if slices.ContainsFunc(set.Lhs, func(x ast.Expr) bool {
-				v := j.TypesInfo.Defs[x.(*ast.Ident)]
-				return v != nil && !known[v]
-			}) {
-				s.several(set.Lhs, set.Rhs)
+			for i, x := range set.Lhs {
+				v, ok := j.TypesInfo.Defs[x.(*ast.Ident)].(*types.Var)
+				if !ok || known[v] || !j.sharedPointer(v.Type()) {
+					continue
+				}
+				if len(set.Rhs) == len(set.Lhs) {
+					s.absent[v] = j.optional(set.Rhs[i])
+				} else if c, ok := ast.Unparen(set.Rhs[0]).(*ast.CallExpr); ok {
+					s.absent[v] = j.mayBeNil(s.declared(c).Signature().Results().At(i))
+				}
 			}
 		}
 	}
-	j.spreadAbsence()
 }
 
 func (j *judge) readCells() {
@@ -340,6 +359,9 @@ func (e *writer) cellKind(t types.Type) string {
 }
 
 func (e *writer) cellRead(sel *ast.SelectorExpr) string {
+	if at := e.bound[sel]; at != nil {
+		return e.boundName(at)
+	}
 	if e.plainCell(e.typ(sel)) {
 		return e.expr(sel) + ".get()"
 	}
@@ -366,21 +388,40 @@ func (e *writer) base(x ast.Expr) string {
 	if obj := e.object(place); e.shared(obj) {
 		return e.name(obj)
 	}
-	return e.expr(place)
+	return e.certain(place, e.expr(place))
 }
 
 func (e *writer) pointed(x ast.Expr) string {
 	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && address.Op == token.AND {
 		return e.base(address.X)
 	}
-	return e.expr(x)
+	return e.certain(x, e.expr(x))
 }
 
 func (e *writer) lendPointer(x ast.Expr) string {
-	if v, ok := e.object(x).(*types.Var); ok && (e.lendsShared(v) || e.borrows[v] == byRef) {
+	if v, ok := e.object(x).(*types.Var); ok && e.bound[ast.Unparen(x)] != nil && !e.lendsShared(v) {
+		if e.bound[ast.Unparen(x)].owned {
+			return "&" + e.expr(x)
+		}
+		return e.expr(x)
+	} else if ok && (e.lendsShared(v) || e.borrows[v] == byRef) {
 		return e.name(v)
 	}
 	return "&" + e.pointed(x)
+}
+
+func (e *writer) lendTo(x ast.Expr, to *types.Var) string {
+	switch {
+	case e.TypesInfo.Types[x].IsNil():
+		return "None"
+	case !e.mayBeNil(to):
+		return e.lendPointer(x)
+	case !e.optional(x):
+		return "Some(" + e.lendPointer(x) + ")"
+	case e.lendsShared(e.variable(x)):
+		return e.expr(x)
+	}
+	return e.expr(x) + ".as_deref()"
 }
 
 func (e *writer) newPointer(x *ast.UnaryExpr) string {
@@ -399,7 +440,14 @@ func (e *writer) handsBack(x ast.Expr) string {
 	if !ok || e.borrows[v] != owned || e.sharedPointer(v.Type()) && e.form(v) != countedForm {
 		return ""
 	}
-	return e.name(v)
+	if at := e.bound[ast.Unparen(x)]; at != nil && !at.owned {
+		return ""
+	}
+	name := e.name(v)
+	if at := e.bound[ast.Unparen(x)]; at != nil {
+		name = e.boundName(at)
+	}
+	return e.wrapped(x, name)
 }
 
 func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
@@ -412,13 +460,14 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 		derives += ", PartialEq"
 	}
 	named, _ := types.Unalias(t).(*types.Named)
+	links := e.ownLinks(t)
 	var fields, methods, replace strings.Builder
 	for f := range record.Fields() {
 		access := e.visibility(f)
 		if e.fn != nil {
 			access = ""
 		}
-		key, typ := e.name(f), e.rust(f.Type())
+		key, typ := e.name(f), e.held(f)
 		if !e.cells[f] {
 			fmt.Fprintf(&fields, "%s%s: %s,\n", access, key, typ)
 			continue
@@ -428,7 +477,11 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 			fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 			continue
 		}
-		fmt.Fprintf(&replace, "self.%s.replace(other.%s.into_inner());\n", key, key)
+		taken := "into_inner"
+		if len(links) > 0 {
+			taken = "take"
+		}
+		fmt.Fprintf(&replace, "self.%s.replace(other.%s.%s());\n", key, key, taken)
 		if e.used.accessors[f] {
 			fmt.Fprintf(&methods, "%sfn %s(&self) -> %s {\nself.%s.borrow().clone()\n}\n", access, key, typ, key)
 		}
@@ -443,5 +496,5 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 	if methods.Len() > 0 {
 		code += "\nimpl " + name + " {\n" + methods.String() + "}\n"
 	}
-	return code
+	return code + e.unlinking(name, t)
 }

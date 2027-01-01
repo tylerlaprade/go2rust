@@ -22,12 +22,16 @@ func main(){ a:=Pair{1,2};p:=&a; x:=&p.X; copy:=a; *p=Pair{3,4}; *x++; fmt.Print
 	}
 }
 
-func TestRejectNilRecordPointer(t *testing.T) {
+func TestNilRecordPointerCrashes(t *testing.T) {
 	p := checked(t, `package main
 type Pair struct{ X int }
 func main(){ a:=Pair{1};p:=&a; p=nil; p.X++ }`)
-	if out := Emit(p); len(out.Refusals) == 0 {
-		t.Fatal("nil pointer needs another representation")
+	out := Emit(p)
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	if text := out.Files[0].Rust; !strings.Contains(text, "p = None") || !strings.Contains(text, "p.as_ref().unwrap().x.set(") {
+		t.Error(text)
 	}
 }
 

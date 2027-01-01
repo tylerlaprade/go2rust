@@ -83,6 +83,7 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 	}
 	j.separateNames()
 	j.planRecords()
+	j.planPresence()
 	j.checkSharing()
 	j.planLoans()
 	j.planSlices()
@@ -127,6 +128,7 @@ type judge struct {
 	readerPlan
 	filePlan
 	linePlan
+	presence
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string
@@ -327,7 +329,7 @@ func (j *judge) statement(n ast.Node) {
 		}
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
-			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && len(n.Values) == 0 {
+			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && !j.sharedPointer(v.Type()) && len(n.Values) == 0 {
 				j.no(name, "a pointer starts out nil")
 			}
 			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() && !j.sentinel(n) {
@@ -544,6 +546,8 @@ func (j *judge) expression(e ast.Expr) {
 	}
 	if sel, ok := e.(*ast.SelectorExpr); ok && j.methodOfShared(sel) {
 		j.no(e, "a shared record's method is named without a record")
+	} else if ok && j.methodOfNil(sel) {
+		j.no(e, "a method is called on a pointer that may be nil")
 	}
 	switch e := e.(type) {
 	case *ast.Ident, *ast.BasicLit, *ast.ParenExpr, *ast.SelectorExpr, *ast.CompositeLit, *ast.KeyValueExpr,

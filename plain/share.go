@@ -23,6 +23,8 @@ type sharing struct {
 	holders map[*types.Var]bool
 	cells   map[*types.Var]bool
 	looping map[*types.Var]bool
+	goal    map[ast.Expr]*types.Var
+	callers map[*types.Var]bool
 }
 
 type sharer struct {
@@ -41,7 +43,7 @@ const (
 )
 
 func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
-	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}}
+	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}, goal: map[ast.Expr]*types.Var{}, callers: map[*types.Var]bool{}}
 	for _, p := range pkgs {
 		s := &sharer{l, plan, p.TypesInfo}
 		for _, f := range p.Syntax {
@@ -84,7 +86,7 @@ func (s *sharing) spreadAbsence() {
 		v := queue[0]
 		queue = queue[1:]
 		for _, to := range s.next[v] {
-			if !s.absent[to] {
+			if !s.absent[to] && !s.callers[to] {
 				s.absent[to] = true
 				queue = append(queue, to)
 			}
@@ -168,6 +170,7 @@ func (s *sharer) flow(x ast.Expr, to *types.Var) {
 		return
 	}
 	x = ast.Unparen(x)
+	s.goal[x] = to
 	if s.info.Types[x].IsNil() {
 		s.absent[to] = s.absent[to] || s.points(to.Type()) || s.points(s.info.TypeOf(x))
 		return
@@ -307,6 +310,8 @@ func (s *sharer) flows(n ast.Node) {
 		s.arguments(v)
 	case *ast.ReturnStmt:
 		s.returned(v)
+	case *ast.BinaryExpr:
+		s.tested(besideNil(s.info, v))
 	case *ast.FuncDecl:
 		fn, ok := s.info.Defs[v.Name].(*types.Func)
 		if !ok {
@@ -317,6 +322,21 @@ func (s *sharer) flows(n ast.Node) {
 				s.zero(result.Type(), result)
 			}
 		}
+	}
+}
+
+func (s *sharer) tested(x ast.Expr) {
+	if x == nil || !s.points(s.info.TypeOf(x)) {
+		return
+	}
+	at := s.place(x)
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok {
+		if fn := s.declared(c); fn != nil && fn.Signature().Results().Len() == 1 {
+			at = fn.Signature().Results().At(0)
+		}
+	}
+	if at != nil {
+		s.absent[at] = true
 	}
 }
 
@@ -396,6 +416,7 @@ func (s *sharer) arguments(c *ast.CallExpr) {
 	}
 	sig := fn.Signature()
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && s.points(sig.Recv().Type()) {
+		s.callers[sig.Recv()] = true
 		if s.points(s.info.TypeOf(sel.X)) {
 			s.flow(sel.X, sig.Recv())
 		} else {

@@ -67,11 +67,9 @@ func TestRecordPointersThatAreKept(t *testing.T) {
 		`func main() { b := badge{}; b.name += b.title(); show(&b) }`:                                                         "another part changes",
 		`func at() int { return 0 }; func main() { all := []badge{{"a", 1}}; rename(&all[at()], all[0].name) }`:               "found by a call",
 		`func main() { all := []badge{{"a", 1}}; b := badge{}; swap(&b, &all[b.count]) }; func swap(a, b *badge) { *a = *b }`: "found by reading another record",
-		`func main() { var p *badge; fmt.Println(p == nil) }`:                                                                 "may be nil",
-		`func main() { show(nil) }`: "may be nil",
-		`func main() { f := (*badge).bump; b := badge{}; fmt.Println(f(&b)) }`:              "no rule covers",
-		`func main() { *newBadge() = badge{} }; func newBadge() *badge { return &badge{} }`: "isn't a variable",
-		`func main() { b := badge{}; f := b.bump; fmt.Println(f()) }`:                       "no rule covers",
+		`func main() { f := (*badge).bump; b := badge{}; fmt.Println(f(&b)) }`:                                                "no rule covers",
+		`func main() { *newBadge() = badge{} }; func newBadge() *badge { return &badge{} }`:                                   "isn't a variable",
+		`func main() { b := badge{}; f := b.bump; fmt.Println(f()) }`:                                                         "no rule covers",
 	} {
 		out := Emit(checked(t, badge+source))
 		found := false

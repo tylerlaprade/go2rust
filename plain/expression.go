@@ -26,7 +26,7 @@ func (e *writer) value(x ast.Expr) string {
 	if e.singleError(e.typ(x)) && e.errorDestination(x) {
 		return "Some(" + e.plainValue(x) + ")"
 	}
-	return e.plainValue(x)
+	return e.wrapped(x, e.plainValue(x))
 }
 
 func (e *writer) plainValue(x ast.Expr) string {
@@ -44,7 +44,10 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if e.borrowed(x) == textLiteral {
 		return s + ".to_string()"
 	}
-	if e.lentPointer(tv.Type) {
+	if at := e.boundAt(x); at != nil {
+		return e.passBound(x, at, s)
+	}
+	if e.lentPointer(tv.Type) || e.lendsShared(e.variable(x)) {
 		return s
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
@@ -191,6 +194,12 @@ func (e *writer) expr(x ast.Expr) string {
 	}
 	switch v := x.(type) {
 	case *ast.Ident:
+		if at := e.bound[v]; at != nil {
+			return e.boundName(at)
+		}
+		if tv.IsNil() && e.sharedPointer(tv.Type) {
+			return "None"
+		}
 		if tv.IsNil() {
 			return e.nilValue(v)
 		}
@@ -235,6 +244,9 @@ func (e *writer) expr(x ast.Expr) string {
 			}
 			return "Some(" + e.parseCause(obj.Name()) + ")"
 		}
+		if at := e.bound[v]; at != nil {
+			return e.boundName(at)
+		}
 		if e.projectedField(v) != nil {
 			return e.recordPlace(v) + ".get()"
 		}
@@ -256,7 +268,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return e.whole(v.X)
 		}
 		if e.record(e.typ(v)) || e.sharedPointer(e.typ(v.X)) {
-			return "(*" + e.pointed(v.X) + ")"
+			return "(" + e.stars(v.X) + e.pointed(v.X) + ")"
 		}
 		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
@@ -296,13 +308,11 @@ func (e *writer) expr(x ast.Expr) string {
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
 		}
-		if e.sharedPointer(e.typ(v.X)) {
-			equal := "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")"
-			e.uses("Rc")
-			if v.Op == token.NEQ {
-				return "!" + equal
-			}
-			return equal
+		if tested := e.provenChain(v); tested != "" {
+			return tested
+		}
+		if e.sharedPointer(e.typ(v.X)) || e.sharedPointer(e.typ(v.Y)) {
+			return e.comparePointers(v)
 		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
@@ -433,6 +443,9 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 				val = e.cellKind(field.Type()) + "::new(" + val + ")"
 			}
 			items = append(items, e.name(field)+": "+val)
+		}
+		if len(items) < v.NumFields() && len(e.ownLinks(t)) > 0 {
+			items = e.everyField(t, items)
 		}
 		if len(items) < v.NumFields() {
 			items = append(items, "..Default::default()")

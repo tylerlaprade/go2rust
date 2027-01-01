@@ -79,7 +79,7 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 		case e.lendsRecord(e.parameter(c, x)):
 			args[i] = e.lendRecord(x, e.parameter(c, x))
 		case e.lendsShared(e.parameter(c, x)):
-			args[i] = e.lendPointer(x)
+			args[i] = e.lendTo(x, e.parameter(c, x))
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.expr(x)
 			switch {

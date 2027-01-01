@@ -36,7 +36,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 		v := e.TypesInfo.ObjectOf(id)
 		names = append(names, e.changeable(v)+e.name(v))
-		typ := e.rust(v.Type())
+		typ := e.held(e.variable(id))
 		if e.unsigned[v] {
 			typ = "usize"
 		}

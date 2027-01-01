@@ -296,7 +296,14 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
-		cond := e.expr(v.Cond)
+		if e.guards[v] != nil {
+			return e.guard(v)
+		}
+		defer e.forgetPresent(v.Cond)
+		if found := e.foundFirst(v); found != "" {
+			return found
+		}
+		cond := e.condition(v.Cond)
 		guard := e.messageGuard(v)
 		if guard != nil {
 			cond = "let Some(" + e.name(guard) + ") = " + e.name(guard)
@@ -320,7 +327,8 @@ func (e *writer) stmt(s ast.Stmt) string {
 		t := e.target(v)
 		head := "loop"
 		if v.Cond != nil && e.scannerOf(v) == nil {
-			if value := e.expr(v.Cond); value != "true" {
+			defer e.forgetPresent(v.Cond)
+			if value := e.condition(v.Cond); value != "true" {
 				head = "while " + value
 			}
 		}

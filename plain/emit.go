@@ -455,7 +455,7 @@ func (j *judge) needsClone(t types.Type) bool {
 }
 
 func (e *writer) zero(t types.Type) string {
-	if failure(t) {
+	if failure(t) || e.sharedPointer(t) {
 		return "None"
 	}
 	if e.textOf(t) != nil {
@@ -597,7 +597,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	}
 	for v := range sig.Params().Variables() {
 		name := e.name(v)
-		typ := e.rust(v.Type())
+		typ := e.held(v)
 		switch {
 		case name == "_" || name == "":
 			name = "_"
@@ -609,6 +609,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			typ = e.reference(v) + typ
 		} else if e.lendsShared(v) {
 			typ = "&" + e.rust(v.Type().(*types.Pointer).Elem())
+			if e.mayBeNil(v) {
+				typ = "Option<" + typ + ">"
+			}
 		}
 		if e.byteText[v] {
 			typ = "&[u8]"
@@ -617,7 +620,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		} else if e.dimensions[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
-			typ = "&[" + e.rust(list.Elem()) + "]"
+			typ = "&[" + strings.TrimSuffix(strings.TrimPrefix(typ, "Vec<"), ">") + "]"
 		} else if _, ok := types.Unalias(v.Type()).(*types.Map); ok {
 			typ = "&" + typ
 		}
@@ -627,10 +630,10 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
 		} else {
-			results = append(results, e.rust(v.Type()))
+			results = append(results, e.held(v))
 		}
 		if v.Name() != "" && v.Name() != "_" {
-			locals = append(locals, "let mut "+e.name(v)+": "+e.rust(v.Type())+" = "+e.zero(v.Type())+";\n")
+			locals = append(locals, "let mut "+e.name(v)+": "+e.held(v)+" = "+e.zero(v.Type())+";\n")
 		}
 	}
 	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + "(" + strings.Join(args, ", ") + ")"
