@@ -621,7 +621,7 @@ type ending struct {
 	well   bool
 }
 
-func runsEveryCase(t *testing.T, path string) map[string]ending {
+func runsEveryCase(t *testing.T, path string, files map[string]string, asked int) map[string]ending {
 	t.Helper()
 	run := exec.Command(path)
 	run.Dir = t.TempDir()
@@ -631,16 +631,40 @@ func runsEveryCase(t *testing.T, path string) map[string]ending {
 		}
 	}
 	out, err := run.Output()
-	if err != nil {
-		t.Errorf("%s stopped early: %v", filepath.Base(path), err)
-	}
-	endings := map[string]ending{}
-	for _, one := range strings.Split(string(out), "\x1e")[1:] {
-		name, rest, _ := strings.Cut(one, "\n")
-		prints, well, _ := strings.Cut(rest, "\x1f")
-		endings[name] = ending{prints, well == "true\n"}
+	endings, last := endingsIn(string(out))
+	if err != nil || len(endings) != asked {
+		t.Errorf("%s ran %d of %d cases and stopped in %s: %s\n%s", filepath.Base(path), len(endings), asked, last, howItStopped(err), files[last+"/main.go"])
 	}
 	return endings
+}
+
+func endingsIn(out string) (endings map[string]ending, last string) {
+	endings = map[string]ending{}
+	for _, one := range strings.Split(out, "\x1e")[1:] {
+		name, rest, _ := strings.Cut(one, "\n")
+		prints, well, _ := strings.Cut(rest, "\x1f")
+		endings[name], last = ending{prints, well == "true\n"}, name
+	}
+	return endings, last
+}
+
+func howItStopped(err error) string {
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return fmt.Sprintf("%v\n%s", err, exit.Stderr)
+	}
+	return fmt.Sprint(err)
+}
+
+func TestARunThatStopsEarlyNamesItsLastCase(t *testing.T) {
+	endings, last := endingsIn("\x1ecase_0\na\n\x1ftrue\n\x1ecase_1\nb")
+	if last != "case_1" || len(endings) != 2 || endings["case_0"] != (ending{"a\n", true}) || endings["case_1"] != (ending{"b", false}) {
+		t.Errorf("stopped in %q with %v", last, endings)
+	}
+	err := &exec.ExitError{ProcessState: &os.ProcessState{}, Stderr: []byte("fatal error: x")}
+	if got := howItStopped(err); !strings.Contains(got, "fatal error: x") {
+		t.Errorf("the crash isn't shown: %q", got)
+	}
 }
 
 func TestPlainUsesOfWhatIsHeld(t *testing.T) {
@@ -934,14 +958,20 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 	if out, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	inGo, inRust := runsEveryCase(t, goBinary), runsEveryCase(t, rustBinary)
+	asked := 0
+	for i := range ids {
+		if accepted[i] {
+			asked++
+		}
+	}
+	inGo, inRust := runsEveryCase(t, goBinary, files, asked), runsEveryCase(t, rustBinary, files, asked)
 	for i, id := range ids {
 		if !accepted[i] {
 			continue
 		}
 		want, ran := inGo[id]
 		got, alsoRan := inRust[id]
-		if !ran || !alsoRan || got != want {
+		if ran && alsoRan && got != want {
 			results[i].wrong = fmt.Sprintf("Go prints %q and ends well: %t. Rust prints %q and ends well: %t.", want.prints, want.well, got.prints, got.well)
 		}
 	}
