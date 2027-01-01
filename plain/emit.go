@@ -109,6 +109,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for _, j := range judges {
 		known := knownVariables(j.Package)
 		order.Package(j.TypesInfo, j.Types, j.Syntax)
+		j.keepListsInPlace(known)
 		j.adopt(known)
 		j.readCells()
 	}
