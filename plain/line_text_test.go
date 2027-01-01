@@ -1,12 +1,17 @@
 package plain
 
 import (
+	"go/importer"
+	"go/types"
 	"strings"
 	"testing"
 )
 
 func readingLines(declarations, body string) string {
-	return "package main\nimport (\"bufio\";\"fmt\";\"os\";\"strings\")\n" + declarations + "\nfunc main(){fmt.Println(strings.TrimSpace(\" \"));file,err:=os.Open(\"in\");if err!=nil{fmt.Println(err);return};defer file.Close();lines:=bufio.NewScanner(file);for lines.Scan(){" + body + "}}"
+	if !strings.Contains(body, "lines.Scan()") {
+		body = "for lines.Scan(){" + body + "}"
+	}
+	return "package main\nimport (\"bufio\";\"fmt\";\"os\";\"strings\")\n" + declarations + "\nfunc main(){fmt.Println(strings.TrimSpace(\" \"));file,err:=os.Open(\"in\");if err!=nil{fmt.Println(err);return};defer file.Close();lines:=bufio.NewScanner(file);" + body + "}"
 }
 
 func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
@@ -19,6 +24,20 @@ func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 		{`func f(s string) string{return s}`, `fmt.Println(f(lines.Text()))`, "fn f(s: &[u8]) -> Vec<u8>"},
 		{`func f(s string) (int,string){if s==""{return 1,""};return 2,"a"+s}`, `n,line:=f(lines.Text());fmt.Println(n,line)`, `(2, [b"a", s].concat())`},
 		{`func f(s string) string{s=strings.TrimSpace(s);return s}`, `fmt.Println(f(lines.Text()))`, "s = trim_space(s);"},
+		{"", `fmt.Println("a");line:=lines.Text();fmt.Println(line)`, "for line1 in"},
+		{"", `last:="";for lines.Scan(){last=lines.Text()};fmt.Println(last)`, "last = line;"},
+		{"", `all:="";for lines.Scan(){all+=lines.Text()};fmt.Println(all)`, "all.extend_from_slice(&line);"},
+		{"", `var all strings.Builder;for lines.Scan(){all.WriteString(lines.Text())};fmt.Println(all.String())`, "all.extend_from_slice(&line);"},
+		{"", `last:="";for lines.Scan(){for range 2{last=lines.Text()}};fmt.Println(last)`, "last = line.clone();"},
+		{"", `last:="";for lines.Scan(){last=lines.Text();fmt.Println(lines.Text())};fmt.Println(last)`, "last = line.clone();"},
+		{"", `out,err:=os.Create("out");if err!=nil{return};defer out.Close();for lines.Scan(){line:=lines.Text();out.WriteString(strings.TrimSpace(line)+"\n")}`, `write_all(&[trim_space(&line), b"\n"].concat())`},
+		{"", `row:="<"+lines.Text();whole:=row+">";fmt.Println(whole)`, `[row.as_slice(), b">"].concat()`},
+		{`func f(s string) string{row:="<"+s;return row+">"}`, `fmt.Println(f(lines.Text()))`, `[row.as_slice(), b">"].concat()`},
+		{"", `line:=lines.Text();row:="a"+("bc"+line);fmt.Println(row)`, `[b"a".as_slice(), b"bc", line.as_slice()].concat()`},
+		{"", `line:=lines.Text();fmt.Println(len(line[1:]))`, "line[1..].len() as isize"},
+		{"", `line:=lines.Text();if len(line[1:])==0{fmt.Println(line)}`, "if line[1..].is_empty() {"},
+		{"", `line:=lines.Text();if len(line)<len("a"+line){fmt.Println(line)}`, `if line.len() < [b"a", line.as_slice()].concat().len() {`},
+		{"", `line:=lines.Text();fmt.Println(line[1:][2:])`, "&line[1..][2..]"},
 	} {
 		out := Emit(checked(t, readingLines(c.declarations, c.body)))
 		if len(out.Refusals) > 0 {
@@ -49,6 +68,8 @@ func TestLinesThatCannotKeepTheirBytesAreRefused(t *testing.T) {
 		{`func f(s string) (r string){r=s;return}`, `fmt.Println(f(lines.Text()))`, ""},
 		{`func f(s string) (r string){return s}`, `fmt.Println(f(lines.Text()))`, ""},
 		{`func f(s string) string{return s}`, `g:=f;fmt.Println(f(lines.Text()),g("a"))`, "a function that returns file text is used as a value"},
+		{`func f(s string) (string,bool){return s,true};func g(s string) (t string,ok bool){t,ok=f(s);return}`, `fmt.Println(g(lines.Text()))`, text},
+		{`func f(s string) (string,bool){return s,true}`, `var held any;held,ok:=f(lines.Text());fmt.Println(held,ok)`, text},
 		{`var kept string`, `kept=lines.Text();fmt.Println(kept)`, text},
 		{"", `line:=lines.Text();if strings.HasPrefix("abc",line){fmt.Println(line)}`, text},
 		{"", `line:=lines.Text();if strings.Contains(line,"a"){fmt.Println(line)}`, text},
@@ -61,6 +82,24 @@ func TestLinesThatCannotKeepTheirBytesAreRefused(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s %s: %v, want %q", c.declarations, c.body, out.Refusals, c.why)
+		}
+	}
+}
+
+func TestLinesBetweenPackagesAreRefused(t *testing.T) {
+	for _, source := range []string{
+		`package notes;import("bufio";"os");func First()string{file,err:=os.Open("in");if err!=nil{return ""};defer file.Close();lines:=bufio.NewScanner(file);for lines.Scan(){return lines.Text()};return ""}`,
+		`package notes;import("bufio";"fmt";"os";"strings");func Blank(line string)bool{return strings.TrimSpace(line)==""};func Show(){file,err:=os.Open("in");if err!=nil{return};defer file.Close();lines:=bufio.NewScanner(file);for lines.Scan(){fmt.Println(Blank(lines.Text()))}}`,
+	} {
+		own := checked(t, source)
+		call := `notes.First()`
+		if strings.Contains(source, "Blank(") {
+			call = `notes.Blank("b ")`
+		}
+		program := checkedWith(t, types.Config{Importer: withPackage{importer.Default(), own.Types}}, `package main;import("fmt";"notes");func main(){fmt.Println(`+call+`)}`)
+		out := Emit(program, own)
+		if len(out.Refusals) != 1 || !strings.Contains(out.Refusals[0].Reason, "another package's function takes or returns file text") {
+			t.Errorf("%s: %v", source, out.Refusals)
 		}
 	}
 }

@@ -237,7 +237,7 @@ func (e *writer) patternBytes(args []ast.Expr) []string {
 			return
 		}
 		flush()
-		parts = append(parts, e.byteParts(x, "&%s")...)
+		parts = append(parts, e.byteParts(x, asReference)...)
 	})
 	flush()
 	return parts

@@ -382,14 +382,17 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 	}
 	list := loop.Body.List
 	if len(reads) == 1 {
-		if first, ok := list[0].(*ast.AssignStmt); ok && first.Rhs[0] == reads[0] {
-			line := e.newLocal(reads[0])
+		if line := e.newLocal(reads[0]); line != nil && list[0] == e.parents[reads[0]] {
+			first := list[0]
 			e.ownedBytes[line] = true
 			if e.assigns(loop.Body, line) {
 				head = "mut "
 			}
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
 			return "for " + head + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+		}
+		if set, ok := e.parents[reads[0]].(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
+			e.onlyRead[reads[0]] = true
 		}
 	}
 	line := "_"

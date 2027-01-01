@@ -86,6 +86,9 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
 					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
 				}
+				if j.Types != pkg.Types && j.handlesLines(obj) {
+					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "another package's function takes or returns file text, which may contain bytes outside UTF-8"})
+				}
 			}
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
 				visible[obj] = true
@@ -123,7 +126,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, onlyRead: map[*ast.CallExpr]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -340,6 +343,7 @@ type writer struct {
 	borrows       map[types.Object]borrow
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
+	onlyRead      map[*ast.CallExpr]bool
 }
 
 func (e *writer) temp(prefix string) string {
@@ -371,6 +375,9 @@ func tuple(parts []string) string {
 func (e *writer) name(obj types.Object) string {
 	if obj == nil {
 		return "_"
+	}
+	if v, ok := obj.(*types.Var); ok && v == nil {
+		panic("the writer asks for the name of a variable that doesn't exist")
 	}
 	if e.fn != nil && obj == e.fn.Sig.Recv() {
 		return "self"

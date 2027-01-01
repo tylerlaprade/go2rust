@@ -131,11 +131,11 @@ func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
 	if text != "" {
 		return e.expr(b.X) + " " + b.Op.String() + " " + bytesLiteral(text)
 	}
-	empty := strings.TrimPrefix(e.expr(b.X), "&") + ".is_empty()"
+	place, _ := e.bytePlace(b.X)
 	if b.Op == token.NEQ {
-		return "!" + empty
+		return "!" + place + ".is_empty()"
 	}
-	return empty
+	return place + ".is_empty()"
 }
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
@@ -143,31 +143,87 @@ func (e *writer) ownsBytes(x ast.Expr) bool {
 	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Text" || e.givesLine(c))
 }
 
+type byteForm int
+
+const (
+	byteSlice byteForm = iota
+	byteList
+	bytePart
+)
+
+const asReference, asSlice = "&%s", "%s.as_slice()"
+
+func (e *writer) bytePlace(x ast.Expr) (string, byteForm) {
+	x = ast.Unparen(x)
+	switch v := x.(type) {
+	case *ast.SliceExpr:
+		low, high := "", ""
+		if v.Low != nil {
+			low = e.index(v.Low)
+		}
+		if v.High != nil {
+			high = e.index(v.High)
+		}
+		whole, _ := e.bytePlace(v.X)
+		return whole + "[" + low + ".." + high + "]", bytePart
+	case *ast.BinaryExpr:
+		return joinedBytes(e.byteParts(v, asSlice)), byteList
+	}
+	if e.ownsBytes(x) {
+		return e.expr(x), byteList
+	}
+	return e.expr(x), byteSlice
+}
+
+func (e *writer) measured(x ast.Expr) string {
+	if e.fileText(x) {
+		place, _ := e.bytePlace(x)
+		return place
+	}
+	return e.expr(x)
+}
+
+func joinedBytes(parts []string) string {
+	if len(parts) > 1 && strings.HasPrefix(parts[0], `b"`) && strings.HasPrefix(parts[1], `b"`) {
+		parts[0] += ".as_slice()"
+	}
+	return "[" + strings.Join(parts, ", ") + "].concat()"
+}
+
 func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 	if sum, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sum.Op == token.ADD && e.byteValue(x) {
 		return append(e.byteParts(sum.X, borrow), e.byteParts(sum.Y, borrow)...)
 	}
+	return []string{e.asBytes(x, borrow)}
+}
+
+func (e *writer) asBytes(x ast.Expr, borrow string) string {
+	if e.fileText(x) {
+		place, form := e.bytePlace(x)
+		switch form {
+		case byteList:
+			return fmt.Sprintf(borrow, place)
+		case bytePart:
+			return "&" + place
+		case byteSlice:
+			return place
+		}
+	}
 	s := e.expr(x)
 	switch {
 	case e.pathKind(x) != notPath:
-		s += ".as_os_str().as_encoded_bytes()"
-	case e.ownsBytes(x):
-		s = fmt.Sprintf(borrow, s)
-	case e.byteValue(x):
+		return s + ".as_os_str().as_encoded_bytes()"
 	case is(e.typ(x), types.IsString):
 		if strings.HasPrefix(s, `"`) {
-			s = textBytes(s)
-		} else {
-			s += ".as_bytes()"
+			return textBytes(s)
 		}
+		return s + ".as_bytes()"
 	case !failure(e.typ(x)):
-		s += ".to_string().as_bytes()"
-	default:
-		var d display
-		d.show(e, x, "{}")
-		s = d.write("format") + ".as_bytes()"
+		return s + ".to_string().as_bytes()"
 	}
-	return []string{s}
+	var d display
+	d.show(e, x, "{}")
+	return d.write("format") + ".as_bytes()"
 }
 
 func bytesLiteral(text string) string { return textBytes(rules.TextLiteral(text)) }
@@ -202,7 +258,7 @@ func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
 				parts = append(parts, `b" "`)
 			}
 		}
-		parts = append(parts, e.byteParts(x, "&%s")...)
+		parts = append(parts, e.byteParts(x, asReference)...)
 	}
 	if line {
 		parts = append(parts, `b"\n"`)

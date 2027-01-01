@@ -18,11 +18,33 @@ func (j *judge) lineVariable(s *ast.AssignStmt, x ast.Expr) *types.Var {
 	if len(s.Lhs) != 1 || s.Tok != token.DEFINE && s.Tok != token.ASSIGN && s.Tok != token.ADD_ASSIGN {
 		return nil
 	}
-	v, _ := j.object(s.Lhs[0]).(*types.Var)
+	return j.holdsLine(s.Lhs[0])
+}
+
+func (j *judge) holdsLine(x ast.Expr) *types.Var {
+	v, _ := j.object(x).(*types.Var)
 	if v == nil || v.Kind() == types.ResultVar || v.Parent() == j.Types.Scope() || !types.Identical(v.Type(), types.Typ[types.String]) {
 		return nil
 	}
 	return v
+}
+
+func (j *judge) handlesLines(obj types.Object) bool {
+	fn, ok := obj.(*types.Func)
+	if !ok {
+		return false
+	}
+	for v := range fn.Signature().Params().Variables() {
+		if j.byteText[v] {
+			return true
+		}
+	}
+	for v := range fn.Signature().Results().Variables() {
+		if j.byteResults[v] {
+			return true
+		}
+	}
+	return false
 }
 
 func (j *judge) lineResult(r *ast.ReturnStmt, x ast.Expr) *types.Var {
@@ -72,7 +94,7 @@ func (j *judge) linesReturned(result *types.Var, r *ast.ReturnStmt, uses map[typ
 			if ok && to.Name == "_" {
 				continue
 			}
-			if v, _ := j.object(p.Lhs[at]).(*types.Var); ok && v != nil && v.Parent() != j.Types.Scope() {
+			if v := j.holdsLine(p.Lhs[at]); ok && v != nil {
 				if !j.byteText[v] {
 					j.byteText[v] = true
 					found = append(found, uses[v]...)
@@ -205,10 +227,7 @@ func (e *writer) bindLine(left, right []ast.Expr) string {
 		e.ownedBytes[v] = true
 		value = e.ownLine(right[0])
 	default:
-		value = e.expr(right[0])
-		if e.ownsBytes(right[0]) {
-			value += ".as_slice()"
-		}
+		value = e.asBytes(right[0], asSlice)
 	}
 	return "let mut " + e.name(v) + " = " + value + ";\n"
 }
@@ -224,8 +243,6 @@ func (e *writer) outlives(x ast.Expr) bool {
 		return !e.assigns(e.fn.Node, e.object(root))
 	case *ast.CallExpr:
 		return e.functionName(root) == "bufio.Text"
-	case *ast.BinaryExpr:
-		return ast.Unparen(x) == root
 	}
 	return false
 }
@@ -241,26 +258,21 @@ func (e *writer) ownLine(x ast.Expr) string {
 	if !e.fileText(x) {
 		return e.value(x) + ".into_bytes()"
 	}
-	if c, ok := x.(*ast.CallExpr); ok && e.givesLine(c) {
-		return e.expr(x)
+	place, form := e.bytePlace(x)
+	if form != byteList {
+		return place + ".to_vec()"
 	}
-	if _, sum := x.(*ast.BinaryExpr); sum {
-		return strings.TrimPrefix(e.expr(x), "&")
+	if c, ok := x.(*ast.CallExpr); ok && !e.givesLine(c) && !e.onlyRead[c] || e.object(x) != nil {
+		return place + ".clone()"
 	}
-	if e.ownsBytes(x) {
-		return e.expr(x) + ".clone()"
-	}
-	if _, part := x.(*ast.SliceExpr); part {
-		return strings.TrimPrefix(e.expr(x), "&") + ".to_vec()"
-	}
-	return e.expr(x) + ".to_vec()"
+	return place
 }
 
 func (e *writer) storeLine(s *ast.AssignStmt) string {
 	v, x := e.object(s.Lhs[0]).(*types.Var), s.Rhs[0]
 	if s.Tok == token.ADD_ASSIGN {
 		var added strings.Builder
-		for _, part := range e.byteParts(x, "&%s") {
+		for _, part := range e.byteParts(x, asReference) {
 			added.WriteString(e.name(v) + ".extend_from_slice(" + part + ");\n")
 		}
 		return added.String()
@@ -271,7 +283,7 @@ func (e *writer) storeLine(s *ast.AssignStmt) string {
 	if value := e.TypesInfo.Types[x].Value; value != nil {
 		return e.name(v) + " = " + bytesLiteral(constant.StringVal(value)) + ";\n"
 	}
-	return e.name(v) + " = " + e.expr(x) + ";\n"
+	return e.name(v) + " = " + e.asBytes(x, asSlice) + ";\n"
 }
 
 func (e *writer) returnedLines(r *ast.ReturnStmt) string {
@@ -293,19 +305,12 @@ func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 	return "return " + tuple(values) + ";\n"
 }
 
-func (e *writer) lineSlice(x ast.Expr) string {
-	if e.ownsBytes(x) {
-		return "&" + e.expr(x)
-	}
-	return e.expr(x)
-}
-
 func (e *writer) trimSpace(c *ast.CallExpr) string {
 	if !e.fileText(c.Args[0]) {
 		return methodCall("trim")(e, c)
 	}
 	e.helpers["trim_space"] = trimSpace
-	return "trim_space(" + e.lineSlice(c.Args[0]) + ")"
+	return "trim_space(" + e.asBytes(c.Args[0], asReference) + ")"
 }
 
 func (e *writer) startsWith(c *ast.CallExpr) string { return e.testEnd(c, "starts_with") }
@@ -316,7 +321,7 @@ func (e *writer) testEnd(c *ast.CallExpr, method string) string {
 	if !e.fileText(c.Args[0]) {
 		return predicate(method)(e, c)
 	}
-	text := strings.TrimPrefix(e.expr(c.Args[0]), "&")
+	text, _ := e.bytePlace(c.Args[0])
 	return text + "." + method + "(" + bytesLiteral(constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value)) + ")"
 }
 

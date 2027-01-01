@@ -198,7 +198,7 @@ func (e *writer) lengthOf(x ast.Expr) string {
 	if e.isArgList(x) {
 		return e.library("env") + "::args_os().count()"
 	}
-	return e.expr(x) + ".len()"
+	return e.measured(x) + ".len()"
 }
 
 type scanLoop struct {

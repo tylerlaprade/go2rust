@@ -196,12 +196,7 @@ func (e *writer) removeFile(c *ast.CallExpr) string {
 
 func (e *writer) writeText(c *ast.CallExpr) string {
 	e.importsWrite()
-	parts := e.byteParts(c.Args[0], "&%s")
-	text := parts[0]
-	if len(parts) > 1 {
-		parts[0] = strings.TrimPrefix(text, "&") + ".as_slice()"
-		text = "&[" + strings.Join(parts, ", ") + "].concat()"
-	}
+	text := e.asBytes(c.Args[0], asReference)
 	return e.unread(c, e.expr(c.Fun.(*ast.SelectorExpr).X)+".write_all("+text+")")
 }
 

@@ -256,7 +256,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return e.comparedBytes(v)
 		}
 		if e.byteValue(v) {
-			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
+			return "&" + joinedBytes(e.byteParts(v, asSlice))
 		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
@@ -529,12 +529,12 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		}
 		return ""
 	}
-	list := e.expr(x.(*ast.CallExpr).Args[0])
+	list := e.measured(x.(*ast.CallExpr).Args[0])
 	if e.builtin(y) == "len" && e.TypesInfo.Types[y].Value == nil {
 		if e.isArgList(y.(*ast.CallExpr).Args[0]) {
 			return ""
 		}
-		return "(" + list + ".len() " + op.String() + " " + e.expr(y.(*ast.CallExpr).Args[0]) + ".len())"
+		return "(" + list + ".len() " + op.String() + " " + e.measured(y.(*ast.CallExpr).Args[0]) + ".len())"
 	}
 	k := e.TypesInfo.Types[y].Value
 	if k == nil || constant.Sign(k) < 0 {
