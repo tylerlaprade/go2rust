@@ -110,11 +110,15 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 		j.file(f)
 	}
 	j.callsItself()
-	slices.SortFunc(j.whys, func(a, b Refusal) int {
+	j.whys = inOrder(j.whys)
+	return j
+}
+
+func inOrder(whys []Refusal) []Refusal {
+	slices.SortFunc(whys, func(a, b Refusal) int {
 		return cmp.Or(strings.Compare(a.Position.Filename, b.Position.Filename), cmp.Compare(a.Position.Offset, b.Position.Offset), strings.Compare(a.Reason, b.Reason))
 	})
-	j.whys = slices.Compact(j.whys)
-	return j
+	return slices.Compact(whys)
 }
 
 type judge struct {

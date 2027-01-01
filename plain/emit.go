@@ -62,7 +62,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	visible := map[types.Object]bool{}
 	for _, pkg := range pkgs {
@@ -97,7 +97,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	plan := planLooks(judges)
 	var files []File
@@ -151,7 +151,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		reasons = append(reasons, j.whys...)
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	overflows := finish(files)
 	for _, f := range files {
@@ -160,7 +160,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	if len(reasons) > 0 {
-		return Translation{Refusals: reasons}
+		return Translation{Refusals: inOrder(reasons)}
 	}
 	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Random: random, GoInput: goInput, GoNotice: notice}
 }

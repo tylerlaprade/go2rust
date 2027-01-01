@@ -1,6 +1,8 @@
 package plain
 
 import (
+	"go/importer"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -16,6 +18,7 @@ func TestPaths(t *testing.T) {
 		{"a file read", home + main + `data,err:=os.ReadFile(filepath.Join(home(),"a"));if err!=nil{return};fmt.Println(len(data))}`, `std::fs::read(home().join("a"))`},
 		{"a name kept", home + main + `path:=home();fmt.Println(path);os.Remove(path)}`, "remove(&path)"},
 		{"the program's own type", home + "type PathBuf struct{n int};" + main + `fmt.Println(home(),PathBuf{1}.n)}`, "fn home() -> std::path::PathBuf {"},
+		{"a path found twice", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, "let file_path = home().join(\"a\");"},
 
 		{"a name with a separator", home + main + `fmt.Println(filepath.Join(home(),"a/b"))}`, ""},
 		{"a name with a volume", home + main + `fmt.Println(filepath.Join(home(),"c:"))}`, ""},
@@ -35,7 +38,6 @@ func TestPaths(t *testing.T) {
 		{"a width", home + main + `fmt.Printf("%900s",home())}`, ""},
 		{"a function value", home + main + `find:=home;fmt.Println(find())}`, ""},
 		{"no check", main + `program,_:=os.Executable();fmt.Println(program)}`, ""},
-		{"a path found twice", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			imports := `import("fmt";"os";"path/filepath");`
@@ -59,5 +61,18 @@ func TestPaths(t *testing.T) {
 				t.Errorf("%s isn't in\n%s", test.want, text)
 			}
 		})
+	}
+}
+
+func TestPathsFromAnotherPackageAreListedInOrder(t *testing.T) {
+	own := checked(t, `package place;import("os";"path/filepath");func Home()string{program,err:=os.Executable();if err!=nil{panic(err)};return filepath.Dir(program)}`)
+	program := checkedWith(t, withPackage{importer.Default(), own.Types}, `package main;import("fmt";"place");func main(){
+`+strings.Repeat("fmt.Println(place.Home())\n", 12)+"}")
+	var lines []int
+	for _, why := range Emit(own, program).Refusals {
+		lines = append(lines, why.Position.Line)
+	}
+	if len(lines) != 12 || !slices.IsSorted(lines) {
+		t.Errorf("the lines are %v", lines)
 	}
 }

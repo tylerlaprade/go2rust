@@ -15,6 +15,23 @@ import (
 
 func checked(t *testing.T, sources ...string) *packages.Package {
 	t.Helper()
+	return checkedWith(t, importer.Default(), sources...)
+}
+
+type withPackage struct {
+	types.Importer
+	own *types.Package
+}
+
+func (w withPackage) Import(path string) (*types.Package, error) {
+	if path == w.own.Path() {
+		return w.own, nil
+	}
+	return w.Importer.Import(path)
+}
+
+func checkedWith(t *testing.T, from types.Importer, sources ...string) *packages.Package {
+	t.Helper()
 	fs := token.NewFileSet()
 	var syntax []*ast.File
 	for i, source := range sources {
@@ -32,12 +49,12 @@ func checked(t *testing.T, sources ...string) *packages.Package {
 		Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}, Scopes: map[ast.Node]*types.Scope{}, FileVersions: map[*ast.File]string{},
 	}
-	conf := types.Config{Importer: importer.Default(), Sizes: types.SizesFor("gc", "amd64")}
+	conf := types.Config{Importer: from, Sizes: types.SizesFor("gc", "amd64")}
 	pkg, err := conf.Check(syntax[0].Name.Name, fs, syntax, info)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &packages.Package{Name: pkg.Name(), Types: pkg, TypesInfo: info, TypesSizes: conf.Sizes, Syntax: syntax, Fset: fs}
+	return &packages.Package{Name: pkg.Name(), PkgPath: pkg.Path(), Types: pkg, TypesInfo: info, TypesSizes: conf.Sizes, Syntax: syntax, Fset: fs}
 }
 
 func TestReportsEveryPlaceInSourceOrder(t *testing.T) {
