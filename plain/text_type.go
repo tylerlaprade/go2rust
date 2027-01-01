@@ -194,6 +194,9 @@ func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 
 func (p *programPlan) compares(info *types.Info, x ast.Expr) {
 	t := info.TypeOf(x)
+	for list, ok := t.Underlying().(*types.Array); ok; list, ok = t.Underlying().(*types.Array) {
+		t = list.Elem()
+	}
 	if text := p.textOf(t); text != nil {
 		text.compared = true
 	}

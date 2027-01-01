@@ -57,7 +57,7 @@ func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
 		base = ast.Unparen(s.X)
 	}
 	v, ok := e.object(base).(*types.Var)
-	if !ok || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() {
+	if !ok || field != nil && len(e.ownLinks(v.Type())) > 0 || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() {
 		return false
 	}
 	if v == e.fn.Sig.Recv() || slices.ContainsFunc(e.fn.Results, func(r *types.Var) bool { return r == v }) {

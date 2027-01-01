@@ -352,7 +352,7 @@ func (j *judge) sharer() *sharer { return &sharer{j.reader, j.sharing, j.TypesIn
 
 func (e *writer) unused(name string) string {
 	name = snakeCase(name)
-	if e.namedHere(name) || e.active[name] || slices.Contains(rustKeywords, name) {
+	if e.namedHere(name) || e.active[name] || reserved(name) {
 		return e.temp(name)
 	}
 	return name
@@ -614,7 +614,7 @@ func (e *writer) unlinking(name string, t types.Type) string {
 
 func (e *writer) linkName(name string) string {
 	name = snakeCase(unmarked(name))
-	if name == "next" || name == "rest" || slices.Contains(rustKeywords, name) {
+	if name == "next" || name == "rest" || reserved(name) {
 		return name + "_"
 	}
 	return name
