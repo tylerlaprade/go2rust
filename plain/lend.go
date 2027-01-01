@@ -665,16 +665,12 @@ func (l *lender) reach(r reach) pointerUse {
 	case r.address:
 		return pointerUse{fine: r.to != nil || r.inner, to: r.to, inner: r.inner}
 	}
-	return pointerUse{fine: true, writes: l.written(r.place) || l.deletesFrom(r.place) || l.goesThroughMutably(r.place)}
+	return pointerUse{fine: true, writes: l.written(r.place) || deletesFrom(l.info[r.pkg], l.parents[r.place], r.place) || l.goesThroughMutably(r.place)}
 }
 
-func (l *lender) deletesFrom(x ast.Expr) bool {
-	c, ok := l.parents[x].(*ast.CallExpr)
-	if !ok || c.Args[0] != x {
-		return false
-	}
-	id, ok := ast.Unparen(c.Fun).(*ast.Ident)
-	return ok && id.Name == "delete"
+func deletesFrom(info *types.Info, parent ast.Node, x ast.Expr) bool {
+	c, ok := parent.(*ast.CallExpr)
+	return ok && builtinName(info, c) == "delete" && c.Args[0] == x
 }
 
 func (l *lender) written(x ast.Expr) bool {

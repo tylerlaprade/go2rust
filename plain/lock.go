@@ -233,8 +233,8 @@ func (l *locker) readsWhileChanging(x ast.Expr, at *lockTaken) bool {
 		case *ast.IncDecStmt:
 			return found
 		case *ast.CallExpr:
-			id, ok := ast.Unparen(p.Fun).(*ast.Ident)
-			return ok && (id.Name == "append" || id.Name == "delete") && p.Args[0] == x && (found || reads(p.Args[1:]...))
+			name := builtinName(l.info, p)
+			return (name == "append" || name == "delete") && p.Args[0] == x && (found || reads(p.Args[1:]...))
 		}
 		return false
 	}
@@ -297,8 +297,7 @@ func (l *locker) changes(x ast.Expr) bool {
 		case *ast.IncDecStmt:
 			return true
 		case *ast.CallExpr:
-			id, ok := ast.Unparen(p.Fun).(*ast.Ident)
-			return ok && id.Name == "delete" && p.Args[0] == x
+			return deletesFrom(l.info, p, x)
 		}
 		return false
 	}

@@ -26,26 +26,9 @@ func somewhere(at func(list []*node, i int) bool) func(*program) bool {
 	return func(p *program) bool { return slices.ContainsFunc(p.files, within) }
 }
 
-func joined(list []*node) string {
-	var b strings.Builder
-	for _, n := range list {
-		b.WriteString(n.text + joined(n.kids))
-		if isGroup(n) {
-			b.WriteString(n.end[len(n.end)-1:])
-		}
-	}
-	return b.String()
-}
-
-func has(list []*node, text string) bool {
-	return slices.ContainsFunc(list, func(n *node) bool { return n.text == text })
-}
-
 func rangeLoop(list []*node, i int) bool {
 	return list[i].text == "for" && slices.ContainsFunc(list[i:blockIn(list, i)], func(n *node) bool { return n.text == "in" })
 }
-
-func isEquality(text string) bool { return text == "==" || text == "!=" }
 
 func isComparison(text string) bool {
 	return slices.Contains([]string{"==", "!=", "<", "<=", ">", ">="}, text)

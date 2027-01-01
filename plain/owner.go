@@ -13,11 +13,15 @@ func (j *judge) builtin(e ast.Expr) string {
 	if !ok {
 		return ""
 	}
+	return builtinName(j.TypesInfo, c)
+}
+
+func builtinName(info *types.Info, c *ast.CallExpr) string {
 	id, ok := ast.Unparen(c.Fun).(*ast.Ident)
 	if !ok {
 		return ""
 	}
-	if _, ok := j.TypesInfo.Uses[id].(*types.Builtin); !ok {
+	if _, ok := info.Uses[id].(*types.Builtin); !ok {
 		return ""
 	}
 	return id.Name

@@ -284,19 +284,8 @@ func (s *sharer) elements(list *ast.CompositeLit, to *types.Var) {
 	}
 }
 
-func (s *sharer) builtin(c *ast.CallExpr) string {
-	id, ok := ast.Unparen(c.Fun).(*ast.Ident)
-	if !ok {
-		return ""
-	}
-	if _, ok := s.info.Uses[id].(*types.Builtin); !ok {
-		return ""
-	}
-	return id.Name
-}
-
 func (s *sharer) result(c *ast.CallExpr, to *types.Var) bool {
-	switch s.builtin(c) {
+	switch builtinName(s.info, c) {
 	case "append":
 		s.flow(c.Args[0], to)
 		for _, x := range c.Args[1:] {
@@ -485,7 +474,7 @@ func (s *sharer) fields(record *ast.CompositeLit) {
 }
 
 func (s *sharer) arguments(c *ast.CallExpr) {
-	if s.builtin(c) == "make" {
+	if builtinName(s.info, c) == "make" {
 		if list := borrowedList(s.info.TypeOf(c)); list != nil {
 			s.zero(list.Elem(), nil)
 		}

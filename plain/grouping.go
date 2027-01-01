@@ -71,26 +71,6 @@ func isBoundary(n *node) bool {
 	return isAssignment(n.text) || slices.Contains(strings.Fields("; , : => .. ..= {"), n.text) || slices.Contains(keywords, n.text) && n.text != "as" && n.text != "mut"
 }
 
-func sides(list []*node, i int) (left, right []*node) {
-	own := strength(list, i)
-	start, end := i, i+1
-	for start > 0 {
-		other := strength(list, start-1)
-		if other != ungroupable && other < own || other == ungroupable && (isBoundary(list[start-1]) || strings.HasPrefix(list[start-1].text, "|")) {
-			break
-		}
-		start--
-	}
-	for end < len(list) {
-		other := strength(list, end)
-		if other != ungroupable && other <= own || isBoundary(list[end]) {
-			break
-		}
-		end++
-	}
-	return list[start:i], list[i+1 : end]
-}
-
 func weakest(list []*node) int {
 	found := whole
 	for i, n := range list {

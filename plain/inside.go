@@ -56,7 +56,7 @@ func (s *sharer) sourcesOf(x ast.Expr, result int) sources {
 	case *ast.UnaryExpr:
 		return s.sourcesBehind(s.rootVariable(v.X))
 	case *ast.CallExpr:
-		if s.builtin(v) != "" {
+		if builtinName(s.info, v) != "" {
 			return nil
 		}
 		fn := s.declared(v)
