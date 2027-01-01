@@ -117,7 +117,11 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 		{"comments", sevenInGo, rust(seven), rust(strings.Replace(seven, "    let", "    // generated control-flow boundary\n    let", 1)), []string{"lines", generated}},
 		{"padding in hello world", helloInGo, rust(hello), rust(hello + "\n#[allow(dead_code)]\nfn unused_padding(value: usize) -> usize {\n    value.wrapping_add(0)\n}\n"), []string{"tokens", "lines", "names that aren't in its Go"}},
 		{"another file", helloInGo, rust(hello), rust(hello, "sample/lib/extra.rs", hello), []string{"tokens", "lines"}},
-		{"a longer Cargo.toml", helloInGo, rust(hello), map[string]string{"sample/main.rs": hello, "sample/Cargo.toml": manifest + "\n[profile.dev]\ndebug = false\n"}, nil},
+		{"a longer Cargo.toml", helloInGo, rust(hello), map[string]string{"sample/main.rs": hello, "sample/Cargo.toml": manifest + "\n[profile.dev]\ndebug = false\n"}, []string{"lines"}},
+		{"a file of notes", helloInGo, rust(hello), rust(hello, "sample/NOTES.md", "Padding\n"), []string{"lines"}},
+		{"what Cargo locked", helloInGo, rust(hello), rust(hello, "sample/Cargo.lock", "version = 4\n"), nil},
+		{"a library's other files moved", helloInGo, rust(hello, "sample/vendor/lib/LICENSE", hello), rust(hello, "sample/vendor/other/LICENSE", hello), nil},
+		{"a library's other files, longer", helloInGo, rust(hello, "sample/vendor/lib/LICENSE", hello), rust(hello, "sample/vendor/lib/LICENSE", hello, "sample/.go2rust-files", "main.rs\n"), []string{"lines in its library's other files, where 3 are allowed"}},
 		{"a library no longer than it was", helloInGo, rust(hello, "sample/vendor/lib/a.rs", hello), rust(hello, "sample/vendor/other/b.rs", hello), nil},
 		{"a library over its limit", helloInGo, rust(hello), rust(hello, "sample/vendor/lib/a.rs", hello+hello), []string{"library lines, where 0 are allowed"}},
 	} {
@@ -130,6 +134,28 @@ func TestWhatAProgramMayNotGain(t *testing.T) {
 				t.Errorf("it gained %q, want %q", gained, test.gains)
 			}
 		})
+	}
+}
+
+func TestEveryFileOfAProgramsOwnPackagesCounts(t *testing.T) {
+	g := testGate(t)
+	base, own := t.TempDir(), t.TempDir()
+	side := &translator{outputs: base, standalone: true, cache: own}
+	write(t, base, map[string]string{"go/main.go": helloInGo})
+	write(t, base, rust(hello))
+	write(t, own, map[string]string{"lib.rs": "", "Cargo.toml": manifest})
+	p := program{name: "sample", module: filepath.Join(base, "go"), inModule: "."}
+	before, err := g.measure(side, p, []string{own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, own, map[string]string{"Cargo.toml": manifest + strings.Repeat("# Padding\n", 800)})
+	now, err := g.measure(side, p, []string{own})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now.lines != before.lines+800 || now.libraryLines != 0 || now.libraryOther != 0 {
+		t.Errorf("800 more lines made %d lines into %d, with %d and %d of library", before.lines, now.lines, now.libraryLines, now.libraryOther)
 	}
 }
 
@@ -153,6 +179,9 @@ func TestALibraryStaysUnderItsLimitOrShrinks(t *testing.T) {
 		if grown := (size{libraryLines: test.now}).growthFrom(size{libraryLines: test.was}, test.limit); (len(grown) > 0) != test.asks {
 			t.Errorf("%s: it gained %v, and it should ask: %t", test.name, grown, test.asks)
 		}
+		if grown := (size{libraryOther: test.now}).growthFrom(size{libraryOther: test.was}, test.limit*20); (len(grown) > 0) != test.asks {
+			t.Errorf("%s in its other files: it gained %v, and it should ask: %t", test.name, grown, test.asks)
+		}
 	}
 }
 
@@ -173,10 +202,10 @@ func TestAPackageFromOutsideCounts(t *testing.T) {
 		return s
 	}
 	before, now := measured(inside), measured(outside)
-	if len(before.outside) != 0 || !slices.Equal(now.outside, []string{"libc"}) || len(now.growthFrom(before, 0)) != 1 {
+	if len(before.outside) != 0 || !slices.Equal(now.outside, []string{"libc"}) || len(now.growthFrom(before, 0)) != 2 {
 		t.Errorf("%q came from outside and then %q", before.outside, now.outside)
 	}
-	if swapped := now.growthFrom(size{tokens: now.tokens, lines: now.lines, libraryLines: now.libraryLines, outside: []string{"other"}}, 0); len(swapped) != 1 {
+	if swapped := now.growthFrom(size{tokens: now.tokens, lines: now.lines, libraryLines: now.libraryLines, libraryOther: now.libraryOther, outside: []string{"other"}}, 0); len(swapped) != 1 {
 		t.Errorf("another package from outside took the place of one, and it gained %v", swapped)
 	}
 }
@@ -487,7 +516,7 @@ func TestTheGateAndWhatItJudgesAreTouchedApart(t *testing.T) {
 			}
 		}
 	}
-	for path, want := range map[string]string{"README.md": "docs", "AGENTS.md": "docs", "src/AGENTS.md": "code", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", "other": "code"} {
+	for path, want := range map[string]string{"README.md": "docs", "AGENTS.md": "docs", "src/AGENTS.md": "code", "docs/guide.md": "docs", "docs/code.go": "code", "tools/landmark": "code", "docs.md": "code", "tests/hello_world/main.go": "code", ".github/workflows/rules.yml": "code", "other": "code"} {
 		if got, err := scope([]string{path}); err != nil || got != want {
 			t.Errorf("%s: %s %v", path, got, err)
 		}
@@ -512,7 +541,7 @@ func TestWhatIsWrittenCountsEveryFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if one.tokens == 0 || two.tokens != 2*one.tokens || two.lines != 2*one.lines {
+	if one.tokens == 0 || two.tokens != 2*one.tokens || two.lines != one.lines+lines([]byte(hello)) {
 		t.Errorf("one file is %+v and the same file twice is %+v", one, two)
 	}
 }
