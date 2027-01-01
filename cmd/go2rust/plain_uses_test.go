@@ -61,6 +61,7 @@ func families() []family {
 		{prefix: "owned: ", holders: ownedHolders, uses: ownedUses, parts: ownedParts},
 		{prefix: "owner: ", holders: ownedHolders[2:], uses: boxUses, parts: ownedParts},
 		{prefix: "tree: ", holders: treeHolders, uses: treeUses, parts: treeParts},
+		{prefix: "parallel: ", holders: parallelHolders, uses: parallelUses},
 	}, lockFamilies()...)
 }
 

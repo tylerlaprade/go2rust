@@ -428,6 +428,7 @@ The tables below describe the old translator in `go/`, which is being removed.
 | └ Imported transpiled package variadic calls | ✅ |
 | └ Address-of selector fields passed as fixed variadic arguments | ✅ |
 | **`go` - Goroutines** | ✅ |
+| └ A plain program can split a [loop that fills a new list](cmd/go2rust/testdata/plain/goroutines/rows/main.go) across scoped threads. Each worker computes its own elements and the caller waits for all of them. | ✅ |
 | └ Worker pool pattern with channels | ✅ |
 | └ Method receiver captures with deferred receiver calls | ✅ |
 | └ Function-typed parameter captures | ✅ |

@@ -426,6 +426,8 @@ Type aliases/definitions, struct tags, embedding, anonymous structs (basic, func
 
 ### ✅ Phase 7: Goroutines and Concurrency (Core Complete)
 
+- ✅ Plain Rust for independent loop iterations. When a WaitGroup counts the elements of a fresh result list and the loop fills them independently, each scoped thread takes a disjoint part. Capturing the loop index requires Go 1.22 or later. Passing it as an argument works on older versions too (`goroutines/rows`, `goroutines/worker_panic`).
+
 - ✅ Assigning receives - `case x = <-ch`, `case x, ok = <-ch` and `for x = range ch` store into an existing variable, field, element or map entry, for scalar, string, struct, error and interface channels (receive_assignments added, 2026-11-26)
 - ✅ atomic.AddInt64 with any delta - a conversion such as `int64(len(words))`, a call, a field or a constant, through the same writer as the other atomic Add functions, which wraps around as Go does (atomic_add_int64_deltas added, 2026-11-26)
 - ✅ Goroutines (thread::spawn with variable capture)

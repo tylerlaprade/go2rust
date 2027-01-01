@@ -444,6 +444,9 @@ func (e *writer) counter(x ast.Expr) string {
 }
 
 func (e *writer) loop(v *ast.RangeStmt) string {
+	if plan, ok := e.parallel[v]; ok {
+		return e.parallelRows(plan)
+	}
 	if scan, ok := e.scans[v]; ok {
 		return e.eachItem(v, v.Body, e.object(v.Key), scan)
 	}

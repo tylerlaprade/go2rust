@@ -70,29 +70,29 @@ func (e *writer) countLoops(body *ast.BlockStmt) {
 	}
 }
 
-func (e *writer) stableLoop(loop *ast.ForStmt) types.Object {
+func (j *judge) stableLoop(loop *ast.ForStmt) types.Object {
 	init, ok := loop.Init.(*ast.AssignStmt)
 	if !ok || init.Tok != token.DEFINE || len(init.Lhs) != 1 {
 		return nil
 	}
-	obj := e.object(init.Lhs[0])
-	if obj == nil || !is(obj.Type(), types.IsInteger) || e.changesVariable(loop.Body, obj) {
+	obj := j.object(init.Lhs[0])
+	if obj == nil || !is(obj.Type(), types.IsInteger) || j.changesVariable(loop.Body, obj) {
 		return nil
 	}
 	post, ok := loop.Post.(*ast.IncDecStmt)
-	if !ok || post.Tok != token.INC || e.object(post.X) != obj {
+	if !ok || post.Tok != token.INC || j.object(post.X) != obj {
 		return nil
 	}
 	check, ok := loop.Cond.(*ast.BinaryExpr)
-	if !ok || e.object(check.X) != obj || check.Op != token.LSS && check.Op != token.LEQ {
+	if !ok || j.object(check.X) != obj || check.Op != token.LSS && check.Op != token.LEQ {
 		return nil
 	}
 	if check.Op == token.LEQ {
-		k := e.TypesInfo.Types[check.Y].Value
+		k := j.TypesInfo.Types[check.Y].Value
 		if k == nil {
 			return nil
 		}
-		bits := e.TypesSizes.Sizeof(obj.Type()) * 8
+		bits := j.TypesSizes.Sizeof(obj.Type()) * 8
 		if !is(obj.Type(), types.IsUnsigned) {
 			bits--
 		}
@@ -102,36 +102,36 @@ func (e *writer) stableLoop(loop *ast.ForStmt) types.Object {
 		}
 	}
 	bound := check.Y
-	if e.TypesInfo.Types[bound].Value == nil {
-		if e.builtin(bound) == "len" {
+	if j.TypesInfo.Types[bound].Value == nil {
+		if j.builtin(bound) == "len" {
 			bound = bound.(*ast.CallExpr).Args[0]
-			if e.isMap(bound) {
+			if j.isMap(bound) {
 				return nil
 			}
 		}
 		if _, field := ast.Unparen(bound).(*ast.SelectorExpr); field {
-			if !e.keepsBound(loop.Body, bound) {
+			if !j.keepsBound(loop.Body, bound) {
 				return nil
 			}
 			return obj
 		}
-		value := e.object(bound)
-		if value == nil || e.assigns(loop.Body, value) {
+		value := j.object(bound)
+		if value == nil || j.assigns(loop.Body, value) {
 			return nil
 		}
 	}
 	return obj
 }
 
-func (e *writer) keepsBound(body *ast.BlockStmt, bound ast.Expr) bool {
-	at := e.placeOf(bound)
-	if at == nil || at.field == nil || e.assigns(body, at.root) || !e.keepsField(at, []ast.Node{body}) {
+func (j *judge) keepsBound(body *ast.BlockStmt, bound ast.Expr) bool {
+	at := j.placeOf(bound)
+	if at == nil || at.field == nil || j.assigns(body, at.root) || !j.keepsField(at, []ast.Node{body}) {
 		return false
 	}
 	for n := range ast.Preorder(body) {
-		if slices.ContainsFunc(e.writes(n), func(place ast.Expr) bool {
+		if slices.ContainsFunc(j.writes(n), func(place ast.Expr) bool {
 			sel, ok := ast.Unparen(place).(*ast.SelectorExpr)
-			return ok && e.TypesInfo.Uses[sel.Sel] == types.Object(at.field)
+			return ok && j.TypesInfo.Uses[sel.Sel] == types.Object(at.field)
 		}) {
 			return false
 		}

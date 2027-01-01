@@ -18,6 +18,7 @@ type goroutine struct {
 }
 
 type goroutinePlan struct {
+	parallel      map[*ast.RangeStmt]parallelLoop
 	goroutines    map[*ast.GoStmt]goroutine
 	joins         map[ast.Stmt]bool
 	vanishes      map[ast.Node]bool
@@ -26,7 +27,7 @@ type goroutinePlan struct {
 }
 
 func (j *judge) planGoroutines() {
-	j.goroutinePlan = goroutinePlan{map[*ast.GoStmt]goroutine{}, map[ast.Stmt]bool{}, map[ast.Node]bool{}, map[types.Object]bool{}, map[types.Object]*ast.FuncDecl{}}
+	j.goroutinePlan = goroutinePlan{map[*ast.RangeStmt]parallelLoop{}, map[*ast.GoStmt]goroutine{}, map[ast.Stmt]bool{}, map[ast.Node]bool{}, map[types.Object]bool{}, map[types.Object]*ast.FuncDecl{}}
 	for _, f := range j.Syntax {
 		for _, d := range f.Decls {
 			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
@@ -35,16 +36,13 @@ func (j *judge) planGoroutines() {
 		}
 	}
 	for _, d := range j.functionDecls {
-		if d.Type.Results != nil {
-			continue
-		}
 		for n := range ast.Preorder(d.Body) {
 			block, ok := n.(*ast.BlockStmt)
 			if !ok || j.enclosing(block) != d {
 				continue
 			}
 			for i, s := range block.List {
-				if group := j.declaresGroup(s); group != nil {
+				if group := j.declaresGroup(s); group != nil && !j.parallelGroup(block, i, group) && d.Type.Results == nil {
 					j.planGroup(s, block.List[i+1:], group)
 				}
 			}

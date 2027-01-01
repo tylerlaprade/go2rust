@@ -59,6 +59,7 @@ func (g judging) run(named bool) (programPlans, []Refusal) {
 			}
 		}
 	}
+	checkParallelExits(g.judges)
 	forbidScanComparisons(g.judges)
 	forbidReadersBesideScans(g.judges)
 	plans := programPlans{logPrefix: planLog(g.judges), starts: planStarts(g.judges)}

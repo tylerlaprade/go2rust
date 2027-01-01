@@ -1,4 +1,4 @@
-37575 of 52840 programs are translated. The others are refused:
+37599 of 52910 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
@@ -3328,6 +3328,40 @@ tree: loop over branches and change
 
 tree: start from no branches
 	a record is made without its map, which stays nil
+		every way to hold it
+
+parallel: read a neighbor
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+
+parallel: call a function
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+
+parallel: use a local
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+
+parallel: write another element
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
+
+parallel: read another output
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
+
+parallel: write the input
+	a borrowed list is changed; a function written in place is kept; a worker changes something outside its own element; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
+	a borrowed list is changed; a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+		passed index, in a case that is fallen into; captured index, in a case that is fallen into
+
+parallel: print
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine that isn't waited for in the same block; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		every way to hold it
 
 lock number: shift

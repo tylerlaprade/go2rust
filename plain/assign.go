@@ -235,6 +235,9 @@ func put(place, key, value string) string {
 }
 
 func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) {
+	if name := e.kept(x); name != "" {
+		return name, ""
+	}
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		return e.expr(v), ""
