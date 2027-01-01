@@ -466,7 +466,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 		if len(items) < v.NumFields() {
 			items = append(items, "..Default::default()")
 		}
-		return "(" + e.rust(t) + " { " + strings.Join(items, ", ") + " })"
+		return "(" + e.literalPath(x, t) + " { " + strings.Join(items, ", ") + " })"
 	case *types.Map:
 		e.maps = true
 		if len(x.Elts) == 0 {
@@ -567,9 +567,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		}
 	}
 	var name, first string
-	switch f := ast.Unparen(c.Fun).(type) {
+	switch f := calledName(c).(type) {
 	case *ast.Ident:
-		name = e.name(e.TypesInfo.Uses[f])
+		name = e.name(e.TypesInfo.Uses[f]) + e.chosenTypes(c)
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
 		if e.handles[c] {
@@ -577,12 +577,12 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		}
 		if sel := e.TypesInfo.Selections[f]; sel != nil {
 			if sel.Kind() == types.MethodExpr {
-				name = e.rust(sel.Recv()) + "::" + e.name(obj)
+				name = e.typePath(sel.Recv()) + "::" + e.name(obj)
 			} else {
-				fn := obj.(*types.Func)
+				fn := declared(obj).(*types.Func)
 				receiver := e.receiverOf(c, f)
 				if e.hiddenByRust(fn) {
-					name, first = e.rust(receiverType(fn))+"::"+e.name(obj), receiver.exact
+					name, first = e.typePath(receiverType(fn))+"::"+e.name(obj), receiver.exact
 				} else {
 					name = receiver.place + "." + e.name(obj)
 				}
@@ -591,7 +591,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			if e.local[obj.Pkg().Path()] == "" {
 				return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
 			}
-			name = e.name(obj)
+			name = e.name(obj) + e.chosenTypes(c)
 		}
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))

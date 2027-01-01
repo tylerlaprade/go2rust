@@ -242,14 +242,17 @@ func (j *judge) simple(t types.Type) bool {
 		return true
 	}
 	t = types.Unalias(t)
-	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "") || n.TypeParams().Len() > 0) {
+	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "")) {
 		return false
+	}
+	if isTypeParameter(t) {
+		return true
 	}
 	switch t := t.Underlying().(type) {
 	case *types.Basic:
 		return t.Info()&(types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) != 0 && t.Kind() != types.Uintptr
 	case *types.Array:
-		return j.simple(t.Elem())
+		return j.simple(t.Elem()) && !open(t)
 	case *types.Struct:
 		for f := range t.Fields() {
 			if f.Name() == "_" || !j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type()) {
@@ -312,6 +315,8 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.GoStmt:
 		j.no(n, "it starts a goroutine")
 	case *ast.TypeSpec:
+		j.typeParameters(n.TypeParams)
+		j.genericRecord(n)
 		if _, ok := n.Type.(*ast.StructType); !ok && !n.Assign.IsValid() {
 			if _, ok := j.TypesInfo.Defs[n.Name].Type().Underlying().(*types.Struct); ok {
 				j.no(n, "a new record type is defined from another record")
@@ -328,9 +333,10 @@ func (j *judge) statement(n ast.Node) {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
-		if n.Body == nil || n.Name.Name == "init" || n.Type.TypeParams != nil {
-			j.no(n, "a function has no body, has type parameters or is init")
+		if n.Body == nil || n.Name.Name == "init" {
+			j.no(n, "a function has no body or is init")
 		}
+		j.typeParameters(n.Type.TypeParams)
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
 			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && !j.sharedPointer(v.Type()) && len(n.Values) == 0 {
@@ -559,7 +565,7 @@ func (j *judge) expression(e ast.Expr) {
 	}
 	switch e := e.(type) {
 	case *ast.Ident, *ast.BasicLit, *ast.ParenExpr, *ast.SelectorExpr, *ast.CompositeLit, *ast.KeyValueExpr,
-		*ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
+		*ast.IndexListExpr, *ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
 	case *ast.Ellipsis:
 		if _, ok := j.parents[e].(*ast.ArrayType); !ok {
 			j.no(e, "it takes any number of arguments")
@@ -627,7 +633,7 @@ func (j *judge) expression(e ast.Expr) {
 	switch {
 	case t != nil && longOfMore(t):
 		j.no(e, "a long array holds more than plain numbers")
-	case t != nil && (j.simple(t) || j.holdsList(t)) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
+	case t != nil && (j.simple(t) || j.holdsList(t)) && j.size(types.Default(t)) > 1024 && !j.tables[e]:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case j.holdsList(t):
@@ -739,6 +745,10 @@ func (j *judge) isFunction(e ast.Expr) bool {
 		return p.Fun == e
 	case *ast.SelectorExpr:
 		return p.Sel == e && j.isFunction(p)
+	case *ast.IndexExpr:
+		return p.X == e && j.isFunction(p)
+	case *ast.IndexListExpr:
+		return p.X == e && j.isFunction(p)
 	case *ast.FuncLit:
 		return p.Type == e
 	case *ast.FuncDecl:

@@ -30,7 +30,7 @@ func (j *judge) planTables() {
 				continue
 			}
 			made, ok := j.madeEmpty(id)
-			if size := j.TypesSizes.Sizeof(list); ok && size <= left {
+			if size := j.size(list); ok && size <= left {
 				left -= size
 				j.tables[id] = true
 				j.tables[made] = true

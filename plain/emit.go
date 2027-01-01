@@ -424,8 +424,13 @@ func (e *writer) rust(t types.Type) string {
 			return "Element"
 		}
 		return "Rc<Cell<isize>>"
-	case *types.Named:
+	case *types.TypeParam:
 		return e.name(v.Obj())
+	case *types.Named:
+		if v.TypeArgs().Len() == 0 {
+			return e.name(v.Obj()) + e.letters(v.TypeParams())
+		}
+		return e.name(v.Obj()) + e.filledIn(v.TypeArgs())
 	case *types.Basic:
 		if v.Info()&types.IsString != 0 {
 			return "String"
@@ -448,7 +453,7 @@ func (j *judge) needsClone(t types.Type) bool {
 	if j.copies(t) {
 		return false
 	}
-	switch v := t.Underlying().(type) {
+	switch v := declaredType(t).Underlying().(type) {
 	case *types.Basic:
 		return v.Info()&types.IsString != 0
 	case *types.Array:
@@ -609,7 +614,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		if p, ok := owner.(*types.Pointer); ok && e.sharedPointer(p) {
 			owner = p.Elem()
 		}
-		prefix = "impl " + e.rust(owner) + " {\n" + prefix
+		prefix = "impl" + e.bounds(sig.RecvTypeParams()) + " " + e.rust(owner) + " {\n" + prefix
 		args = append(args, e.receiver(sig.Recv()))
 	}
 	for v := range sig.Params().Variables() {
@@ -658,7 +663,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			locals = append(locals, "let mut "+e.name(v)+": "+e.held(v)+" = "+e.zero(v.Type())+";\n")
 		}
 	}
-	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + "(" + strings.Join(args, ", ") + ")"
+	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + e.bounds(sig.TypeParams()) + "(" + strings.Join(args, ", ") + ")"
 	if e.results.functions[sig] {
 		head += " -> Result<" + results[0] + ", Failure>"
 	} else if len(results) > 0 {

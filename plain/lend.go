@@ -68,7 +68,7 @@ func pointedRecord(t types.Type) *types.Named {
 	if !ok {
 		return nil
 	}
-	n, _ := types.Unalias(p.Elem()).(*types.Named)
+	n, _ := declaredType(p.Elem()).(*types.Named)
 	return n
 }
 
@@ -104,7 +104,7 @@ func (l *lending) lentCollection(t types.Type) bool {
 
 func (l *lender) recordPointer(t types.Type) bool {
 	n := pointedRecord(t)
-	if n == nil || !l.local[n.Obj().Pkg()] || n.Obj().Parent() != n.Obj().Pkg().Scope() || n.TypeParams().Len() > 0 {
+	if n == nil || !l.local[n.Obj().Pkg()] || n.Obj().Parent() != n.Obj().Pkg().Scope() {
 		return false
 	}
 	_, ok := n.Underlying().(*types.Struct)
@@ -252,7 +252,7 @@ func (l *lender) follow(pkg *types.Package, x ast.Expr) reach {
 				return r
 			}
 			r.promoted = r.promoted || len(pick.Index()) != 1
-			if method, ok := pick.Obj().(*types.Func); ok {
+			if method, ok := declared(pick.Obj()).(*types.Func); ok {
 				r.method, r.called = method, pick.Kind() == types.MethodVal && l.isCalled(p)
 				return r
 			}
@@ -491,7 +491,7 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 			if !ok || l.info[pkg].Selections[sel] == nil {
 				break
 			}
-			if method, ok := l.info[pkg].Selections[sel].Obj().(*types.Func); ok {
+			if method, ok := declared(l.info[pkg].Selections[sel].Obj()).(*types.Func); ok {
 				recv := method.Signature().Recv()
 				if _, pointer := recv.Type().(*types.Pointer); pointer && !l.borrowing[recv] || !l.isCalled(sel) {
 					return false
@@ -515,12 +515,12 @@ func (l *lender) onlyLent(pkg *types.Package, obj *types.Var) bool {
 }
 
 func (l *lender) called(pkg *types.Package, c *ast.CallExpr) *types.Func {
-	switch f := ast.Unparen(c.Fun).(type) {
+	switch f := calledName(c).(type) {
 	case *ast.Ident:
-		fn, _ := l.info[pkg].Uses[f].(*types.Func)
+		fn, _ := declared(l.info[pkg].Uses[f]).(*types.Func)
 		return fn
 	case *ast.SelectorExpr:
-		fn, _ := l.info[pkg].Uses[f.Sel].(*types.Func)
+		fn, _ := declared(l.info[pkg].Uses[f.Sel]).(*types.Func)
 		return fn
 	}
 	return nil
@@ -539,7 +539,7 @@ func (l *lender) argument(pkg *types.Package, x ast.Expr) *types.Var {
 		return nil
 	}
 	fn := l.called(pkg, c)
-	if fn == nil || !l.local[fn.Pkg()] || fn.Signature().TypeParams().Len() > 0 {
+	if fn == nil || !l.local[fn.Pkg()] {
 		return nil
 	}
 	return parameterOf(l.info[pkg], fn, c, x)

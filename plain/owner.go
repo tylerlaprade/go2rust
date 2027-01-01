@@ -132,7 +132,7 @@ func (j *judge) makes(c *ast.CallExpr) bool {
 	}
 	n := j.TypesInfo.Types[c.Args[1]]
 	fits := n.Value == nil && (types.Identical(n.Type, types.Typ[types.Int]) || is(n.Type, types.IsInteger) && j.TypesSizes.Sizeof(n.Type) < 8) || j.between(c.Args[1], 0, 1000000)
-	return fits && j.TypesSizes.Sizeof(list.Elem()) > 0
+	return fits && (open(list.Elem()) || j.size(list.Elem()) > 0)
 }
 
 func (j *judge) between(e ast.Expr, least, most int64) bool {

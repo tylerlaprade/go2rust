@@ -379,6 +379,79 @@ var listUses = []heldUse{
 	{"keep its address", `p := &VALUE; *p = append(*p, "y"); fmt.Println(len(VALUE))`},
 }
 
+type filling struct {
+	name, made, one, two, show string
+}
+
+var fillings = []filling{
+	{"int", "int", "1", "2", "v"},
+	{"small number", "uint8", "200", "100", "v"},
+	{"big number", "int", "9223372036854775807", "1", "v"},
+	{"fraction", "float64", "1.5", "2.25", "v > 2"},
+	{"boolean", "bool", "true", "false", "v"},
+	{"text", "string", `"a"`, `"b"`, "v"},
+	{"text type", "kind", `"a"`, `"b"`, "string(v)"},
+	{"record", "spot", "spot{1, 2}", "spot{x: 3}", "v.x"},
+	{"record with text", "tag", `tag{"a", 1}`, `tag{n: 2}`, "v.s, v.n"},
+	{"record with a pointer", "room", "room{&spot{1, 2}}", "room{}", "v.at == nil"},
+	{"record with a list", "bag", `bag{[]string{"a"}}`, "bag{}", "len(v.all)"},
+	{"pointer", "*spot", "&spot{1, 2}", "&spot{3, 4}", "v.x"},
+	{"list", "[]int", "[]int{1}", "[]int{2, 3}", "len(v)"},
+	{"array", "[2]int", "[2]int{1, 2}", "[2]int{3}", "v[0]"},
+	{"long array", "[40]int", "[40]int{1, 2}", "[40]int{3}", "v[0]"},
+	{"empty record", "none", "none{}", "none{}", "v == none{}"},
+	{"generic record", "pair[int, string]", `pair[int, string]{1, "a"}`, `pair[int, string]{b: "b"}`, "v.a, v.b"},
+}
+
+var genericParts = map[string]string{
+	"kind":    "type kind string\n\nfunc (k kind) loud() string { return string(k) }",
+	"spot":    "type spot struct{ x, y int }",
+	"tag":     "type tag struct {\n\ts string\n\tn int\n}",
+	"room":    "type room struct{ at *spot }",
+	"bag":     "type bag struct{ all []string }",
+	"none":    "type none struct{}",
+	"pair":    "type pair[A, B any] struct {\n\ta A\n\tb B\n}",
+	"turned":  "func turned[A, B any](p pair[A, B]) pair[B, A] { return pair[B, A]{p.b, p.a} }",
+	"pile":    "type pile[T any] struct {\n\tall []T\n\ttop T\n}\n\nfunc newPile[T any]() *pile[T] { return &pile[T]{all: make([]T, 0)} }\n\nfunc (p *pile[T]) put(x T) { p.all = append(p.all, x); p.top = x }\n\nfunc (p *pile[E]) take() (E, bool) {\n\tvar none E\n\tif len(p.all) == 0 {\n\t\treturn none, false\n\t}\n\tx := p.all[len(p.all)-1]\n\tp.all = p.all[:len(p.all)-1]\n\treturn x, true\n}\n\nfunc (p *pile[T]) size() int { return len(p.all) }",
+	"newPile": "type pile[T any] struct {\n\tall []T\n\ttop T\n}\n\nfunc newPile[T any]() *pile[T] { return &pile[T]{all: make([]T, 0)} }\n\nfunc (p *pile[T]) put(x T) { p.all = append(p.all, x); p.top = x }\n\nfunc (p *pile[E]) take() (E, bool) {\n\tvar none E\n\tif len(p.all) == 0 {\n\t\treturn none, false\n\t}\n\tx := p.all[len(p.all)-1]\n\tp.all = p.all[:len(p.all)-1]\n\treturn x, true\n}\n\nfunc (p *pile[T]) size() int { return len(p.all) }",
+	"fill":    "func fill[T any](p *pile[T], x T) { p.put(x); p.put(p.top) }",
+	"itself":  "func itself[T any](x T) T { return x }",
+	"twice":   "func twice[T any](x T) (T, T) { return itself(x), itself[T](x) }",
+	"last":    "func last[T any](all []T) T { return all[len(all)-1] }",
+	"filled":  "func filled[T any](x T, n int) []T {\n\tall := make([]T, n)\n\tfor i := range all {\n\t\tif i > 0 {\n\t\t\tall[i] = x\n\t\t}\n\t}\n\treturn all\n}",
+	"same":    "func same[T comparable](a, b T) bool { return a == b }",
+	"find":    "func find[T comparable](all []T, x T) int {\n\tfor i, v := range all {\n\t\tif v == x {\n\t\t\treturn i\n\t\t}\n\t}\n\treturn -1\n}",
+	"kept":    "type kept[T any] struct {\n\tv    T\n\tnext *kept[T]\n}",
+	"swap":    "func swap[T any](p *pair[T, T]) { p.a, p.b = p.b, p.a }",
+}
+
+var genericUses = []heldUse{
+	{"put and take", `p := newPile[ARG](); p.put(ONE); p.put(TWO); v, ok := p.take(); fmt.Println(ok, p.size(), SHOW)`},
+	{"take from nothing", `p := newPile[ARG](); v, ok := p.take(); fmt.Println(ok, SHOW)`},
+	{"zero record", `p := pile[ARG]{}; p.put(ONE); v := p.top; fmt.Println(len(p.all), SHOW)`},
+	{"zero value", `var p pile[ARG]; v := p.top; fmt.Println(SHOW)`},
+	{"lend", `p := newPile[ARG](); fill(p, ONE); v := p.all[1]; fmt.Println(p.size(), SHOW)`},
+	{"lend a local", `p := pile[ARG]{}; fill(&p, TWO); v := p.all[1]; fmt.Println(p.size(), SHOW)`},
+	{"share", `p := newPile[ARG](); q := p; q.put(ONE); v := p.top; fmt.Println(p.size(), SHOW)`},
+	{"copy a record", `p := pair[ARG, int]{ONE, 5}; q := p; q.a = TWO; v := p.a; fmt.Println(q.b, SHOW)`},
+	{"pass through", `v := itself(ONE); fmt.Println(SHOW)`},
+	{"pass through twice", `v, w := twice(ONE); fmt.Println(SHOW); v = w; fmt.Println(SHOW)`},
+	{"pass a local", `x := ONE; var y ARG = x; v := itself(y); fmt.Println(SHOW)`},
+	{"turn a record", `p := turned(pair[ARG, int]{ONE, 7}); v := p.b; fmt.Println(p.a, SHOW)`},
+	{"turn a keyed record", `p := turned(pair[int, ARG]{b: TWO}); v := p.a; fmt.Println(p.b, SHOW)`},
+	{"last of a list", `v := last([]ARG{ONE, TWO}); fmt.Println(SHOW)`},
+	{"last of a local list", `all := []ARG{ONE, TWO}; v := last(all); fmt.Println(len(all), SHOW)`},
+	{"fill a list", `for _, v := range filled[ARG](ONE, 3) { fmt.Println(SHOW) }`},
+	{"compare", `fmt.Println(same[ARG](ONE, ONE), same[ARG](ONE, TWO))`},
+	{"find", `fmt.Println(find([]ARG{ONE, TWO}, TWO), find([]ARG{ONE}, TWO))`},
+	{"swap in place", `p := pair[ARG, ARG]{ONE, TWO}; swap(&p); v := p.a; fmt.Println(SHOW)`},
+	{"chain", `k := &kept[ARG]{v: ONE}; k = &kept[ARG]{TWO, k}; v := k.next.v; fmt.Println(k.next.next == nil, SHOW)`},
+	{"wrap around", `v := itself(ONE); w := v; fmt.Println(SHOW); v = w; fmt.Println(SHOW)`},
+	{"nested", `p := newPile[pair[ARG, string]](); p.put(pair[ARG, string]{ONE, "k"}); v := p.top.a; fmt.Println(p.top.b, SHOW)`},
+	{"change the copy", `p := newPile[ARG](); x := ONE; p.put(x); x = TWO; v := p.top; fmt.Println(SHOW); v = x; fmt.Println(SHOW)`},
+	{"print", `fmt.Println(itself(ONE))`},
+}
+
 var toldPrograms = map[string]string{
 	"zero records in an array literal":       "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := [3]holder{{p}}\n\tfmt.Println(hs[1].b == hs[2].b, hs[0].b.count)\n}",
 	"zero records in a keyed list":           "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := []holder{2: {p}}\n\tfmt.Println(hs[0].b == hs[1].b, hs[2].b.count)\n}",
@@ -448,6 +521,12 @@ func heldCases() []heldCase {
 	for _, h := range mapHolders {
 		for _, use := range mapUses {
 			add(h.name, "map: "+use.name, fill(h, use), mapParts)
+		}
+	}
+	for _, f := range fillings {
+		for _, use := range genericUses {
+			body := strings.NewReplacer("ARG", f.made, "ONE", f.one, "TWO", f.two, "SHOW", f.show).Replace(use.body)
+			add(f.name, "generic: "+use.name, "func main() {\n\t"+body+"\n}", genericParts)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(toldPrograms)) {

@@ -575,7 +575,7 @@ func (j *judge) ownLinks(t types.Type) []*types.Var {
 	}
 	var links []*types.Var
 	for f := range record.Fields() {
-		if j.sharedPointer(f.Type()) && pointedRecord(f.Type()) == types.Unalias(t) {
+		if j.sharedPointer(f.Type()) && pointedRecord(f.Type()) == declaredType(t) {
 			links = append(links, f)
 		}
 	}
@@ -588,6 +588,7 @@ func (e *writer) unlinking(name string, t types.Type) string {
 		return ""
 	}
 	e.uses("Rc")
+	letters := e.letters(t.(*types.Named).TypeParams())
 	next := e.linkName(name)
 	change := ""
 	var own, its []string
@@ -598,7 +599,7 @@ func (e *writer) unlinking(name string, t types.Type) string {
 		own = append(own, "self."+e.name(f)+".take()")
 		its = append(its, next+"."+e.name(f)+".take()")
 	}
-	head := "\nimpl Drop for " + name + " {\nfn drop(&mut self) {\n"
+	head := "\nimpl" + letters + " Drop for " + name + letters + " {\nfn drop(&mut self) {\n"
 	if len(links) == 1 {
 		return head + "let mut next = " + own[0] + ";\nwhile let Some(" + change + next + ") = next.and_then(Rc::into_inner) {\nnext = " + its[0] + ";\n}\n}\n}\n"
 	}

@@ -74,7 +74,8 @@ func (s *scope) walk(list []*node) {
 			i = block + 1
 		case n.text == "fn":
 			open := len(s.open)
-			for _, parameter := range split(list[i+2].kids) {
+			parameters := i + slices.IndexFunc(list[i:], func(n *node) bool { return n.text == "(" })
+			for _, parameter := range split(list[parameters].kids) {
 				s.declare(parameter)
 			}
 			s.inside(list[block].kids)

@@ -205,7 +205,7 @@ func (j *judge) traceText() {
 
 func (j *judge) callee(c *ast.CallExpr) *types.Func {
 	var id *ast.Ident
-	switch v := ast.Unparen(c.Fun).(type) {
+	switch v := calledName(c).(type) {
 	case *ast.Ident:
 		id = v
 	case *ast.SelectorExpr:
@@ -213,7 +213,7 @@ func (j *judge) callee(c *ast.CallExpr) *types.Func {
 	default:
 		return nil
 	}
-	fn, _ := j.TypesInfo.Uses[id].(*types.Func)
+	fn, _ := declared(j.TypesInfo.Uses[id]).(*types.Func)
 	return fn
 }
 

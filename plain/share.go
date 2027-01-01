@@ -284,15 +284,8 @@ func (s *sharer) result(c *ast.CallExpr, to *types.Var) bool {
 }
 
 func (s *sharer) declared(c *ast.CallExpr) *types.Func {
-	x := ast.Unparen(c.Fun)
-	switch v := x.(type) {
-	case *ast.IndexExpr:
-		x = ast.Unparen(v.X)
-	case *ast.IndexListExpr:
-		x = ast.Unparen(v.X)
-	}
 	var id *ast.Ident
-	switch v := x.(type) {
+	switch v := calledName(c).(type) {
 	case *ast.Ident:
 		id = v
 	case *ast.SelectorExpr:

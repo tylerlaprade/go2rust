@@ -8,7 +8,7 @@ import (
 )
 
 func (j *judge) holdsList(t types.Type) bool {
-	if n, ok := types.Unalias(t).(*types.Named); ok && (n.Obj().Pkg() == nil || n.Obj().Pkg() != j.Types && j.local[n.Obj().Pkg().Path()] == "" || n.TypeParams().Len() > 0) {
+	if n, ok := types.Unalias(t).(*types.Named); ok && (n.Obj().Pkg() == nil || n.Obj().Pkg() != j.Types && j.local[n.Obj().Pkg().Path()] == "") {
 		return false
 	}
 	record, ok := t.Underlying().(*types.Struct)

@@ -104,6 +104,7 @@ func (j *judge) planHolders() {
 }
 
 func (j *judge) checkSharing() {
+	j.checkInstances()
 	for id, obj := range j.TypesInfo.Defs {
 		v, ok := obj.(*types.Var)
 		if !ok {
@@ -499,9 +500,9 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 		}
 		fmt.Fprintf(&methods, "%sfn replace(&self, other: Self) {\n%s}\n", prefix, replace.String())
 	}
-	code := "#[derive(" + derives + ")]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\n"
+	code := "#[derive(" + derives + ")]\n" + prefix + "struct " + name + e.letters(named.TypeParams()) + " {\n" + fields.String() + "}\n"
 	if methods.Len() > 0 {
-		code += "\nimpl " + name + " {\n" + methods.String() + "}\n"
+		code += "\nimpl" + e.bounds(named.TypeParams()) + " " + e.rust(named) + " {\n" + methods.String() + "}\n"
 	}
 	return code + e.unlinking(name, t)
 }

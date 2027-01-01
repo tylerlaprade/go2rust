@@ -1,4 +1,4 @@
-4628 of 6148 programs are translated. The others are refused:
+4875 of 6556 programs are translated. The others are refused:
 
 compare pointers
 	a pointer leads into something no rule follows
@@ -1275,6 +1275,356 @@ map: pass to read
 map: lend to read
 	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
 		map in a record
+
+generic: share
+	a list or map inside a shared record is changed; a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter
+		list
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		int; small number; big number; fraction; boolean; text; record; record with text; record with a pointer; array; generic record
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers *spot in place of a type parameter
+		pointer
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers [40]int in place of a type parameter
+		long array
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers kind in place of a type parameter
+		text type
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers none in place of a type parameter
+		empty record
+
+generic: pass a local
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use x (variable of type int) as uint8 value in variable declaration
+		small number
+	not Go: cannot use x (variable of type string) as kind value in variable declaration
+		text type
+
+generic: change the copy
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use x (variable of type int) as uint8 value in argument to p.put
+		small number
+	not Go: cannot use x (variable of type string) as kind value in argument to p.put
+		text type
+
+generic: print
+	a record that holds a list is copied or passed; it prints a bag; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	a returned list is shared; it prints a []int; no rule covers []int in place of a type parameter
+		list
+	it prints a *spot; no rule covers *spot in place of a type parameter
+		pointer
+	it prints a [2]int
+		array
+	it prints a [40]int; no rule covers [40]int in place of a type parameter
+		long array
+	it prints a float64
+		fraction
+	it prints a none; no rule covers none in place of a type parameter
+		empty record
+	it prints a pair[int, string]
+		generic record
+	it prints a room
+		record with a pointer
+	it prints a spot
+		record
+	it prints a tag
+		record with text
+
+generic: put and take
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: take from nothing
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: zero record
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type pile[bag]
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int; no rule covers the type pile[[40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: zero value
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type pile[bag]
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type pile[[40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: lend
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: lend a local
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type pile[bag]
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int; no rule covers the type pile[[40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: copy a record
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type pair[[40]int, int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: turn a record
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter; no rule covers the type pair[int, []int]
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type pair[int, bag]
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type pair[[40]int, int]; no rule covers the type pair[int, [40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: turn a keyed record
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter; no rule covers the type pair[[]int, int]
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type pair[bag, int]
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type pair[[40]int, int]; no rule covers the type pair[int, [40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: last of a list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int
+		long array
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: last of a local list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int
+		long array
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: fill a list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int
+		long array
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: compare
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: []int does not satisfy comparable
+		list
+	not Go: bag does not satisfy comparable
+		record with a list
+	two records that hold pointers are compared
+		record with a pointer
+
+generic: find
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type [][40]int
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: []int does not satisfy comparable
+		list
+	not Go: bag does not satisfy comparable
+		record with a list
+	two records that hold pointers are compared
+		record with a pointer
+
+generic: swap in place
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type pair[[40]int, [40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: chain
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type kept[[40]int]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: nested
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; no rule covers []int in place of a type parameter; no rule covers pair[[]int, string] in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers pair[bag, string] in place of a type parameter
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers pair[[40]int, string] in place of a type parameter; no rule covers the type pair[[40]int, string]
+		long array
+	no rule covers kind in place of a type parameter
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: pass through
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: pass through twice
+	a list or map is passed, copied or kept; no rule covers []int in place of a type parameter
+		list
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: wrap around
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	a shared slice is used outside its local bindings; no rule covers []int in place of a type parameter
+		list
+	no rule covers *spot in place of a type parameter
+		pointer
+	no rule covers [40]int in place of a type parameter
+		long array
+	no rule covers none in place of a type parameter
+		empty record
 
 told
 	a function returns the address of something inside a record it wasn't lent, or was lent several
