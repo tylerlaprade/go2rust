@@ -14,6 +14,8 @@ const (
 	notPath pathKind = iota
 	programPath
 	folderPath
+	systemText
+	systemFolder
 )
 
 type pathPlan struct {
@@ -32,11 +34,20 @@ func (j *judge) pathKind(x ast.Expr) pathKind {
 		return j.pathValues[j.object(v)]
 	case *ast.CallExpr:
 		switch j.functionName(v) {
+		case "os.Getenv":
+			return systemText
 		case pathDir, pathJoin:
-			if len(v.Args) > 0 && j.pathKind(v.Args[0]) != notPath {
-				return folderPath
+			if len(v.Args) == 0 {
+				return notPath
 			}
-			return notPath
+			switch j.pathKind(v.Args[0]) {
+			case notPath:
+				return notPath
+			case programPath, folderPath:
+				return folderPath
+			case systemText, systemFolder:
+				return systemFolder
+			}
 		}
 		return j.pathFunctions[j.callee(v)]
 	}
@@ -127,6 +138,9 @@ func (j *judge) returnedPath(d *ast.FuncDecl) pathKind {
 		if next == notPath {
 			return notPath
 		}
+		if kind != notPath && kind != next && (kind.fromSystem() || next.fromSystem()) {
+			return notPath
+		}
 		if kind == notPath || next < kind {
 			kind = next
 		}
@@ -165,14 +179,23 @@ func (j *judge) keepsPath(x ast.Expr) bool {
 	case *ast.ReturnStmt:
 		d, ok := j.enclosing(p).(*ast.FuncDecl)
 		return ok && j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath
+	case *ast.BinaryExpr:
+		return j.comparesSystemText(p)
 	case *ast.CallExpr:
 		name := j.functionName(p)
+		if j.textToWrite(p) != nil {
+			return j.pathKind(x) == systemText
+		}
 		return takesPath[name] || (name == pathDir || name == pathJoin) && p.Args[0] == x || j.printsText(p)
 	}
 	return false
 }
 
-func (e *writer) pathType() string {
+func (e *writer) pathType(kind pathKind) string {
+	if kind == systemText {
+		e.helpers["os_string"] = "use std::ffi::OsString;"
+		return "OsString"
+	}
 	e.helpers["path"] = "use std::path::PathBuf;"
 	return "PathBuf"
 }
@@ -192,6 +215,13 @@ func (e *writer) folderOf(c *ast.CallExpr) string {
 		e.tidies()
 		e.helpers["folder"] = textFolder
 		return "folder(" + e.lend(c, c.Args[0]) + ")"
+	}
+	if e.pathKind(c.Args[0]).fromSystem() {
+		e.tidies()
+		e.helpers["folder"] = textFolder
+		e.helpers["letters"] = letters
+		e.helpers["folder_of"] = folderOfSystemText
+		return "folder_of(" + e.pathRef(c.Args[0]) + ")"
 	}
 	e.helpers["dir"] = folderOf
 	return "dir(" + e.pathRef(c.Args[0]) + ")"

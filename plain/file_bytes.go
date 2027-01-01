@@ -85,7 +85,7 @@ func (j *judge) planBytes() {
 		case *ast.AssignStmt:
 			target = j.newLocal(x)
 		case *ast.CallExpr:
-			if j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
+			if j.textToWrite(p) != nil || j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
 				continue
 			}
 			target = j.textParameter(p, x)
@@ -128,6 +128,8 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 	}
 	s := e.expr(x)
 	switch {
+	case e.pathKind(x) == systemText:
+		s += ".as_encoded_bytes()"
 	case e.pathKind(x) != notPath:
 		s += ".as_os_str().as_encoded_bytes()"
 	case e.ownsBytes(x):

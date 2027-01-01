@@ -186,7 +186,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	case e.clock:
 		imports = append(imports, "use std::time::UNIX_EPOCH;")
 	}
-	for _, key := range []string{"write", "path", "cells"} {
+	for _, key := range []string{"write", "os_string", "path", "cells"} {
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
@@ -615,7 +615,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
 		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
-			results = append(results, e.pathType())
+			results = append(results, e.pathType(e.pathFunctions[e.TypesInfo.Defs[d.Name]]))
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}

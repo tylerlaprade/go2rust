@@ -286,7 +286,7 @@ func (e *writer) expr(x ast.Expr) string {
 			}
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
-		if is(e.typ(v.X), types.IsString) {
+		if is(e.typ(v.X), types.IsString) && !e.comparesSystemText(v) {
 			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != e.borrowed(v.Y) {
 				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
 					left += ".as_str()"

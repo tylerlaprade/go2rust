@@ -18,6 +18,9 @@ type filePlan struct {
 	scanners   map[types.Object]*ast.ForStmt
 	handles    map[ast.Node]bool
 	pathArgs   map[types.Object]bool
+
+	systemFolders bool
+
 	pathErrors map[types.Object]bool
 	byteText   map[types.Object]bool
 
@@ -96,6 +99,8 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.newWriter(c)
 	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
 		j.changesFile(c)
+	case "os.Lstat", "os.MkdirAll", "os.WriteFile":
+		j.namedFile(c)
 	case "bufio.NewScanner":
 		if j.isStandardInput(c.Args[0]) {
 			j.scansInput(c)
@@ -218,7 +223,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 }
 
 func (j *judge) bytePaths() bool {
-	return slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
+	return j.systemFolders && len(j.pathErrors) > 0 || slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
 }
 
 func (j *judge) settlePathErrors() {
