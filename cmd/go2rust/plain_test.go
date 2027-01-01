@@ -471,12 +471,46 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	}
 }
 
-func TestPlainNumbersSeededBeforeGo124(t *testing.T) {
-	src := writeModule(t, map[string]string{
-		"go.mod":  "module example.org/seeded\n\ngo 1.21\n",
-		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"math/rand\"\n\t\"time\"\n)\n\nfunc main() {\n\trand.Seed(time.Now().UnixNano())\n\tn := rand.Intn(6)\n\tfmt.Println(n >= 0, n < 6)\n}\n",
-	})
-	comparePlain(t, map[string]string{"seeded": src}, []plainInput{{}}, "dev")
+func TestPlainNumbersSeededFromTheClock(t *testing.T) {
+	programs := map[string]string{}
+	for name, version := range map[string]string{"old": "1.21", "new": "1.24"} {
+		programs[name] = writeModule(t, map[string]string{
+			"go.mod": "module example.org/" + name + "\n\ngo " + version + "\n",
+			"main.go": `package main
+
+import (
+	"fmt"
+	"math/rand"
+	"time"
+)
+
+func roll() int {
+	rand.Seed(time.Now().Unix())
+	return rand.Intn(1000000000)
+}
+
+func main() {
+	rolls := map[int]bool{}
+	for i := 0; i < 1000; i++ {
+		rolls[roll()] = true
+	}
+	fmt.Println(len(rolls) < 10, len(rolls) > 900)
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seen := map[int]bool{}
+	inside := 0
+	for i := 0; i < 1000; i++ {
+		n := r.Intn(6)
+		seen[n] = true
+		if n >= 0 && n < 6 {
+			inside++
+		}
+	}
+	fmt.Println(len(seen), inside)
+}
+`,
+		})
+	}
+	comparePlain(t, programs, []plainInput{{}}, "dev")
 }
 
 func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {

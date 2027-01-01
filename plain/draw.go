@@ -9,26 +9,85 @@ import (
 
 func (e *writer) draw(c *ast.CallExpr) string {
 	e.random = true
-	return "fastrand::isize(0.." + e.expr(c.Args[0]) + ")"
+	below := "isize(0.." + e.expr(c.Args[0]) + ")"
+	if generator := e.drawnFrom(c); generator != nil {
+		return e.expr(generator) + "." + below
+	}
+	return "fastrand::" + below
 }
 
-func (j *judge) unusedGenerator(c *ast.CallExpr) {
-	if _, unused := j.parents[c].(*ast.ExprStmt); !unused || j.functionName(c.Args[0]) != "math/rand.NewSource" {
+func (j *judge) drawnFrom(c *ast.CallExpr) ast.Expr {
+	if method, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.generators[j.object(method.X)] {
+		return method.X
+	}
+	return nil
+}
+
+func (j *judge) generator(c *ast.CallExpr) {
+	_, unused := j.parents[c].(*ast.ExprStmt)
+	v := j.newLocal(c)
+	if v == nil && !unused {
+		j.no(c, "a random generator needs its own local variable")
 		return
 	}
-	j.seedsFromClock(c, c.Args[0].(*ast.CallExpr).Args[0])
+	if j.functionName(c.Args[0]) != "math/rand.NewSource" {
+		j.no(c, "a random generator's source is made somewhere else")
+		return
+	}
+	if !j.seedsFromClock(c, c.Args[0].(*ast.CallExpr).Args[0]) || unused {
+		return
+	}
+	j.generators[v] = true
+	for id, used := range j.TypesInfo.Uses {
+		if used == v {
+			j.drawsOnly(id, v, j.running(c))
+		}
+	}
 }
 
-func (j *judge) seedsSharedNumbers(c *ast.CallExpr) {
-	if v := j.Types.GoVersion(); v == "" || version.Compare(v, "go1.24") >= 0 {
-		j.no(c, "rand.Seed does nothing from Go 1.24 on")
-	} else if !j.seedsFromClock(c, c.Args[0]) {
-		j.no(c, "the random numbers after this seed are always the same in Go")
+func (j *judge) drawsOnly(id *ast.Ident, generator types.Object, made ast.Node) {
+	method, ok := j.parents[id].(*ast.SelectorExpr)
+	var c *ast.CallExpr
+	if ok {
+		c, ok = j.parents[method].(*ast.CallExpr)
 	}
+	switch {
+	case !ok || c.Fun != method:
+		j.no(id, "a random generator is used other than by calling a method on it")
+	case method.Sel.Name != "Intn":
+		j.no(id, "no rule covers "+method.Sel.Name+" of a random generator")
+	case j.running(id) != made:
+		j.no(id, "a closure draws from a random generator")
+	case j.inPlace(c.Args[0], generator) > 0:
+		j.no(id, "a random generator is used inside its own call")
+	default:
+		j.fileMethod(c)
+	}
+}
+
+func (j *judge) running(n ast.Node) ast.Node {
+	at := j.enclosing(n)
+	for {
+		lit, ok := at.(*ast.FuncLit)
+		if !ok || !j.calledAtOnce(lit) {
+			return at
+		}
+		at = j.enclosing(j.parents[lit])
+	}
+}
+
+func (j *judge) ignoresSeeds() bool {
+	v := j.Types.GoVersion()
+	return v != "" && version.Compare(v, "go1.24") >= 0
 }
 
 func (j *judge) seedsFromClock(c *ast.CallExpr, seed ast.Expr) bool {
+	if j.TypesInfo.Types[seed].Value != nil {
+		j.no(c, "a fixed seed has no rule")
+		return false
+	}
 	if _, _, ok := j.clockSeed(seed); !ok {
+		j.no(c, "a seed needs to be the clock in seconds or nanoseconds")
 		return false
 	}
 	for n := range ast.Preorder(c) {
@@ -60,6 +119,9 @@ func (e *writer) newGenerator(c *ast.CallExpr) string {
 }
 
 func (e *writer) seedNumbers(c *ast.CallExpr) string {
+	if e.ignoresSeeds() {
+		return ""
+	}
 	return "fastrand::seed(" + e.clockReading(c.Args[0]) + ")"
 }
 

@@ -128,6 +128,7 @@ type judge struct {
 	readerPlan
 	filePlan
 	linePlan
+	generators map[types.Object]bool
 	writerPlan
 	pathPlan
 	*packages.Package

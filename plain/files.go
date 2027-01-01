@@ -85,9 +85,9 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 	case "os.Open", "os.Create":
 		j.openResult(c)
 	case "math/rand.New":
-		j.unusedGenerator(c)
+		j.generator(c)
 	case "math/rand.Seed":
-		j.seedsSharedNumbers(c)
+		j.seedsFromClock(c, c.Args[0])
 	case "bufio.NewReader":
 		j.lineReader(c)
 	case "bufio.ReadString":
@@ -162,6 +162,7 @@ func (j *judge) planFiles() {
 		keepsError:   map[types.Object]bool{},
 		scanTests:    map[*ast.IfStmt]scanTest{},
 	}
+	j.generators = map[types.Object]bool{}
 	j.linePlan = linePlan{lineReaders: map[types.Object]bool{}, lineReads: map[*ast.AssignStmt]bool{}}
 	j.writerPlan = writerPlan{map[types.Object]types.Object{}, map[types.Object]token.Pos{}, map[types.Object]bool{}, map[types.Object]string{}}
 	for _, f := range j.Syntax {
@@ -203,7 +204,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil {
+	if _, known := j.scanners[obj]; known || j.generators[obj] || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]
