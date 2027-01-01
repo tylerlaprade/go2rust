@@ -149,6 +149,14 @@ func (s *sharer) join(from, to *types.Var) {
 	s.add(b, s.from[a])
 }
 
+func listsPointers(t types.Type) bool {
+	switch t.Underlying().(type) {
+	case *types.Slice, *types.Array, *types.Map:
+		return true
+	}
+	return false
+}
+
 func (s *sharer) place(x ast.Expr) *types.Var {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
@@ -182,6 +190,9 @@ func (s *sharer) flow(x ast.Expr, to *types.Var) {
 	}
 	if from := s.place(x); from != nil {
 		s.join(from, to)
+		if listsPointers(s.info.TypeOf(x)) {
+			s.next[to] = append(s.next[to], from)
+		}
 		return
 	}
 	switch v := x.(type) {
@@ -266,6 +277,9 @@ func (s *sharer) result(c *ast.CallExpr, to *types.Var) bool {
 		return false
 	}
 	s.join(fn.Signature().Results().At(0), to)
+	if listsPointers(s.info.TypeOf(c)) {
+		s.next[to] = append(s.next[to], fn.Signature().Results().At(0))
+	}
 	return true
 }
 
@@ -309,8 +323,16 @@ func (s *sharer) flows(n ast.Node) {
 		if v.Value != nil {
 			s.flow(v.X, s.place(v.Value))
 		}
+	case *ast.IndexExpr:
+		if s.info.Types[v.X].Type == nil {
+			return
+		}
+		if m, ok := s.info.TypeOf(v.X).Underlying().(*types.Map); ok {
+			s.zero(m.Elem(), nil)
+		}
 	case *ast.CompositeLit:
 		s.fields(v)
+		s.gaps(v)
 	case *ast.CallExpr:
 		s.arguments(v)
 	case *ast.ReturnStmt:
@@ -365,6 +387,7 @@ func (s *sharer) several(names, values []ast.Expr) {
 			s.add(to, origins{unknown: true})
 		default:
 			s.join(fn.Signature().Results().At(i), to)
+			s.next[to] = append(s.next[to], fn.Signature().Results().At(i))
 			s.leads = append(s.leads, lead{s.info, c, i, to})
 		}
 	}
@@ -381,6 +404,20 @@ func (s *sharer) zero(t types.Type, at *types.Var) {
 	case *types.Struct:
 		for f := range v.Fields() {
 			s.zero(f.Type(), f.Origin())
+		}
+	}
+}
+
+func (s *sharer) gaps(list *ast.CompositeLit) {
+	keyed := slices.ContainsFunc(list.Elts, func(x ast.Expr) bool { _, ok := x.(*ast.KeyValueExpr); return ok })
+	switch v := s.info.TypeOf(list).Underlying().(type) {
+	case *types.Slice:
+		if keyed {
+			s.zero(v.Elem(), nil)
+		}
+	case *types.Array:
+		if keyed || int64(len(list.Elts)) < v.Len() {
+			s.zero(v.Elem(), nil)
 		}
 	}
 }
@@ -423,9 +460,14 @@ func (s *sharer) arguments(c *ast.CallExpr) {
 	sig := fn.Signature()
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && sig.Recv() != nil && s.points(sig.Recv().Type()) {
 		s.callers[sig.Recv()] = true
-		if s.points(s.info.TypeOf(sel.X)) {
+		switch pick := s.info.Selections[sel]; {
+		case pick != nil && len(pick.Index()) > 1:
+			if !s.borrowing[sig.Recv()] {
+				s.add(sig.Recv(), origins{inside: true})
+			}
+		case s.points(s.info.TypeOf(sel.X)):
 			s.flow(sel.X, sig.Recv())
-		} else {
+		default:
 			s.address(ast.Unparen(sel.X), sig.Recv())
 		}
 	}
@@ -458,6 +500,7 @@ func (s *sharer) returned(back *ast.ReturnStmt) {
 				for i := range results.Len() {
 					if s.holdsPointers(results.At(i).Type()) {
 						s.join(inner.Signature().Results().At(i), results.At(i))
+						s.next[results.At(i)] = append(s.next[results.At(i)], inner.Signature().Results().At(i))
 						s.leads = append(s.leads, lead{s.info, c, i, results.At(i)})
 					}
 				}

@@ -667,28 +667,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 }
 
 func (e *writer) nilValue(x ast.Expr) string {
-	at := e.parents[x]
-	for {
-		group, ok := at.(*ast.ParenExpr)
-		if !ok {
-			break
-		}
-		x, at = group, e.parents[group]
-	}
-	var wanted types.Type
-	switch at := at.(type) {
-	case *ast.CallExpr:
-		if fn := e.callee(at); fn != nil {
-			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
-				wanted = fn.Signature().Params().At(i).Type()
-			}
-		}
-	case *ast.ReturnStmt:
-		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
-			wanted = rs.At(slices.Index(at.Results, x)).Type()
-		}
-	}
-	if wanted != nil {
+	if wanted := e.wanted(x); wanted != nil {
 		switch wanted.Underlying().(type) {
 		case *types.Slice:
 			return "vec![]"
@@ -697,4 +676,70 @@ func (e *writer) nilValue(x ast.Expr) string {
 		}
 	}
 	return "None"
+}
+
+func (e *writer) wanted(x ast.Expr) types.Type {
+	at := e.parents[x]
+	for {
+		group, ok := at.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		x, at = group, e.parents[group]
+	}
+	beside := func(to, from []ast.Expr) types.Type {
+		if i := slices.Index(from, x); i >= 0 && len(to) == len(from) {
+			return e.typ(to[i])
+		}
+		return nil
+	}
+	switch at := at.(type) {
+	case *ast.AssignStmt:
+		return beside(at.Lhs, at.Rhs)
+	case *ast.ValueSpec:
+		return beside(identsOf(at.Names), at.Values)
+	case *ast.CompositeLit:
+		return e.partType(at, slices.Index(at.Elts, x), nil)
+	case *ast.KeyValueExpr:
+		if literal, ok := e.parents[at].(*ast.CompositeLit); ok && at.Value == x {
+			return e.partType(literal, -1, at.Key)
+		}
+	case *ast.CallExpr:
+		if e.builtin(at) == "append" {
+			if list := borrowedList(e.typ(at)); list != nil {
+				return list.Elem()
+			}
+		}
+		if fn := e.callee(at); fn != nil {
+			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
+				return fn.Signature().Params().At(i).Type()
+			}
+		}
+	case *ast.ReturnStmt:
+		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
+			return rs.At(slices.Index(at.Results, x)).Type()
+		}
+	}
+	return nil
+}
+
+func (e *writer) partType(literal *ast.CompositeLit, i int, key ast.Expr) types.Type {
+	t := e.typ(literal).Underlying()
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem().Underlying()
+	}
+	switch v := t.(type) {
+	case *types.Struct:
+		if key != nil {
+			return e.TypesInfo.Uses[key.(*ast.Ident)].Type()
+		}
+		return v.Field(i).Type()
+	case *types.Slice:
+		return v.Elem()
+	case *types.Array:
+		return v.Elem()
+	case *types.Map:
+		return v.Elem()
+	}
+	return nil
 }

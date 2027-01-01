@@ -31,7 +31,10 @@ func TestHowAValueIsHeld(t *testing.T) {
 		{"a switch on text with methods", `func main() { k := red; switch k { case red: fmt.Println(1); case "blue": fmt.Println(2) } }`, []string{"match k {", "RED =>", `Kind("blue") =>`, "PartialEq, Eq"}},
 		{"a switch on text in a map", `func main() { all := map[string]kind{"a": red}; switch all["a"] { case red: fmt.Println(1); case blue: fmt.Println(2) } }`, []string{"RED =>"}},
 		{"trimmed text beside a change", `func main() { b := badge{"a", 1}; b.note(strings.TrimSpace(b.name)); fmt.Println(b.count) }`, []string{"b.note(&b.name.trim().to_string())"}},
+		{"a nil list in a record", `type bag struct { seen []string }; func main() { b := bag{seen: nil}; fmt.Println(len(b.seen)) }`, []string{"seen: vec![]"}},
+		{"a nil list in a list", `func main() { rows := [][]int{nil, {1}}; rows = append(rows, nil); fmt.Println(len(rows)) }`, []string{"vec![ vec![], ", "push(vec![])"}},
 		{"a map updated at a converted key", `func main() { k := red; m := map[string]int{}; m[string(k)]++; fmt.Println(m["red"]) }`, []string{"k.0"}},
+		{"gaps in an array", `type pair struct { b *badge; n int }; func main() { b := &badge{}; all := [2]pair{{b, 1}}; fmt.Println(all[1].b == nil, all[0].n) }`, []string{"b: Option<Rc<Badge>>"}},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			out := Emit(checked(t, held+test.source))
