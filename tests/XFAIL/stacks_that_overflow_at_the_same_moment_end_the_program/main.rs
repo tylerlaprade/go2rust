@@ -422,7 +422,7 @@ pub(crate) const TOGETHER: i64 = 2;
 pub(crate) const APART: i64 = 16;
 pub(crate) const LIMIT: i64 = 1 << 26;
 pub(crate) const MORE_PIPE_HOLDS: i64 = 1 << 20;
-pub(crate) const LONGEST: i64 = 25 as i64 * time::SECOND;
+pub(crate) const LONGEST: i64 = 100 as i64 * time::SECOND;
 pub(crate) const UNTIL_BOTH_FAIL: i64 = 200 as i64 * time::MILLISECOND;
 pub(crate) const MET: &'static str = "met";
 

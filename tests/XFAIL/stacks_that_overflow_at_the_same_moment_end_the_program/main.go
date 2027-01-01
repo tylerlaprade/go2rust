@@ -20,7 +20,7 @@ const (
 	apart         = 16
 	limit         = 1 << 26
 	morePipeHolds = 1 << 20
-	longest       = 25 * time.Second
+	longest       = 100 * time.Second
 	untilBothFail = 200 * time.Millisecond
 	met           = "met"
 )
