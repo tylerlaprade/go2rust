@@ -288,7 +288,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
-				return "return Ok(" + e.value(v.Results[0]) + ");\n"
+				return "return Ok(" + e.returned(v, v.Results[0], nil) + ");\n"
 			}
 			c := v.Results[1].(*ast.CallExpr)
 			return "return Err(" + e.newCause(c) + ");\n"
@@ -297,9 +297,6 @@ func (e *writer) stmt(s ast.Stmt) string {
 			x := v.Results[0]
 			if pointer := e.handsBack(x); pointer != "" {
 				return "return " + pointer + ";\n"
-			}
-			if e.ownText(x) {
-				return "return " + e.expr(x) + ";\n"
 			}
 		}
 		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
@@ -310,7 +307,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 				return "return " + e.expr(v.Results[0]) + ";\n"
 			}
 		}
-		values := e.values(v.Results)
+		values := e.returnedValues(v)
 		if len(values) == 0 {
 			for r := range e.fn.Sig.Results().Variables() {
 				if r.Name() == "_" {

@@ -47,6 +47,9 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if e.holding(x).form == fixed {
 		return s + ".to_string()"
 	}
+	if e.lastUse(x) {
+		return s
+	}
 	if at := e.boundAt(x); at != nil {
 		return e.passBound(x, at, s)
 	}

@@ -18,7 +18,7 @@ func TestALockBesideAList(t *testing.T) {
 		pile + `func (p *pile[T]) pop() (T, bool) { var t T; p.mutex.Lock(); defer p.mutex.Unlock(); if len(p.all) == 0 { return t, false }; t = p.all[len(p.all)-1]; p.all = p.all[:len(p.all)-1]; return t, true }
 func main() { p := newPile[string](); p.put("a"); x, ok := p.pop(); fmt.Println(x, ok, p.size()) }`: {
 			"use std::sync::Mutex;", "struct Pile<T> { all: Mutex<Vec<T>>, }", "Pile { all: Mutex::new(vec![]) }",
-			"fn put(&self, x: T) {", "let mut all = self.all.lock().unwrap(); all.push(x.clone());",
+			"fn put(&self, x: T) {", "let mut all = self.all.lock().unwrap(); all.push(x);",
 			"fn size(&self) -> isize {", "let all = self.all.lock().unwrap(); all.len() as isize", "let p = new_pile::<String>();",
 		},
 		`package main

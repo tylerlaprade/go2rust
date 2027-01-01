@@ -496,7 +496,7 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	case e.TypesInfo.Types[last].IsNil() && len(r.Results) == 1:
 		return "return Ok(());\n"
 	case e.TypesInfo.Types[last].IsNil():
-		return "return Ok(" + e.returned(r.Results[0]) + ");\n"
+		return "return Ok(" + e.returned(r, r.Results[0], nil) + ");\n"
 	}
 	if e.singleError(e.typ(last)) {
 		return "return Err(" + e.plainValue(last) + ");\n"
@@ -505,13 +505,6 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 		return "return Err(" + e.boxedText(c) + ".into());\n"
 	}
 	return "return Err(" + e.expr(last) + ");\n"
-}
-
-func (e *writer) returned(x ast.Expr) string {
-	if e.ownText(x) {
-		return e.expr(x)
-	}
-	return e.value(x)
 }
 
 func (e *writer) ownText(x ast.Expr) bool {
