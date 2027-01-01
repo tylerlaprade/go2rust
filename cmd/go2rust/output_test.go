@@ -154,7 +154,7 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	}
 	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo", "counters": "./examples/counters"} {
 		native := exec.Command("go", "run", pkg)
-		native.Dir = src
+		native.Dir, native.Env = src, append(os.Environ(), "GOEXPERIMENT=")
 		want, err := native.CombinedOutput()
 		if err != nil {
 			t.Fatal(err)
