@@ -84,6 +84,9 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			}
 		}
 	}
+	for _, j := range judges {
+		j.showErrors(visible)
+	}
 	judges[0].reader.lendValues(judges)
 	var files []File
 	var leftOut []Refusal

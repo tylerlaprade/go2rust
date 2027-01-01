@@ -251,6 +251,34 @@ func (p *programPlan) libraryErrors(pkgs []*packages.Package, local map[*types.P
 	return false
 }
 
+func (j *judge) showErrors(visible map[types.Object]bool) {
+	if j.failure == nil || j.failure.Obj().Pkg() == j.Types {
+		return
+	}
+	for x, tv := range j.TypesInfo.Types {
+		if tv.Type == nil || tv.IsNil() {
+			continue
+		}
+		results, many := tv.Type.(*types.Tuple)
+		if failure(tv.Type) || many && slices.ContainsFunc(slices.Collect(results.Variables()), func(v *types.Var) bool { return failure(v.Type()) }) {
+			visible[j.failure.Obj()] = true
+		}
+		if c, ok := x.(*ast.CallExpr); ok && j.showsError(c) {
+			method, _, _ := types.LookupFieldOrMethod(j.failure, true, j.failure.Obj().Pkg(), "Error")
+			visible[method] = true
+		}
+	}
+}
+
+func (j *judge) showsError(c *ast.CallExpr) bool {
+	if s, ok := c.Fun.(*ast.SelectorExpr); ok && s.Sel.Name == "Error" && failure(j.TypesInfo.TypeOf(s.X)) {
+		return true
+	}
+	fn := j.callee(c)
+	outside := fn != nil && fn.Pkg() != nil && fn.Pkg() != j.Types && j.local[fn.Pkg().Path()] == ""
+	return (outside || j.builtin(c) == "panic") && slices.ContainsFunc(c.Args, func(x ast.Expr) bool { return failure(j.TypesInfo.TypeOf(x)) })
+}
+
 func (j *judge) singleError(t types.Type) bool {
 	named, _ := types.Unalias(t).(*types.Named)
 	return named != nil && named == j.failure
