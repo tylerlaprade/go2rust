@@ -97,13 +97,13 @@ func (j *judge) notBoxed(at ast.Node, why string) {
 
 func (j *judge) boxed(x ast.Expr) bool {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	return ok && (j.boxes.functions[j.callee(c)] || j.boxes.numbers && j.functionName(c) == "strconv.Atoi")
+	return ok && (j.boxes.functions[j.callee(c)] || j.boxes.numbers && parsesNumber(j.functionName(c)))
 }
 
 func (j *judge) readsNumbers() bool {
 	return slices.ContainsFunc(j.Syntax, func(f *ast.File) bool {
 		for n := range ast.Preorder(f) {
-			if c, ok := n.(*ast.CallExpr); ok && j.functionName(c) == "strconv.Atoi" {
+			if c, ok := n.(*ast.CallExpr); ok && parsesNumber(j.functionName(c)) {
 				return true
 			}
 		}
@@ -124,7 +124,7 @@ func (j *judge) boxCalls() {
 					j.notBoxed(n, "a function that returns an error is kept as a value")
 				}
 			case *ast.CallExpr:
-				if j.boxed(n) {
+				if j.boxed(n) && !j.numberTestedWithMore(n) {
 					if why := j.boxCall(n); why != "" {
 						j.notBoxed(n, why)
 					}

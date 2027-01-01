@@ -149,7 +149,7 @@ func (j *judge) onlyLooks(plan looks, id *ast.Ident) bool {
 		if v := j.parameter(p, x); v != nil {
 			return plan.lent[v]
 		}
-		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strings.Split", "strings.Join", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && (takesPath[j.functionName(p)] || slices.Contains(writesText, j.functionName(p)))
+		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strings.Split", "strings.Join", "strings.Repeat", "strings.Replace", "strings.ReplaceAll", "strings.ToLower", "strings.TrimPrefix", "strings.TrimSuffix", "strconv.Atoi", "strconv.ParseInt", pathDir, pathJoin}, j.functionName(p)) || !whole && (takesPath[j.functionName(p)] || slices.Contains(writesText, j.functionName(p)))
 	}
 	return part
 }

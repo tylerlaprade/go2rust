@@ -115,7 +115,7 @@ func (j *judge) planTyped() {
 			case "strings.TrimSpace":
 				todo = append(todo, p)
 				continue
-			case "strconv.Atoi":
+			case "strconv.Atoi", "strconv.ParseInt":
 				if j.onlyTested(p) {
 					continue
 				}

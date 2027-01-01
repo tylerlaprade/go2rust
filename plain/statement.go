@@ -331,7 +331,12 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if value := e.ifs[v]; value != nil {
 			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
-			code := "if let Ok(mut " + e.name(value) + ") = " + read + " " + e.stmt(v.Body)
+			code := "if let Ok(mut " + e.name(value) + ") = " + read
+			_, rest := tests(v.Cond)
+			for _, test := range rest {
+				code += " && " + e.expr(test)
+			}
+			code += " " + e.stmt(v.Body)
 			if v.Else != nil {
 				code += "else " + e.stmt(v.Else)
 			}
@@ -698,7 +703,7 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
 		return byRef
 	}
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && cutsText(e.functionName(c)) && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
 		return textLiteral
 	}
 	if v := e.variable(x); v != nil {

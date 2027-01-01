@@ -744,11 +744,7 @@ func (j *judge) call(c *ast.CallExpr) {
 	if f := j.callee(c); f != nil && f.Pkg() == nil && j.boxes.words[c] == nil {
 		j.noError(c, "an error's text is kept or changed")
 	}
-	if f := j.callee(c); f != nil && f.Pkg() != nil && f.Pkg().Path() == "strings" && f.Name() == "ToUpper" {
-		if len(c.Args) != 1 || !j.stringsOf(c.Args[0]).known(ascii) {
-			j.no(c, "strings.ToUpper can receive text outside ASCII")
-		}
-	}
+	j.changesText(c)
 	fun := j.TypesInfo.Types[c.Fun]
 	if fun.IsType() {
 		if j.rawConversion(c) {

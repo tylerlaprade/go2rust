@@ -41,6 +41,8 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 		if !j.onlyTested(c) && !j.stringsOf(c.Args[0]).known(plainQuoted) {
 			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")
 		}
+	case "strconv.ParseInt":
+		j.parsesInt(c)
 	case "fmt.Errorf":
 		if j.boxes.made[c] {
 			j.prints(c, "Sprintf")

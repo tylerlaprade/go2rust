@@ -67,7 +67,7 @@ func (j *judge) planReader(f *ast.File) {
 			} else if !is(j.TypesInfo.TypeOf(c.Args[0]), types.IsString) {
 				j.no(c, "the file path is not a string")
 			}
-		case "strconv.Atoi":
+		case "strconv.Atoi", "strconv.ParseInt":
 			s, b := j.checkedFirst(c)
 			test, value := j.readInHeader(c)
 			switch {
@@ -111,7 +111,8 @@ func (j *judge) readInHeader(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	}
 	value, _ := j.object(set.Lhs[0]).(*types.Var)
 	err, _ := j.object(set.Lhs[1]).(*types.Var)
-	check, ok := test.Cond.(*ast.BinaryExpr)
+	first, _ := tests(test.Cond)
+	check, ok := first.(*ast.BinaryExpr)
 	if !ok || value == nil || err == nil || check.Op != token.EQL || j.object(check.X) != err || !j.TypesInfo.Types[check.Y].IsNil() {
 		return nil, nil
 	}
@@ -121,11 +122,19 @@ func (j *judge) readInHeader(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 			continue
 		}
 		used := j.TypesInfo.Uses[id]
-		if used == err || used == value && (id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End()) {
+		if used == err || used == value && id.Pos() > test.Body.End() {
 			return nil, nil
 		}
 	}
 	return test, value
+}
+
+func tests(cond ast.Expr) (first ast.Expr, rest []ast.Expr) {
+	if both, ok := cond.(*ast.BinaryExpr); ok && both.Op == token.LAND {
+		first, rest = tests(both.X)
+		return first, append(rest, both.Y)
+	}
+	return cond, nil
 }
 
 func (j *judge) addressTaken(v *types.Var) bool {

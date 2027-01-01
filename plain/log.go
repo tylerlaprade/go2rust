@@ -205,7 +205,7 @@ func (e *writer) logsPanic(c *ast.CallExpr) string {
 }
 
 func (e *writer) lasts(x ast.Expr) bool {
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && cutsText(e.functionName(c)) {
 		return e.lasts(c.Args[0])
 	}
 	return e.object(x) != nil || e.TypesInfo.Types[x].Value != nil || e.givesFixedText(e.looks, x)
