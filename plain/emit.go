@@ -672,7 +672,12 @@ type File struct {
 const fileStart = rules.FileHeader
 
 func names(list []*node, name string) bool {
-	return slices.ContainsFunc(list, func(n *node) bool { return n.text == name || names(n.kids, name) })
+	for i, n := range list {
+		if n.text == name && !namesAModule(list, i) || names(n.kids, name) {
+			return true
+		}
+	}
+	return false
 }
 
 var (
