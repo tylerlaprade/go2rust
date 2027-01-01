@@ -372,7 +372,11 @@ func (g *gate) checkVerdicts(list string) error {
 			return fmt.Errorf("%s: %q isn't a commit, a verdict, programs and a reason", list, line)
 		}
 		commit, want, programs := fields[0], fields[1], fields[2]
-		v, err := g.judge(commit, commit+"^", selection{only: programs, shard: "0/1"}, nil)
+		before, now, between := strings.Cut(commit, "..")
+		if !between {
+			before, now = commit+"^", commit
+		}
+		v, err := g.judge(now, before, selection{only: programs, shard: "0/1"}, nil)
 		if err != nil {
 			return fmt.Errorf("%s: %w", commit, err)
 		}
