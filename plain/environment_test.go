@@ -45,6 +45,7 @@ func TestFoldersAndWholeFiles(t *testing.T) {
 		{"folders", dir + `if err:=os.MkdirAll(dir,0755);err!=nil{fmt.Println("none")}`, `if create_folders(&dir, 0o755).is_err() {`},
 		{"folders and why not", dir + `if err:=os.MkdirAll(dir,0755);err!=nil{fmt.Println(err)}`, `if let Err(err) = create_folders(&dir, 0o755) {`},
 		{"folders nobody checks", `os.MkdirAll("a/b",os.ModePerm);fmt.Println()`, `let _ = create_folders("a/b", 0o777);`},
+		{"folders from an argument", `if err:=os.MkdirAll(os.Args[1],0755);err!=nil{fmt.Println("none")}`, `if create_folders(&env::args_os().nth(1).unwrap(), 0o755).is_err() {`},
 		{"a file", `if err:=os.WriteFile("a",[]byte("b"),0644);err!=nil{fmt.Println(err)}`, `if let Err(err) = write_file("a", b"b", 0o644) {`},
 		{"a file from a variable", dir + `err:=os.WriteFile(dir,[]byte(os.Getenv("B")),0600);if err!=nil{fmt.Println("none")}`, `if write_file(&dir, env::var_os("B").unwrap_or_default().as_encoded_bytes(), 0o600).is_err() {`},
 		{"a file from text", `for _,s:=range []string{"a"}{os.WriteFile("a",[]byte(s),0600)};fmt.Println()`, `let _ = write_file("a", s.as_bytes(), 0o600);`},
@@ -60,6 +61,18 @@ func TestFoldersAndWholeFiles(t *testing.T) {
 		{"a permission printed", `fmt.Println(os.ModePerm)`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) { writes(t, "func main(){"+test.code+"}", test.want) })
+	}
+}
+
+func TestFoldersAreMadeFromAnyPath(t *testing.T) {
+	for _, path := range []string{`"a"`, `os.Args[1]`, `filepath.Dir(os.Getenv("A"))`} {
+		out := Emit(checked(t, `package main;import("fmt";"os";"path/filepath");func main(){fmt.Println(filepath.Dir("a"));if err:=os.MkdirAll(`+path+`,0755);err!=nil{fmt.Println(err)}}`))
+		if len(out.Refusals) > 0 {
+			t.Fatal(path, out.Refusals)
+		}
+		if text := rendered(out); !strings.Contains(text, "fn create_folders(path: impl AsRef<std::ffi::OsStr>,") {
+			t.Errorf("%s: another form in %s", path, text)
+		}
 	}
 }
 

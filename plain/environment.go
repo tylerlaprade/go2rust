@@ -58,9 +58,6 @@ func (j *judge) namedFile(c *ast.CallExpr) {
 			j.handles[conversion] = true
 		}
 	}
-	if name := j.functionName(c); name == "os.MkdirAll" && j.pathKind(c.Args[0]) != notPath {
-		j.systemFolders = true
-	}
 	if set, ok := j.parents[c].(*ast.AssignStmt); ok && len(set.Lhs) == 2 {
 		j.handles[set.Lhs[0]] = true
 	}
@@ -93,19 +90,18 @@ func (e *writer) findFile(c *ast.CallExpr) string {
 func (e *writer) createFolders(c *ast.CallExpr) string {
 	e.helpers["volume"] = pathVolume
 	e.helpers["create_folder"] = createFolder
-	takes, letter, folder, lent := "&str", "", "&path[..end]", "folder"
-	if e.systemFolders {
-		e.helpers["letters"] = letters
-		takes, letter = "impl AsRef<std::ffi::OsStr>", "    let path = to_letters(path.as_ref());\n"
-		folder, lent = "from_letters(&path[..end])", "&folder"
-	}
+	e.helpers["letters"] = letters
 	result, failed, failedLater := "std::io::Result<()>", "error", "error"
 	if len(e.pathErrors) > 0 {
 		e.namesFailedFile()
 		result = "Result<(), " + e.fileErrors() + ">"
-		failed, failedLater = `file_error("mkdir", `+lent+`, &error)`, `file_error("mkdir", folder, &error)`
+		failed = `file_error("mkdir", &folder.to_string_lossy(), &error)`
+		failedLater = failed
+		if e.bytePaths() {
+			failed, failedLater = `file_error("mkdir", &folder, &error)`, `file_error("mkdir", folder, &error)`
+		}
 	}
-	e.helpers["create_folders"] = strings.NewReplacer("TAKES", takes, "RESULT", result, "LETTERS", letter, "FOLDER", folder, "LENT", lent, "FAILED", failed, "FAILURE", failedLater).Replace(createFolders)
+	e.helpers["create_folders"] = strings.NewReplacer("RESULT", result, "FAILED", failed, "FAILURE", failedLater).Replace(createFolders)
 	return e.unread(c, "create_folders("+e.pathRef(c.Args[0])+", "+e.permission(c.Args[1])+")")
 }
 
@@ -190,17 +186,18 @@ fn create_folder(path: impl AsRef<std::path::Path>, _mode: u32) -> std::io::Resu
 `
 
 const createFolders = `
-pub(super) fn create_folders(path: TAKES, mode: u32) -> RESULT {
+pub(super) fn create_folders(path: impl AsRef<std::ffi::OsStr>, mode: u32) -> RESULT {
     use std::{fs, io, path::is_separator};
-LETTERS    let mut missing = Vec::new();
+    let path = to_letters(path.as_ref());
+    let mut missing = Vec::new();
     let mut end = path.len();
     loop {
-        let folder = FOLDER;
-        let found = fs::metadata(LENT).map(|found| found.is_dir());
+        let folder = from_letters(&path[..end]);
+        let found = fs::metadata(&folder).map(|found| found.is_dir());
         if matches!(found, Ok(true)) {
             break;
         }
-        if found.is_ok() || cfg!(windows) && fs::File::open(LENT).is_ok() {
+        if found.is_ok() || cfg!(windows) && fs::File::open(&folder).is_ok() {
             let error = io::Error::from_raw_os_error(if cfg!(windows) { 3 } else { 20 });
             return Err(FAILED);
         }

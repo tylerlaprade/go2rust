@@ -23,11 +23,11 @@ func TestPlainProgramReadsItsEnvironment(t *testing.T) {
 	} else {
 		targets = append(targets, "x\xff/y/z", "\xfe", `a\b/c`, "a:b/c", "/dev/null", "/dev/null/x", "é\xff/ü")
 	}
-	for _, name := range []string{"saves", "folders", "names", "logged"} {
+	for _, name := range []string{"saves", "folders", "arguments", "fixed", "names", "logged"} {
 		inGo, inRust := bothPrograms(t, "environment", name)
 		for _, target := range targets {
 			for _, text := range []string{"", "plain", "é\n"} {
-				if name == "names" && target != "" || name == "folders" && text != "" {
+				if name == "names" && target != "" || name == "fixed" && target+text != "" || (name == "folders" || name == "arguments") && text != "" {
 					continue
 				}
 				t.Run(fmt.Sprintf("%s with %q and %q", name, target, text), func(t *testing.T) {
@@ -62,7 +62,7 @@ func leavesBehind(t *testing.T, program string, env []string) map[string]string 
 	if err := os.Chmod(filepath.Join(dir, "closed"), 0o500); err != nil {
 		t.Fatal(err)
 	}
-	run := exec.Command(program)
+	run := exec.Command(program, strings.TrimPrefix(env[0], "TARGET="))
 	run.Dir, run.Env = dir, env
 	var stderr strings.Builder
 	run.Stderr = &stderr

@@ -19,8 +19,6 @@ type filePlan struct {
 	handles    map[ast.Node]bool
 	pathArgs   map[types.Object]bool
 
-	systemFolders bool
-
 	pathErrors map[types.Object]bool
 	byteText   map[types.Object]bool
 
@@ -223,7 +221,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 }
 
 func (j *judge) bytePaths() bool {
-	return j.systemFolders && len(j.pathErrors) > 0 || slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
+	return slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
 }
 
 func (j *judge) settlePathErrors() {
