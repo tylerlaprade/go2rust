@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -184,13 +185,15 @@ func (e *writer) startsStatic(x ast.Expr) bool {
 		switch v := n.(type) {
 		case *ast.CompositeLit, *ast.KeyValueExpr:
 		case *ast.ValueSpec:
-			return packageVariable(e.TypesInfo.Defs[v.Names[0]])
+			return e.outsideFunctions(v)
 		default:
 			return false
 		}
 	}
 	return false
 }
+
+var onlyNames = regexp.MustCompile(`^(\w|::|` + nameMark + `)+$`)
 
 func (e *writer) staticItems(v *ast.ValueSpec) string {
 	var out strings.Builder
@@ -200,7 +203,7 @@ func (e *writer) staticItems(v *ast.ValueSpec) string {
 			continue
 		}
 		typ := e.rust(obj.Type())
-		if plainText(obj.Type()) && !e.startsLate(obj) {
+		if plainText(obj.Type()) && !e.startUp.late[obj] {
 			typ = "&str"
 		}
 		if e.pathValues[obj] != notPath {
@@ -215,9 +218,14 @@ func (e *writer) staticItems(v *ast.ValueSpec) string {
 		case !plainText(obj.Type()):
 			start = e.zero(obj.Type())
 		}
-		if e.startsLate(obj) {
+		if e.startUp.late[obj] {
 			e.late = true
-			typ, start = "LazyLock<"+typ+">", "LazyLock::new(|| "+start+")"
+			if made, call := strings.CutSuffix(start, "()"); call && onlyNames.MatchString(made) {
+				start = made
+			} else {
+				start = "|| " + start
+			}
+			typ, start = "LazyLock<"+typ+">", "LazyLock::new("+start+")"
 		}
 		fmt.Fprintf(&out, "%sstatic %s: %s = %s;\n", e.visibility(obj), e.name(obj), typ, start)
 	}

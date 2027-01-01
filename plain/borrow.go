@@ -93,6 +93,8 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = e.value(x)
 		case e.loans[e.object(x)]:
 			args[i] = e.expr(x)
+		case e.startUp.late[e.variable(x)]:
+			args[i] = "&" + e.name(e.variable(x))
 		case e.view(x):
 			args[i] = "&" + e.expr(x) + ".iter().map(std::cell::Cell::get).collect::<Vec<_>>()"
 		default:

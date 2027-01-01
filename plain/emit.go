@@ -101,13 +101,12 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			if tv.Type == nil || tv.IsType() {
 				continue
 			}
-			t := types.Unalias(tv.Type)
-			if p, ok := t.(*types.Pointer); ok {
-				t = types.Unalias(p.Elem())
-			}
-			if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg() != pkg.Types && local[named.Obj().Pkg().Path()] != "" {
+			for named := range namedTypes(tv.Type) {
+				if named.Obj().Pkg() == nil || named.Obj().Pkg() == pkg.Types || local[named.Obj().Pkg().Path()] == "" {
+					continue
+				}
 				visible[named.Obj()] = true
-				if _, ok := expr.(*ast.CompositeLit); ok {
+				if _, ok := expr.(*ast.CompositeLit); ok && isStruct(pointee(tv.Type)) {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
 							visible[field] = true
@@ -123,6 +122,9 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	for _, v := range starts.first {
 		if v.Pkg().Name() != "main" {
 			visible[v] = true
+			for named := range namedTypes(v.Type()) {
+				visible[named.Obj()] = true
+			}
 		}
 	}
 	plan := planLooks(judges)

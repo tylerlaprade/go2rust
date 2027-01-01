@@ -10,6 +10,7 @@ import (
 
 type startPlan struct {
 	worked map[types.Object]bool
+	late   map[types.Object]bool
 	first  []*types.Var
 }
 
@@ -112,7 +113,7 @@ func reaches(from, to *types.Package, seen map[*types.Package]bool) bool {
 }
 
 func planStarts(judges []*judge) startPlan {
-	plan := startPlan{worked: map[types.Object]bool{}}
+	plan := startPlan{worked: map[types.Object]bool{}, late: map[types.Object]bool{}}
 	logs := slices.ContainsFunc(judges, func(j *judge) bool {
 		return slices.ContainsFunc(j.Types.Imports(), func(p *types.Package) bool { return p.Path() == "log" })
 	})
@@ -125,11 +126,15 @@ func planStarts(judges []*judge) startPlan {
 	for _, j := range judges {
 		starts := early{in: j}
 		for _, start := range j.TypesInfo.InitOrder {
-			if len(start.Lhs) != 1 || !packageVariable(start.Lhs[0]) || start.Lhs[0].Name() == "_" || j.startsFixed(start.Rhs, start.Lhs[0].Type()) {
+			if len(start.Lhs) != 1 || !packageVariable(start.Lhs[0]) || start.Lhs[0].Name() == "_" {
 				continue
 			}
 			v := start.Lhs[0]
-			plan.worked[v] = true
+			plan.worked[v] = !j.startsFixed(start.Rhs, v.Type())
+			plan.late[v] = plan.worked[v] || startsLate(v.Type())
+			if !plan.worked[v] {
+				continue
+			}
 			if !j.startsBeforeMain(start.Rhs) {
 				continue
 			}
@@ -169,29 +174,23 @@ func (e *writer) startFirst() string {
 	return out.String()
 }
 
-func (e *writer) startsLate(v types.Object) bool {
-	return e.startUp.worked[v] || startsLate(v.Type())
-}
-
-func (e *writer) readThrough(v types.Object) bool {
-	return e.startUp.worked[v] && (plainText(v.Type()) || !needsClone(v.Type()))
-}
-
 func (e *writer) withoutStars(text string) string {
-	for v := range e.startUp.worked {
-		if name := e.name(v); e.readThrough(v) {
-			for _, after := range []string{".", "["} {
-				text = strings.ReplaceAll(text, "(*"+name+")"+after, name+after)
-			}
-			switch {
-			case e.pathValues[v] != notPath || !is(v.Type(), types.IsNumeric|types.IsBoolean|types.IsString):
-				text = strings.ReplaceAll(text, "&(*"+name+")", "&"+name)
-			case plainText(v.Type()):
-				text = strings.ReplaceAll(text, "&(*"+name+")", name+".as_str()")
-			}
-			for _, before := range []string{"&", "-", "!"} {
-				text = strings.ReplaceAll(text, before+"(*"+name+")", before+"*"+name)
-			}
+	for v, late := range e.startUp.late {
+		if !late {
+			continue
+		}
+		name := e.name(v)
+		for _, after := range []string{".", "["} {
+			text = strings.ReplaceAll(text, "(*"+name+")"+after, name+after)
+		}
+		for _, method := range hiddenMethods {
+			text = strings.ReplaceAll(text, name+"."+method+nameMark+"(", "(*"+name+")."+method+nameMark+"(")
+		}
+		if plainText(v.Type()) && e.pathValues[v] == notPath {
+			text = strings.ReplaceAll(text, "&(*"+name+")", name+".as_str()")
+		}
+		for _, before := range []string{"&", "-", "!"} {
+			text = strings.ReplaceAll(text, before+"(*"+name+")", before+"*"+name)
 		}
 	}
 	return text

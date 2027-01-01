@@ -508,6 +508,9 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
 			e.random = true
+			if packageVariable(e.variable(v.X)) {
+				over = "&" + s
+			}
 			over = "entries(" + over + ")"
 		case k == "_" && a != "_":
 			pattern = value

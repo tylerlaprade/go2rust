@@ -292,7 +292,7 @@ func (e *writer) constantWait(x ast.Expr) string {
 	if name := e.constantName(x); name != "" {
 		return name
 	}
-	if op, ok := x.(*ast.BinaryExpr); ok && e.namesAConstant(x) {
+	if op, ok := x.(*ast.BinaryExpr); ok && e.namesAConstant(x) && !e.startsStatic(x) {
 		if text := e.computedWait(op); text != "" {
 			return text
 		}

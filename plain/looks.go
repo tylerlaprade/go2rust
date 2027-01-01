@@ -59,8 +59,10 @@ func planLooks(judges []*judge) looks {
 	return plan
 }
 
+var hiddenMethods = []string{"into", "try_into"}
+
 func (j *judge) hiddenWhenLent(fn *types.Func) bool {
-	return slices.Contains([]string{"into", "try_into"}, unmarked(j.rustName(fn)))
+	return slices.Contains(hiddenMethods, unmarked(j.rustName(fn)))
 }
 
 func plainText(t types.Type) bool {
@@ -218,6 +220,9 @@ func (e *writer) lentType(v *types.Var) string {
 func (e *writer) lend(c *ast.CallExpr, x ast.Expr) string {
 	if e.changesDuring(c, x) {
 		return "&" + e.value(x)
+	}
+	if v := e.variable(x); e.startUp.late[v] && !plainText(v.Type()) {
+		return "&" + e.name(v)
 	}
 	return e.ref(x)
 }
