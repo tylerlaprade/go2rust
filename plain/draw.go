@@ -91,6 +91,7 @@ func (j *judge) seeds(c *ast.CallExpr) {
 		j.no(c, "working out an unused seed could do something else")
 		return
 	}
+	j.leftOut = append(j.leftOut, Refusal{j.Fset.PositionFor(c.Pos(), false), "rand.Seed does nothing from Go 1.24 on"})
 	for n := range ast.Preorder(c) {
 		j.handles[n] = true
 	}

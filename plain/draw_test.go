@@ -85,6 +85,9 @@ func TestTheSharedNumbersSeededFromTheClock(t *testing.T) {
 			t.Errorf("%s: %v", tc.version, out.Refusals)
 			continue
 		}
+		if said := out.LeftOut; (len(said) == 0) != (tc.want != "") {
+			t.Errorf("%s: said %v", tc.version, said)
+		}
 		text := out.Files[0].Rust
 		if !strings.Contains(text, tc.want) || strings.Contains(text, "UNIX_EPOCH") != (tc.want != "") || !strings.Contains(text, "fastrand::isize(0..1)") {
 			t.Errorf("%s: %s", tc.version, text)
@@ -110,6 +113,9 @@ func TestASeedThatGoIgnores(t *testing.T) {
 		}
 		if text := out.Files[0].Rust; strings.Contains(text, "seed") || strings.Contains(text, "UNIX_EPOCH") {
 			t.Errorf("%s: %s", body, text)
+		}
+		if said := out.LeftOut; len(said) != 1 || said[0].Reason != "rand.Seed does nothing from Go 1.24 on" || said[0].Position.Line == 0 {
+			t.Errorf("%s: said %v", body, said)
 		}
 	}
 	for _, body := range []string{
