@@ -18,6 +18,7 @@ func TestPaths(t *testing.T) {
 		{"a file", home + main + `fmt.Println();os.Remove(filepath.Join(home(),"a"))}`, `remove(home().join("a"))`},
 		{"a file read", home + main + `data,err:=os.ReadFile(filepath.Join(home(),"a"));if err!=nil{return};fmt.Println(len(data))}`, `fs::read(home().join("a"))`},
 		{"a name kept", home + main + `path:=home();fmt.Println(path);os.Remove(path)}`, "remove(&path)"},
+		{"a path copied", home + main + `path:=home();same:=path;fmt.Println(path,same)}`, "let same = path.clone();"},
 		{"the program's own type", home + "type PathBuf struct{n int};" + main + `fmt.Println(home(),PathBuf{1}.n)}`, "fn home() -> std::path::PathBuf {"},
 		{"a path found twice", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, "let file_path = home().join(\"a\");"},
 

@@ -34,6 +34,9 @@ func (e *writer) value(x ast.Expr) string {
 	if e.borrowed(x) == textLiteral {
 		return s + ".to_string()"
 	}
+	if tv.Addressable() && e.pathKind(x) != notPath {
+		return s + ".clone()"
+	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return e.cloned(tv.Type, s, e.ref(x))
 	}
