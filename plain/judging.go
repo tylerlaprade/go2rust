@@ -80,12 +80,12 @@ func (g judging) run(named bool) (programPlans, []Refusal) {
 			if slices.ContainsFunc(g.judges, func(other *judge) bool {
 				return other.Types != j.Types && (other.pathFunctions[obj] != notPath || packageVariable(obj) && other.pathValues[obj] != notPath)
 			}) {
-				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
+				reasons = append(reasons, Refusal{Position: j.Fset.PositionFor(id.Pos(), false), Reason: "it uses a path from another package"})
 			}
 			if slices.ContainsFunc(g.judges, func(other *judge) bool {
 				return other.Types != j.Types && other.handlesLines(obj)
 			}) {
-				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "another package's function takes or returns file text, which may contain bytes outside UTF-8"})
+				reasons = append(reasons, Refusal{Position: j.Fset.PositionFor(id.Pos(), false), Reason: "another package's function takes or returns file text, which may contain bytes outside UTF-8"})
 			}
 		}
 	}

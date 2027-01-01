@@ -161,7 +161,7 @@ func (j *judge) leavesOut(never neverTrue, v *types.Var) {
 	*never.list = slices.Delete(slices.Clone(list), at, at+1)
 	j.restores = append(j.restores, func() { *never.list = list })
 	line := j.Fset.PositionFor(never.after.Pos(), false).Line
-	j.leftOut = append(j.leftOut, Refusal{j.Fset.PositionFor(never.test.Pos(), false), fmt.Sprintf("if %s != nil is never true here, because %[1]s was last set on line %d and tested right after", v.Name(), line)})
+	j.leftOut = append(j.leftOut, Refusal{Position: j.Fset.PositionFor(never.test.Pos(), false), Reason: fmt.Sprintf("if %s != nil is never true here, because %[1]s was last set on line %d and tested right after", v.Name(), line)})
 }
 
 func (j *judge) declaresAgain(pair testedError, v *types.Var) {

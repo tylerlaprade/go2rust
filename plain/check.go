@@ -54,8 +54,9 @@ func (j *judge) supports(obj types.Object) bool {
 }
 
 type Refusal struct {
-	Position token.Position
-	Reason   string
+	Position   token.Position
+	Reason     string
+	NoRulesFor []string
 }
 
 func (r Refusal) String() string {
@@ -182,7 +183,9 @@ func inOrder(whys []Refusal) []Refusal {
 	slices.SortFunc(whys, func(a, b Refusal) int {
 		return cmp.Or(strings.Compare(a.Position.Filename, b.Position.Filename), cmp.Compare(a.Position.Offset, b.Position.Offset), strings.Compare(a.Reason, b.Reason))
 	})
-	return slices.Compact(whys)
+	return slices.CompactFunc(whys, func(a, b Refusal) bool {
+		return a.Position == b.Position && a.Reason == b.Reason && slices.Equal(a.NoRulesFor, b.NoRulesFor)
+	})
 }
 
 type judge struct {
@@ -213,8 +216,27 @@ type judge struct {
 	leftOut     []Refusal
 }
 
-func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
-	j.whys = append(j.whys, Refusal{j.Fset.PositionFor(at.Pos(), false), why})
+func (j *judge) no(at interface{ Pos() token.Pos }, why string, missing ...string) {
+	j.whys = append(j.whys, Refusal{Position: j.Fset.PositionFor(at.Pos(), false), Reason: why, NoRulesFor: missing})
+}
+
+func (j *judge) missingPackage(path string) bool {
+	return !j.imports(path) && (path != "sync" || len(j.goroutines) == 0)
+}
+
+func (j *judge) unsupportedType(at ast.Expr, t types.Type, reason string) {
+	var missing []string
+	spelling := types.TypeString(t, func(pkg *types.Package) string {
+		path := pkg.Path()
+		if pkg != j.Types && j.missingPackage(path) && !slices.Contains(missing, path) {
+			missing = append(missing, path)
+		}
+		return path
+	})
+	if reason == "" {
+		reason = "no rule covers the type " + spelling
+	}
+	j.no(at, reason, missing...)
 }
 
 func (j *judge) callsItself() {
@@ -275,8 +297,8 @@ func (j *judge) file(f *ast.File) {
 			return false
 		}
 		if imp, ok := n.(*ast.ImportSpec); ok {
-			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) && (path != "sync" || len(j.goroutines) == 0) {
-				j.no(imp, "it imports "+path)
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && j.missingPackage(path) {
+				j.no(imp, "it imports "+path, path)
 			}
 			if imp.Name != nil && imp.Name.Name == "." {
 				j.no(imp, "it imports a package's names without the package's name")
@@ -676,7 +698,7 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "a constant holds broken text")
 		}
 		if !is(tv.Type, types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) {
-			j.no(e, "no rule covers the type "+tv.Type.String())
+			j.unsupportedType(e, tv.Type, "")
 		}
 		if c, ok := e.(*ast.CallExpr); ok && is(tv.Type, types.IsString) && !is(j.TypesInfo.TypeOf(c.Args[0]), types.IsString) {
 			j.no(e, "a number is turned into its letter")
@@ -775,13 +797,13 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, reason)
 		}
 	case !j.many(t):
-		j.no(e, "no rule covers the type "+t.String())
+		j.unsupportedType(e, t, "")
 	case j.view(e):
 		if !j.viewUse(e) {
 			j.no(e, "a shared slice is used outside its local bindings")
 		}
 	case !tv.IsType() && !j.oneOwner(e):
-		j.no(e, "a list or map is passed, copied or kept")
+		j.unsupportedType(e, t, "a list or map is passed, copied or kept")
 	}
 }
 
@@ -911,7 +933,13 @@ func (j *judge) name(id *ast.Ident) {
 		return
 	}
 	if o.Pkg() != nil && o.Pkg() != j.Types && !j.supports(o) {
-		j.no(id, "it uses "+o.Pkg().Path()+"."+o.Name())
+		path := o.Pkg().Path()
+		why := "it uses " + path + "." + o.Name()
+		if j.missingPackage(path) {
+			j.no(id, why, path)
+		} else {
+			j.no(id, why)
+		}
 	}
 }
 
@@ -985,11 +1013,11 @@ func (j *judge) call(c *ast.CallExpr) {
 			j.tupleStore(c, all)
 			for v := range all.Variables() {
 				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) && !j.sharedPointer(v.Type()) {
-					j.no(c, "no rule covers the type "+v.Type().String())
+					j.unsupportedType(c, v.Type(), "")
 				}
 			}
 		} else if !failure(t) && !j.simple(t) && !j.many(t) && !j.pointer(t) {
-			j.no(c, "no rule covers the type "+t.String())
+			j.unsupportedType(c, t, "")
 		}
 	}
 }

@@ -27,7 +27,7 @@ func (e *writer) nobodyReads(v *ast.ValueSpec) bool {
 		return false
 	}
 	why := fmt.Sprintf("var %s is never read: it is only returned beside an error, and every caller checks the error first", identsText(v.Names))
-	e.leftOut = append(e.leftOut, Refusal{e.Fset.PositionFor(v.Pos(), false), why})
+	e.leftOut = append(e.leftOut, Refusal{Position: e.Fset.PositionFor(v.Pos(), false), Reason: why})
 	return true
 }
 

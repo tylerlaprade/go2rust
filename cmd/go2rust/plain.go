@@ -6,7 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-
+	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -83,7 +83,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 	}
 	result := plain.Emit(pkgs...)
 	if len(result.Refusals) > 0 {
-		reasons, err := t.placed(result.Refusals)
+		reasons, err := t.refusalLines(result.Refusals)
 		return plainOutcome{reason: strings.Join(reasons, "\n")}, err
 	}
 	leftOut, err := t.placed(result.LeftOut)
@@ -117,6 +117,11 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice, leftOut: leftOut}, nil
 }
 
+func (t *translator) sourceName(file string) (string, error) {
+	rel, err := filepath.Rel(t.tree.module.dir, withoutLinks(file))
+	return filepath.ToSlash(rel), err
+}
+
 func (t *translator) placed(places []plain.Refusal) ([]string, error) {
 	var lines []string
 	for _, r := range places {
@@ -124,13 +129,70 @@ func (t *translator) placed(places []plain.Refusal) ([]string, error) {
 			lines = append(lines, r.Reason)
 			continue
 		}
-		rel, err := filepath.Rel(t.tree.module.dir, withoutLinks(r.Position.Filename))
+		file, err := t.sourceName(r.Position.Filename)
 		if err != nil {
 			return nil, err
 		}
-		lines = append(lines, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), r.Position.Line, r.Reason))
+		lines = append(lines, fmt.Sprintf("%s:%d: %s", file, r.Position.Line, r.Reason))
 	}
 	return lines, nil
+}
+
+func (t *translator) refusalLines(places []plain.Refusal) ([]string, error) {
+	type locations struct {
+		files []string
+		lines map[string][]string
+	}
+	grouped := map[string]*locations{}
+	var reasons []string
+	add := func(reason, file string, line int) {
+		group := grouped[reason]
+		if group == nil {
+			group = &locations{lines: map[string][]string{}}
+			grouped[reason] = group
+			reasons = append(reasons, reason)
+		}
+		if file == "" {
+			return
+		}
+		numbers := group.lines[file]
+		if len(numbers) == 0 {
+			group.files = append(group.files, file)
+		}
+		number := strconv.Itoa(line)
+		if len(numbers) == 0 || numbers[len(numbers)-1] != number {
+			group.lines[file] = append(numbers, number)
+		}
+	}
+	names := map[string]string{}
+	for _, r := range places {
+		file := r.Position.Filename
+		if file != "" && names[file] == "" {
+			rel, err := t.sourceName(file)
+			if err != nil {
+				return nil, err
+			}
+			names[file] = rel
+		}
+		if len(r.NoRulesFor) == 0 {
+			add(r.Reason, names[file], r.Position.Line)
+		}
+		for _, path := range r.NoRulesFor {
+			add("no rules for "+path, names[file], r.Position.Line)
+		}
+	}
+	for i, why := range reasons {
+		group := grouped[why]
+		if len(group.files) == 0 {
+			continue
+		}
+		var files []string
+		for _, file := range group.files {
+			files = append(files, file+":"+strings.Join(group.lines[file], ","))
+		}
+		reasons[i] = strings.Join(files, ", ") + ": " + why
+	}
+	return reasons, nil
 }
 
 func (t *translator) changedGoSettings(pkgs []*packages.Package) (string, error) {

@@ -92,7 +92,7 @@ func (j *judge) declaredFunctions() []*ast.FuncDecl {
 }
 
 func (j *judge) notBoxed(at ast.Node, why string) {
-	j.boxes.against = append(j.boxes.against, Refusal{j.Fset.PositionFor(at.Pos(), false), why})
+	j.boxes.against = append(j.boxes.against, Refusal{Position: j.Fset.PositionFor(at.Pos(), false), Reason: why})
 }
 
 func (j *judge) boxed(x ast.Expr) bool {
