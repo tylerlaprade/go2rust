@@ -23,7 +23,7 @@ func (j *judge) functionBody(b *ast.BlockStmt) bool {
 	case *ast.FuncDecl:
 		return true
 	case *ast.FuncLit:
-		return j.calledAtOnce(f)
+		return j.calledAtOnce(f) || j.startedHere(f)
 	}
 	return false
 }

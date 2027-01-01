@@ -76,6 +76,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case e.vanishes[x]:
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.expr(x)
 			switch {
@@ -98,7 +99,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
 		}
 	}
-	return strings.Join(args, ", ")
+	return strings.Join(slices.DeleteFunc(args, func(arg string) bool { return arg == "" }), ", ")
 }
 
 func (j *judge) returnsList(x ast.Expr) bool {

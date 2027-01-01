@@ -591,6 +591,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 	}
 	for v := range sig.Params().Variables() {
+		if e.groups[v] {
+			continue
+		}
 		name := e.name(v)
 		if name == "_" || name == "" {
 			name = "_"

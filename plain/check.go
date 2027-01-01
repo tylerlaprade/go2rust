@@ -104,6 +104,7 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 	for _, f := range p.Syntax {
 		j.indexParents(f)
 	}
+	j.planGoroutines()
 	j.planFiles()
 	j.planTables()
 	for _, f := range p.Syntax {
@@ -131,6 +132,7 @@ type judge struct {
 	generators map[types.Object]bool
 	writerPlan
 	pathPlan
+	goroutinePlan
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string
@@ -201,8 +203,11 @@ func (j *judge) file(f *ast.File) {
 		}
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if j.vanishes[n] {
+			return false
+		}
 		if imp, ok := n.(*ast.ImportSpec); ok {
-			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) && (path != "sync" || len(j.goroutines) == 0) {
 				j.no(imp, "it imports "+path)
 			}
 			if imp.Name != nil && imp.Name.Name == "." {
@@ -306,7 +311,9 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.DeferStmt:
 		j.defers(n)
 	case *ast.GoStmt:
-		j.no(n, "it starts a goroutine")
+		if _, planned := j.goroutines[n]; !planned {
+			j.no(n, "it starts a goroutine that isn't waited for in the same block")
+		}
 	case *ast.TypeSpec:
 		if _, ok := n.Type.(*ast.StructType); !ok && !n.Assign.IsValid() {
 			if _, ok := j.TypesInfo.Defs[n.Name].Type().Underlying().(*types.Struct); ok {
@@ -549,7 +556,7 @@ func (j *judge) expression(e ast.Expr) {
 		j.call(e)
 		return
 	case *ast.FuncLit:
-		if !j.calledAtOnce(e) {
+		if !j.calledAtOnce(e) && !j.startedHere(e) {
 			j.no(e, "a function written in place is kept")
 		}
 		return

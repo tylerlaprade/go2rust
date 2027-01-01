@@ -18,12 +18,10 @@ func (e *writer) sleep(c *ast.CallExpr) string {
 	case k != nil && constant.Sign(k) <= 0:
 		return ""
 	case e.durations:
-		e.sleeps = true
-		return "sleep(" + e.expr(x) + ")"
+		return e.sleeper() + "(" + e.expr(x) + ")"
 	case k != nil:
-		e.sleeps = true
 		nanos, _ := constant.Int64Val(k)
-		return "sleep(" + e.wait(nanos) + ")"
+		return e.sleeper() + "(" + e.wait(nanos) + ")"
 	}
 	e.helpers["sleep_nanos"] = `
 pub(super) fn sleep_nanos(nanos:i64) {
@@ -33,4 +31,12 @@ pub(super) fn sleep_nanos(nanos:i64) {
 }
 `
 	return "sleep_nanos(" + e.expr(x) + ")"
+}
+
+func (e *writer) sleeper() string {
+	if len(e.goroutines) > 0 {
+		return e.library("thread") + "::sleep"
+	}
+	e.sleeps = true
+	return "sleep"
 }
