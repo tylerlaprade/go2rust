@@ -67,6 +67,9 @@ func (e *writer) cloned(t types.Type, place, ref string) string {
 }
 
 func (e *writer) ref(x ast.Expr) string {
+	if name := e.early[x]; name != "" {
+		return "&" + name
+	}
 	if words, text := e.wordsOf(x); words != "" {
 		switch {
 		case !text.built:

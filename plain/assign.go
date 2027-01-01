@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -136,20 +137,23 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
 	}
-	var pre, post strings.Builder
+	var targets, post strings.Builder
 	var temps []string
 	for _, x := range s.Lhs {
 		name := e.temp("value")
 		if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 			name = "_"
 		} else {
-			place, key := e.destination(x, &pre)
+			place, key := e.destination(x, &targets)
 			post.WriteString(put(place, key, name))
 		}
 		temps = append(temps, name)
 	}
-	fmt.Fprintf(&pre, "let %s = %s;\n", tuple(temps), tuple(e.values(s.Rhs)))
-	return "{\n" + pre.String() + post.String() + "}\n"
+	values := "let " + tuple(temps) + " = " + tuple(e.values(s.Rhs)) + ";\n"
+	if slices.ContainsFunc(s.Rhs, e.callsTheProgram) {
+		return "{\n" + values + targets.String() + post.String() + "}\n"
+	}
+	return "{\n" + targets.String() + values + post.String() + "}\n"
 }
 
 func put(place, key, value string) string {
@@ -195,13 +199,18 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 		return "let _ = " + right + ";\n"
 	}
+	if e.valueFirst(x, op, operand) {
+		name := e.temp("value")
+		e.early[operand] = name
+		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
+	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
 		return write
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.sets[e.object(slot.X)] {
 		return e.expr(slot.X) + ".insert(" + e.value(slot.Index) + ");\n"
 	}
-	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil) {
+	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.early[operand] != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
 	if grown := e.extend(x, op, operand); grown != "" {
@@ -209,7 +218,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	var pre strings.Builder
 	saved := &pre
-	if e.needsNoCopies(x, op, operand) {
+	if e.needsNoCopies(x, op) {
 		saved = nil
 	}
 	place, key := e.destination(x, saved)
@@ -236,6 +245,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
 	}
+	if op == token.ASSIGN && e.early[operand] != "" {
+		return pre.String() + put(place, key, right)
+	}
 	if key != "" || pre.Len() > 0 {
 		tmp := e.temp("value")
 		fmt.Fprintf(&pre, "let %s = %s;\n", tmp, right)
@@ -244,10 +256,49 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	return put(place, key, right)
 }
 
-func (e *writer) needsNoCopies(x ast.Expr, op token.Token, operand ast.Expr) bool {
-	if operand != nil && e.callsTheProgram(operand) && (op != token.ASSIGN || !e.ownVariables(x)) {
+func (e *writer) valueFirst(x ast.Expr, op token.Token, operand ast.Expr) bool {
+	if operand == nil || e.early[operand] != "" || !e.callsTheProgram(operand) {
 		return false
 	}
+	switch v := ast.Unparen(x).(type) {
+	case *ast.IndexExpr:
+		if e.isMap(v.X) {
+			return !e.sets[e.object(v.X)]
+		}
+		if e.view(v.X) {
+			return op != token.ASSIGN || e.TypesInfo.Types[v.Index].Value == nil
+		}
+	case *ast.SelectorExpr:
+		if e.cellField(v) != nil || e.projectedField(v) != nil {
+			return op != token.ASSIGN || !e.stays(v.X)
+		}
+	case *ast.StarExpr:
+		if !e.lentPointer(e.typ(v.X)) {
+			return true
+		}
+	case *ast.Ident:
+		if e.shared(e.object(v)) {
+			return false
+		}
+	}
+	if op == token.ASSIGN {
+		return false
+	}
+	if is(e.typ(x), types.IsString) {
+		return e.extend(x, op, operand) == ""
+	}
+	return op == token.QUO_ASSIGN || op == token.REM_ASSIGN || op == token.AND_NOT_ASSIGN
+}
+
+func (e *writer) stays(x ast.Expr) bool {
+	v, ok := e.object(x).(*types.Var)
+	if !ok || v.Parent() == e.Package.Types.Scope() || e.optional(x) {
+		return false
+	}
+	return e.sharedPointer(v.Type()) || e.record(v.Type()) || !e.lentPointer(v.Type()) && e.hasCells(v.Type())
+}
+
+func (e *writer) needsNoCopies(x ast.Expr, op token.Token) bool {
 	for {
 		switch v := ast.Unparen(x).(type) {
 		case *ast.SelectorExpr:
@@ -260,22 +311,8 @@ func (e *writer) needsNoCopies(x ast.Expr, op token.Token, operand ast.Expr) boo
 			x = v.X
 			continue
 		}
-		return e.object(x) != nil
+		return op == token.ASSIGN || e.object(x) != nil
 	}
-}
-
-func (e *writer) ownVariables(x ast.Expr) bool {
-	for n := range ast.Preorder(x) {
-		id, ok := n.(*ast.Ident)
-		if !ok {
-			continue
-		}
-		v, ok := e.TypesInfo.Uses[id].(*types.Var)
-		if ok && !v.IsField() && (v.Parent() == e.Package.Types.Scope() || v.Pkg() != e.Package.Types || e.shared(v) || e.owners[v]) {
-			return false
-		}
-	}
-	return true
 }
 
 func (e *writer) callsTheProgram(x ast.Expr) bool {

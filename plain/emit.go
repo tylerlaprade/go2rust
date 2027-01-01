@@ -114,7 +114,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -333,6 +333,7 @@ type writer struct {
 	libraries     map[string]bool
 	shares        map[string]bool
 	borrows       map[types.Object]borrow
+	early         map[ast.Expr]string
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
 }

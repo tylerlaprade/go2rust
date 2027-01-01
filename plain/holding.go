@@ -25,6 +25,9 @@ type holding struct {
 }
 
 func (e *writer) holding(x ast.Expr) holding {
+	if e.early[x] != "" {
+		return holding{}
+	}
 	x = ast.Unparen(x)
 	switch tv := e.TypesInfo.Types[x]; {
 	case e.sharedPointer(tv.Type):
