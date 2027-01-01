@@ -107,7 +107,7 @@ func (j *judge) returnsList(x ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	return j.ownFunction(j.callee(c)) && borrowedList(j.TypesInfo.TypeOf(c)) != nil
+	return (j.ownFunction(j.callee(c)) || j.splits(c)) && borrowedList(j.TypesInfo.TypeOf(c)) != nil
 }
 
 func (j *judge) rangeTail(v *ast.SliceExpr) bool {

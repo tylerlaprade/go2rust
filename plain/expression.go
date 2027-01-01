@@ -537,12 +537,12 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		}
 		return ""
 	}
-	list := e.expr(x.(*ast.CallExpr).Args[0])
+	list, length := e.expr(x.(*ast.CallExpr).Args[0]), e.lengthOf(x.(*ast.CallExpr).Args[0])
 	if e.builtin(y) == "len" && e.TypesInfo.Types[y].Value == nil {
 		if e.isArgList(y.(*ast.CallExpr).Args[0]) {
 			return ""
 		}
-		return "(" + list + ".len() " + op.String() + " " + e.expr(y.(*ast.CallExpr).Args[0]) + ".len())"
+		return "(" + length + " " + op.String() + " " + e.lengthOf(y.(*ast.CallExpr).Args[0]) + ")"
 	}
 	k := e.TypesInfo.Types[y].Value
 	if k == nil || constant.Sign(k) < 0 {
@@ -565,7 +565,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			return "!" + list + ".is_empty()"
 		}
 	}
-	return "(" + list + ".len() " + op.String() + " " + n + ")"
+	return "(" + length + " " + op.String() + " " + n + ")"
 }
 
 func (e *writer) nilValue(x ast.Expr) string {

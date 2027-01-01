@@ -442,7 +442,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 	case *types.Slice, *types.Array:
 		if a == "_" {
-			over = "0.." + s + ".len()"
+			over = "0.." + e.lengthOf(v.X)
 			if k != "_" && !e.unsigned[e.object(v.Key)] {
 				over += " as isize"
 			}
@@ -476,7 +476,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 					over = over[1:] + ".iter()"
 				} else if e.loans[e.object(v.X)] && over == s {
 					over += ".iter()"
-				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") {
+				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") && !e.splits(v.X) {
 					over += ".into_iter()"
 				}
 				over += ".enumerate()"
@@ -689,6 +689,9 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	if e.raw[obj] {
 		e.borrows[obj] = byRef
 		return s
+	}
+	if e.splits(loop.X) {
+		return e.splitLoop(loop)
 	}
 	if e.view(loop.X) {
 		return s + ".iter().map(std::cell::Cell::get)"

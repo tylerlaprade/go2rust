@@ -79,6 +79,8 @@ func (j *judge) planReader(f *ast.File) {
 				continue
 			}
 			j.parsed[c] = true
+		case "strings.Split":
+			j.checkSeparator(c)
 		case "strings.SplitAfter":
 			loop, ok := j.parents[c].(*ast.RangeStmt)
 			if !ok || loop.X != c || len(c.Args) != 2 || loop.Value == nil {

@@ -198,6 +198,9 @@ func (e *writer) lengthOf(x ast.Expr) string {
 	if e.isArgList(x) {
 		return e.library("env") + "::args_os().count()"
 	}
+	if c, ok := x.(*ast.CallExpr); ok && e.splits(c) {
+		return e.pieces(c, e.expr(c.Args[0])) + ".count()"
+	}
 	return e.expr(x) + ".len()"
 }
 

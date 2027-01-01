@@ -206,7 +206,7 @@ func (e *writer) sliced(v *ast.SliceExpr) string {
 		}
 		return "&" + e.expr(v.X) + "[" + low + ".." + high + "]"
 	}
-	if e.rangeTail(v) {
+	if e.tail(v) {
 		low := ""
 		if v.Low != nil {
 			low = e.index(v.Low)
