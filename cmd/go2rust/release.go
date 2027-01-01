@@ -11,21 +11,28 @@ import (
 const goRelease = "go1.27"
 
 func useRelease(srcDir string) error {
-	cmd := exec.Command("go", "env", "GOVERSION", "GOROOT")
+	cmd := exec.Command("go", "env", "GOVERSION", "GOROOT", "GOEXPERIMENT")
 	cmd.Dir = srcDir
 	out, err := cmd.Output()
 	if err != nil {
-		return fmt.Errorf("go env GOVERSION GOROOT: %w", err)
+		return fmt.Errorf("go env GOVERSION GOROOT GOEXPERIMENT: %w", err)
 	}
-	version, root, _ := strings.Cut(strings.TrimSpace(string(out)), "\n")
-	if err := matchRelease(strings.TrimSpace(version)); err != nil {
+	settings := strings.Split(strings.ReplaceAll(string(out), "\r\n", "\n"), "\n")
+	if len(settings) < 3 {
+		return fmt.Errorf("go env GOVERSION GOROOT GOEXPERIMENT printed %q", out)
+	}
+	version, root, experiments := settings[0], settings[1], settings[2]
+	if err := matchRelease(version); err != nil {
 		return err
 	}
 	root = strings.TrimSpace(root)
 	if err := os.Setenv("GOROOT", root); err != nil {
 		return err
 	}
-	return putFirstInPath(filepath.Join(root, "bin"))
+	if err := putFirstInPath(filepath.Join(root, "bin")); err != nil {
+		return err
+	}
+	return turnOffSIMD(srcDir, experiments)
 }
 
 func putFirstInPath(dir string) error {

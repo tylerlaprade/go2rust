@@ -213,6 +213,9 @@ func sharedPackages(srcDir string, build buildFlags, wanted, targets []string, t
 				return err
 			}
 			if built[i] == nil {
+				if err := refuseSIMD(pkgs); err != nil {
+					return err
+				}
 				if err := compileErrors(pkgs, target); err != nil {
 					return err
 				}
