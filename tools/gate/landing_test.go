@@ -280,7 +280,7 @@ func TestMasterIsRedWhenItsNewestResultFailed(t *testing.T) {
 		{"GitHub doesn't answer", nil, "", "stops"},
 		{"it ended in a way GitHub added since", []string{run(2, "push", "exploded")}, "", "stops"},
 	} {
-		for _, workflow := range []string{"rules.yml", "go-truth.yml", "release.yml"} {
+		for _, workflow := range []string{"rules.yml", "go-truth.yml", "release.yml", "slow-checks.yml"} {
 			t.Run(test.name+" in "+workflow, func(t *testing.T) {
 				bin := t.TempDir()
 				answer := `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`

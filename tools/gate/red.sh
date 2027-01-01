@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 actions="repos/${GITHUB_REPOSITORY:?}/actions"
-for workflow in rules.yml go-truth.yml release.yml; do
+for workflow in rules.yml go-truth.yml release.yml slow-checks.yml; do
     runs=$(gh api "$actions/workflows/$workflow/runs?branch=master&status=completed&per_page=30" \
         --jq '.workflow_runs[] | select(.event != "pull_request" and .conclusion != "skipped") | "\(.id) \(.conclusion) \(.html_url)"')
     [[ -n "$runs" ]] || continue
