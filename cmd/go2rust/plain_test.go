@@ -142,6 +142,13 @@ func TestPlainInput(t *testing.T) {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
 	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
+	var numbers strings.Builder
+	for n := range 6000 {
+		fmt.Fprintln(&numbers, 1000+n)
+	}
+	for _, n := range []int{1, 4094, 4095, 4096, 4097, 9000} {
+		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String(), shared: true})
+	}
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 

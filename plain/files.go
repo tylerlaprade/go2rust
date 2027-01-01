@@ -88,6 +88,10 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.unusedGenerator(c)
 	case "math/rand.Seed":
 		j.seedsSharedNumbers(c)
+	case "bufio.NewReader":
+		j.lineReader(c)
+	case "bufio.ReadString":
+		j.lineRead(c)
 	case "bufio.NewScanner":
 		handle := j.object(c.Args[0])
 		used, ok := j.files[handle]
@@ -146,6 +150,7 @@ func (j *judge) planFiles() {
 		scanFailures: map[types.Object]scanFailure{},
 		scanTests:    map[*ast.IfStmt]bool{},
 	}
+	j.linePlan = linePlan{lineReaders: map[types.Object]bool{}, lineReads: map[*ast.AssignStmt]bool{}}
 	for _, f := range j.Syntax {
 		j.planReader(f)
 		for n := range ast.Preorder(f) {
@@ -169,6 +174,7 @@ func (j *judge) planFiles() {
 			j.no(obj, "a scanner is created without a reading loop")
 		}
 	}
+	j.planTyped()
 	j.settlePathErrors()
 	if len(j.scanners) > 0 {
 		j.planBytes()
@@ -180,7 +186,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known {
+	if _, known := j.scanners[obj]; known || j.lineReaders[obj] {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]

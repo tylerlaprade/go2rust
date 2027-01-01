@@ -209,6 +209,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			switch key {
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
+			case "LineReader":
+				first.helperItems = append(first.helperItems, key)
 			case "slice":
 				first.helperItems = append(first.helperItems, sliceName, "Element")
 			default:

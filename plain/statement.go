@@ -230,6 +230,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 	case *ast.DeclStmt:
 		return e.declaration(v.Decl)
 	case *ast.AssignStmt:
+		if e.lineReads[v] {
+			return e.lineBinding(v)
+		}
 		return e.assignment(v)
 	case *ast.IncDecStmt:
 		op := token.ADD_ASSIGN

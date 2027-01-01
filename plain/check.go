@@ -123,6 +123,7 @@ type judge struct {
 	slicePlan
 	readerPlan
 	filePlan
+	linePlan
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string
@@ -737,7 +738,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		}
 	}
 	switch j.functionName(c) {
-	case "os.Open", "bufio.NewScanner", "os.ReadFile":
+	case "os.Open", "bufio.NewReader", "bufio.NewScanner", "os.ReadFile":
 		return
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {
