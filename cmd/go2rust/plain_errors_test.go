@@ -28,6 +28,7 @@ var errorPasses = []string{
 	`if err := MAKE(n, name); err != nil { return fmt.Errorf("%v, %s", err, name) }; return nil`,
 	`for i := range 3 { if err := MAKE(i+n, name); err != nil { return fmt.Errorf("%d: %s", i, err) } }; return nil`,
 	`if err := MAKE(n, name); err == nil { return nil } else { return errors.New("again " + err.Error()) }`,
+	`err := MAKE(n, name); if err != nil { fmt.Println("first", err) }; err = MAKE(n+1, name); if err != nil { return err }; return nil`,
 }
 
 var valuePasses = []string{
@@ -38,6 +39,7 @@ var valuePasses = []string{
 	`v, err := MAKE(n, name); if err != nil { return 0, fmt.Errorf("pass: %w", err) }; return v, nil`,
 	`if v, err := MAKE(n, name); err == nil { return v, nil } else { return 0, fmt.Errorf("%s", err) }`,
 	`sum := 0; for i := range 3 { v, err := MAKE(i+n, name); if err != nil { return sum, err }; sum += v }; return sum, nil`,
+	`v, err := MAKE(n, name); if err != nil { return 0, err }; w, err := MAKE(n+1, name); if err != nil { return 0, fmt.Errorf("second: %w", err) }; return v + w, nil`,
 }
 
 var errorReads = []string{

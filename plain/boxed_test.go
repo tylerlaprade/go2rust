@@ -19,6 +19,7 @@ func TestReturnedErrors(t *testing.T) {
 		"passed straight on":        {`func f(n int)error{return check(n,"a")};func main(){_=f(1)}`, `{ check(n, "a") }`},
 		"passed on after a check":   {`func f(n int)error{if err:=check(n,"a");err!=nil{return err};return nil};func main(){_=f(1)}`, `check(n, "a")?;`},
 		"passed on with a value":    {`func f(n int)(int,error){h,err:=half(n);if err!=nil{return 0,err};return h+1,nil};func main(){f(1)}`, `let h = half(n)?;`},
+		"an error used again":       {`func f(n int)(int,error){h,err:=half(n);if err!=nil{return 0,err};k,err:=half(h);if err!=nil{return 0,err};return h+k,nil};func main(){f(1)}`, `let h = half(n)?; let k = half(h)?;`},
 		"passed on beside its own":  {`func f(n int)(int,error){h,err:=half(n);if err!=nil{return h,err};return h+1,nil};func main(){f(1)}`, `let h = half(n)?;`},
 		"wrapped":                   {`func f(n int)error{if err:=check(n,"a");err!=nil{return fmt.Errorf("f: %w",err)};return nil};func main(){_=f(1)}`, `if let Err(err) = check(n, "a") { return Err(format!("f: {err}").into()); }`},
 		"wrapped as text":           {`func f(n int)error{if err:=check(n,"a");err!=nil{return fmt.Errorf("f: %s",err)};return nil};func main(){_=f(1)}`, `return Err(format!("f: {err}").into());`},
