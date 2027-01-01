@@ -57,7 +57,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
-	visible := map[types.Object]bool{}
+	visible, made := map[types.Object]bool{}, map[types.Object]bool{}
 	for _, pkg := range pkgs {
 		for _, obj := range pkg.TypesInfo.Uses {
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
@@ -77,7 +77,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 				if _, ok := expr.(*ast.CompositeLit); ok {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
-							visible[field] = true
+							visible[field], made[field] = true, true
 						}
 					}
 				}
@@ -96,9 +96,10 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	for _, j := range judges {
 		j.readCells()
 	}
+	onlyRead := onlyReadOutside(judges, made)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -296,9 +297,10 @@ type writer struct {
 	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting
-	visible map[types.Object]bool
-	methods sliceMethods
-	results results
+	visible  map[types.Object]bool
+	onlyRead map[*types.Var]bool
+	methods  sliceMethods
+	results  results
 	*judge
 	*facts.Facts
 	fn            *facts.Func

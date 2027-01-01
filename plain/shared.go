@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"strings"
 
 	"golang.org/x/tools/go/ast/astutil"
@@ -284,6 +285,27 @@ func (j *judge) readCells() {
 	}
 }
 
+func onlyReadOutside(judges []*judge, made map[types.Object]bool) map[*types.Var]bool {
+	onlyRead, set := map[*types.Var]bool{}, map[*types.Var]bool{}
+	for _, j := range judges {
+		reads := map[*ast.Ident]bool{}
+		for c := range j.used.reads {
+			reads[c.Fun.(*ast.SelectorExpr).Sel] = true
+		}
+		for id, obj := range j.TypesInfo.Uses {
+			if f, ok := obj.(*types.Var); ok && f.IsField() && f.Pkg() != j.Types {
+				if reads[id] {
+					onlyRead[f.Origin()] = true
+				} else {
+					set[f.Origin()] = true
+				}
+			}
+		}
+	}
+	maps.DeleteFunc(onlyRead, func(f *types.Var, _ bool) bool { return set[f] || made[f] })
+	return onlyRead
+}
+
 func setsOld(info *types.Info, set *ast.AssignStmt, x ast.Expr) bool {
 	id, ok := x.(*ast.Ident)
 	return set.Tok == token.ASSIGN || set.Tok == token.DEFINE && ok && info.Uses[id] != nil
@@ -497,7 +519,11 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 			fmt.Fprintf(&fields, "%s%s: %s,\n", access, key, typ)
 			continue
 		}
-		fmt.Fprintf(&fields, "%s%s: %s<%s>,\n", access, key, e.cellKind(f.Type()), typ)
+		reached := access
+		if e.onlyRead[f] && !e.plainCell(f.Type()) {
+			reached = ""
+		}
+		fmt.Fprintf(&fields, "%s%s: %s<%s>,\n", reached, key, e.cellKind(f.Type()), typ)
 		if e.plainCell(f.Type()) {
 			fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 			continue
