@@ -101,7 +101,7 @@ func TestAWholeModuleIsWrittenByItsGoPaths(t *testing.T) {
 	if !strings.Contains(files["cmd/only_linux/main.rs"], "Go does not build this command for this system") {
 		t.Error("a command for Linux alone has no main elsewhere")
 	}
-	wantReport(t, printed, "Wrote 8 packages of example.com/app", "example.com/app/cmd/only_linux is only for linux/amd64", "example.com/app/winonly is only for windows/amd64", "example.com/next, which comes from the folder ../next",
+	wantReport(t, printed, "Wrote 9 packages of example.com/app", "example.com/app/cmd/only_linux is only for linux/amd64", "example.com/app/winonly is only for windows/amd64", "example.com/next, which comes from the folder ../next",
 		"example.com/app/tagged, whose build constraints leave out every file", "cargo build", "cargo test")
 
 	if _, err := printedBy(t, func() error { return runWhole("testdata/whole/app", second, savedForTests, oneOfEach, false) }); err != nil {
@@ -152,7 +152,7 @@ func TestAMovedOutputBuildsAlone(t *testing.T) {
 	if len(warnings) != 1 || !regexp.MustCompile(`is never read\n +--> examples[/\\]demo[/\\]main_go\.rs:`).MatchString(warnings[0]) {
 		t.Errorf("cargo build warns %q, want only of the unread assignment in examples/demo", warnings)
 	}
-	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo"} {
+	for name, pkg := range map[string]string{"serve": "./cmd/serve", "one_tool": "./cmd/one/tool", "two_tool": "./cmd/two/tool", "demo": "./examples/demo", "counters": "./examples/counters"} {
 		native := exec.Command("go", "run", pkg)
 		native.Dir = src
 		want, err := native.CombinedOutput()

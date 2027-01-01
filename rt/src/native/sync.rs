@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU8, Ordering::SeqCst};
+use std::sync::atomic::{AtomicU32, AtomicU8, AtomicUsize, Ordering::SeqCst};
 use std::sync::OnceLock;
 
 use crate::func::Func;
@@ -88,7 +88,16 @@ pub fn runtime_randn(n: u32) -> u32 {
     ((super::rand64() as u32 as u64 * u64::from(n)) >> 32) as u32
 }
 
-static PINNED: AtomicBool = AtomicBool::new(false);
+static PINNED: AtomicUsize = AtomicUsize::new(0);
+
+this_thread! {
+    static MARK: u8 = const { 0 };
+}
+
+fn this_threads_mark() -> usize {
+    MARK.with(|mark| &raw const *mark as usize)
+}
+
 static CLEANUP: OnceLock<Func<dyn Fn() + Send + Sync>> = OnceLock::new();
 static COLLECTIONS: AtomicU8 = AtomicU8::new(0);
 
@@ -112,7 +121,8 @@ pub(crate) fn clean_pools() {
 }
 
 pub fn runtime_procPin() -> isize {
-    while PINNED.compare_exchange_weak(false, true, SeqCst, SeqCst).is_err() {
+    let mark = this_threads_mark();
+    while PINNED.compare_exchange_weak(0, mark, SeqCst, SeqCst).is_err() {
         std::thread::yield_now();
     }
     if pool_cleanup_due() {
@@ -124,9 +134,15 @@ pub fn runtime_procPin() -> isize {
 }
 
 pub fn runtime_procUnpin() {
-    PINNED.store(false, SeqCst);
+    PINNED.store(0, SeqCst);
 }
 
 pub(crate) fn pinned() -> bool {
-    PINNED.load(SeqCst)
+    PINNED.load(SeqCst) != 0
+}
+
+pub(crate) fn end_if_this_thread_is_pinned() {
+    if PINNED.load(SeqCst) == this_threads_mark() {
+        super::fatal(&GoString::lit("unexpected signal during runtime execution"));
+    }
 }

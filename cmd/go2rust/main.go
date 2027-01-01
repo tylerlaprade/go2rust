@@ -476,6 +476,7 @@ func (t *translator) pullPushed(p *packages.Package) {
 						imports[local] = c.Text
 					} else {
 						imports[fields[0]+"_trampoline"] = c.Text
+						imports[fields[0]+"_trampoline_addr"] = c.Text
 					}
 				}
 			}

@@ -6,6 +6,22 @@ use gort::{Ptr, UPtr, Uintptr};
 
 const GO_MAX_ALLOC: Uintptr = Uintptr(1 << 48);
 
+trait NewMap<Args> {
+    fn new_map(self, typ: Ptr<abi::MapType>, hint: Uintptr, m: Ptr<Map>);
+}
+
+impl<F: Fn(Ptr<abi::MapType>, Uintptr, Ptr<Map>) -> Ptr<Map>> NewMap<(Ptr<abi::MapType>, Uintptr, Ptr<Map>)> for F {
+    fn new_map(self, typ: Ptr<abi::MapType>, hint: Uintptr, m: Ptr<Map>) {
+        self(typ, hint, m);
+    }
+}
+
+impl<F: Fn(Ptr<abi::MapType>, Uintptr, Ptr<Map>, Uintptr) -> Ptr<Map>> NewMap<(Ptr<abi::MapType>, Uintptr, Ptr<Map>, Uintptr)> for F {
+    fn new_map(self, typ: Ptr<abi::MapType>, hint: Uintptr, m: Ptr<Map>) {
+        self(typ, hint, m, GO_MAX_ALLOC);
+    }
+}
+
 const _: () = assert!(std::mem::align_of::<Map>() <= std::mem::align_of::<usize>());
 const _: () = assert!(std::mem::align_of::<Iter>() <= std::mem::align_of::<usize>());
 
@@ -20,10 +36,22 @@ macro_rules! same_layout {
             };
         };
     };
+    ($go:ident, $ours:ident, $($field:ident $our_field:ident),*; then $rest:ident) => {
+        const _: () = {
+            assert!(std::mem::size_of::<abi::$go>() == std::mem::size_of::<gort::abi::$ours>());
+            $(assert!(std::mem::offset_of!(abi::$go, $field) == std::mem::offset_of!(gort::abi::$ours, $our_field));)*
+            let end = 0 $(+ size_of_field(|t: &abi::$go| &raw const t.$field))*;
+            assert!(end == std::mem::offset_of!(gort::abi::$ours, $rest));
+        };
+    };
+}
+
+const fn size_of_field<T, F>(_: fn(&T) -> *const F) -> usize {
+    std::mem::size_of::<F>()
 }
 
 same_layout!(Type, AbiType, Size___ size_, PtrBytes ptr_bytes, Hash hash_, TFlag tflag, Align___ align_, FieldAlign___ field_align_, Kind___ kind_, Equal equal, GCData gcdata, Str str_, PtrToThis ptr_to_this);
-same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff, _blank4_ unused);
+same_layout!(UncommonType, UncommonType, PkgPath pkg_path, Mcount mcount, Xcount xcount, Moff moff; then unused);
 same_layout!(Method, Method, Name name, Mtyp mtyp, Ifn ifn, Tfn tfn);
 same_layout!(Imethod, Imethod, Name name, Typ typ);
 same_layout!(ArrayType, ArrayType, Type t, Elem elem, Slice slice, Len len);
@@ -67,7 +95,7 @@ fn iter(it: *mut u8) -> Ptr<Iter> {
 }
 
 unsafe fn init(typ: *const MapType, hint: usize, m: *mut u8) {
-    crate::NewMap(map_type(typ), Uintptr(hint), map(m), GO_MAX_ALLOC);
+    crate::NewMap.new_map(map_type(typ), Uintptr(hint), map(m));
 }
 
 unsafe fn get(typ: *const MapType, m: *mut u8, k: *const u8) -> *const u8 {

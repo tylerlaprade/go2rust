@@ -91,7 +91,15 @@ pub fn runtime_pollClose(Uintptr(ctx): Uintptr) {
 
 /// Waits until the descriptor is ready for mode ('r' or 'w'), it is
 /// closing, or the mode's deadline passes.
-pub fn runtime_pollWait(Uintptr(ctx): Uintptr, mode: isize) -> isize {
+pub fn runtime_pollWait(ctx: Uintptr, mode: isize) -> isize {
+    wait(ctx, mode, 0)
+}
+
+pub fn runtime_pollWaitWriteTimeout(ctx: Uintptr, timeout: i64) -> isize {
+    wait(ctx, b'w' as isize, super::nanotime().saturating_add(timeout))
+}
+
+fn wait(Uintptr(ctx): Uintptr, mode: isize, retry: i64) -> isize {
     let pd = desc(ctx);
     let wake = pd.wake_fd(mode);
     loop {
@@ -99,7 +107,10 @@ pub fn runtime_pollWait(Uintptr(ctx): Uintptr, mode: isize) -> isize {
         if why != POLL_NO_ERROR {
             return why;
         }
-        let d = pd.deadline(mode);
+        if retry > 0 && super::nanotime() >= retry {
+            return POLL_NO_ERROR;
+        }
+        let d = [pd.deadline(mode), retry].into_iter().filter(|&at| at > 0).min().unwrap_or(0);
         let timeout = if d > 0 { ((d - super::nanotime()).max(0) + 999_999) / 1_000_000 } else { -1 };
         let events = if mode == b'w' as isize { libc::POLLOUT } else { libc::POLLIN };
         let mut fds = [libc::pollfd { fd: pd.fd, events, revents: 0 }, libc::pollfd { fd: wake, events: libc::POLLIN, revents: 0 }];

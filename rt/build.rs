@@ -49,10 +49,19 @@ fn main() {
     let version = translated_with.unwrap_or(installed);
     println!("cargo:rustc-env=GO2RUST_GOROOT={root}");
     println!("cargo:rustc-env=GO2RUST_GOVERSION={version}");
+    println!("cargo:rustc-check-cfg=cfg(go_1_28)");
+    if minor_version(&version).is_some_and(|minor| minor >= 28) {
+        println!("cargo:rustc-cfg=go_1_28");
+    }
     runtime_lines(&root);
     println!("cargo:rerun-if-env-changed=GOROOT");
     println!("cargo:rerun-if-env-changed=PATH");
     link_collector();
+}
+
+fn minor_version(version: &str) -> Option<u32> {
+    let rest = version.strip_prefix("go1.")?;
+    rest[..rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len())].parse().ok()
 }
 
 fn toolchain(go: &mut Command) -> Option<(String, String)> {

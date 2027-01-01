@@ -48,6 +48,7 @@ pub mod internal_syscall_unix;
 #[cfg(windows)]
 pub mod internal_syscall_windows;
 pub mod iter;
+pub mod golang_org_x_sys_cpu;
 pub mod hash_crc32;
 pub mod hash_maphash;
 pub mod maps;

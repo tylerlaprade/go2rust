@@ -792,3 +792,11 @@ fn method_of_value(rcvr: &RawValue, i: usize) -> (&'static crate::iface::Method,
     // SAFETY: the Value holds a value of its type at `at`.
     (m, t, unsafe { (t.boxv)(at) })
 }
+
+pub fn wasm32FuncHandleToPC(_handle: Uintptr) -> Uintptr {
+    super::fatal(&GoString::lit("go2rust: reflect.wasm32FuncHandleToPC is for wasm alone"))
+}
+
+pub fn wasm32FuncPCToHandle(_pc: Uintptr) -> Uintptr {
+    super::fatal(&GoString::lit("go2rust: reflect.wasm32FuncPCToHandle is for wasm alone"))
+}

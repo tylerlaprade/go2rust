@@ -40,8 +40,22 @@ pub fn pprof_cyclesPerSecond() -> i64 {
     1_000_000_000
 }
 
+#[cfg(not(go_1_28))]
 pub fn pprof_memProfileInternal<R>(_p: Slice<R>, _inuse_zero: bool) -> (isize, bool) {
     unsupported("the heap profile")
+}
+
+#[cfg(go_1_28)]
+pub fn pprof_memProfileInternal<R, M>(_p: Slice<R>, _inuse_zero: bool, _metrics: Ptr<M>) -> (isize, bool) {
+    unsupported("the heap profile")
+}
+
+pub fn pprof_procmemProfileEnabled() -> bool {
+    unsupported("the procmem profile")
+}
+
+pub fn pprof_setCPUProfileRate(hz: isize) {
+    super::runtime::SetCPUProfileRate(hz)
 }
 
 pub fn pprof_blockProfileInternal<R>(_p: Slice<R>) -> (isize, bool) {

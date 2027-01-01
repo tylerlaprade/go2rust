@@ -185,6 +185,7 @@ pub fn nil_deref_to_write() -> ! {
 }
 
 fn nil_pointer_used(writes: bool) -> ! {
+    crate::native::sync::end_if_this_thread_is_pinned();
     crate::sched::local().signal.set(Some(Signal::NilPointer { writes }));
     runtime_error(NIL_DEREFERENCE)
 }
@@ -253,6 +254,7 @@ pub(crate) fn faulted(fault: Fault) -> ! {
             }
         }
         if fault.is_of_a_nil_pointer() {
+            crate::native::sync::end_if_this_thread_is_pinned();
             local.signal.set(Some(Signal::Fault(fault)));
             runtime_error(NIL_DEREFERENCE)
         }
