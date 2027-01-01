@@ -30,14 +30,14 @@ type lender struct {
 type reach struct {
 	place                           ast.Expr
 	part, promoted, address, called bool
-	lost, pointer                   bool
+	lost, pointer, inner            bool
 	method                          *types.Func
 	to                              *types.Var
 }
 
 type pointerUse struct {
-	fine, writes, returned bool
-	to                     *types.Var
+	fine, writes, returned, inner bool
+	to                            *types.Var
 }
 
 func planLending(pkgs []*packages.Package) *lender {
@@ -162,7 +162,7 @@ func (l *lender) settle() {
 		}
 		changed = l.strike(l.kept, func(v *types.Var, id *ast.Ident) bool {
 			use := l.use(v.Pkg(), id)
-			return use.fine && (!use.returned || l.returnsWhole(id)) && (use.to == nil || l.borrowing[use.to])
+			return use.fine && !use.inner && (!use.returned || l.returnsWhole(id)) && (use.to == nil || l.borrowing[use.to])
 		}) || changed
 		for fn, owns := range l.owning {
 			if !owns {
@@ -235,6 +235,7 @@ func (l *lender) follow(pkg *types.Package, x ast.Expr) reach {
 		case *ast.UnaryExpr:
 			if p.Op == token.AND {
 				r.address, r.to = true, l.argument(pkg, p)
+				r.inner = r.part && r.to == nil && l.recordPointer(info.TypeOf(p))
 			}
 		case *ast.CallExpr:
 			r.to = l.argument(pkg, r.place)
@@ -384,7 +385,7 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 		}
 		if sel, ok := l.parents[l.outer(v)].(*ast.SelectorExpr); ok {
 			use := l.reach(l.follow(pkg, sel.X))
-			return use.fine && (use.to == nil || l.borrowing[use.to])
+			return use.fine && !use.inner && (use.to == nil || l.borrowing[use.to])
 		}
 		return l.returnsWhole(v)
 	}
@@ -550,7 +551,7 @@ func (l *lender) reach(r reach) pointerUse {
 		}
 		return pointerUse{fine: r.called && l.local[r.method.Pkg()], to: recv}
 	case r.address:
-		return pointerUse{fine: r.to != nil, to: r.to}
+		return pointerUse{fine: r.to != nil || r.inner, to: r.to, inner: r.inner}
 	}
 	return pointerUse{fine: true, writes: l.written(r.place)}
 }

@@ -52,6 +52,7 @@ type board struct { rows [][]cell; start cell }
 func main() { b := board{}; for _, c := range near(&b) { c.visited = true } }`: "absent: parent; borrowed: all c; cell: visited; counted: parent",
 		`func near(b *board) []*cell { return []*cell{&b.rows[0][1]} }
 func main() { b := board{}; at := &cell{}; for _, c := range near(&b) { c.parent = at } }`: "absent: parent; borrowed: c; cell: parent; counted: at parent",
+		`func main() { b := &board{}; c := b; b.start.row = 1; println(c.start.row) }`:                                                                 "absent: parent; cell: row; counted: b c parent",
 		`func main() { b := board{}; at := &b.start; at = &cell{}; println(at.row) }`:                                                                  "absent: parent; counted: parent; unsettled: at",
 		`func main() { b := board{}; at := &cell{}; at.parent = &b.start }`:                                                                            "absent: parent; cell: parent; counted: at; looping: parent; unsettled: parent",
 		`func find(n int) *cell { if n > 0 { return &cell{} }; return nil }; func main() { c := find(1); d := &cell{}; if c != d { println(d.row) } }`: "absent: c parent; counted: c d parent",

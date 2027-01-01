@@ -471,16 +471,35 @@ func (s *sharer) written(x ast.Expr) {
 		if field == nil || !field.IsField() {
 			return
 		}
-		owner := ast.Unparen(v.X)
-		id, named := owner.(*ast.Ident)
-		held := named && s.holders[s.place(id)]
-		if !held && !s.points(s.info.TypeOf(owner)) {
-			s.written(owner)
+		owner, reached := s.owner(v.X)
+		if !reached {
 			return
 		}
 		s.cells[field] = true
-		if from := s.place(owner); s.holdsPointers(field.Type()) && (held || from == nil || s.form(from) != borrowedForm) {
+		if s.holdsPointers(field.Type()) && (owner == nil || s.holders[owner] || s.form(owner) != borrowedForm) {
 			s.looping[field] = true
+		}
+	}
+}
+
+func (s *sharer) owner(x ast.Expr) (*types.Var, bool) {
+	for {
+		x = ast.Unparen(x)
+		if s.points(s.info.TypeOf(x)) {
+			return s.place(x), true
+		}
+		switch v := x.(type) {
+		case *ast.Ident:
+			obj := s.place(v)
+			return obj, s.holders[obj]
+		case *ast.SelectorExpr:
+			x = v.X
+		case *ast.IndexExpr:
+			x = v.X
+		case *ast.StarExpr:
+			x = v.X
+		default:
+			return nil, false
 		}
 	}
 }
