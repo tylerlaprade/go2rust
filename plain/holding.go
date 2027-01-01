@@ -26,6 +26,12 @@ type holding struct {
 
 func (e *writer) holding(x ast.Expr) holding {
 	if e.early[x] != "" {
+		switch {
+		case e.refers(x):
+			return holding{form: reference, optional: e.optional(x)}
+		case e.sharedPointer(e.typ(x)):
+			return holding{form: counted, optional: e.optional(x)}
+		}
 		return holding{}
 	}
 	x = ast.Unparen(x)

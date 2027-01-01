@@ -210,6 +210,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if e.valueFirst(x, op, operand) {
 		name := e.temp("value")
 		e.early[operand] = name
+		defer delete(e.early, operand)
 		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
 	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {

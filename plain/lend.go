@@ -335,6 +335,19 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 				}
 			}
 		}
+		for _, f := range p.Syntax {
+			for n := range ast.Preorder(f) {
+				v, ok := n.(*ast.SwitchStmt)
+				if !ok {
+					continue
+				}
+				for _, test := range caseTests(v) {
+					if place := besideNil(p.TypesInfo, test); place != nil {
+						see(p.TypesInfo.TypeOf(place), false)
+					}
+				}
+			}
+		}
 		for x, tv := range p.TypesInfo.Types {
 			if tv.IsNil() {
 				if to := l.argument(p.Types, x); to != nil {

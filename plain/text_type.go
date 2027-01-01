@@ -164,14 +164,13 @@ func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 		}
 	case *ast.SwitchStmt:
 		if v.Tag != nil {
-			p.compares(info, v.Tag)
 			if text := p.textOf(info.TypeOf(v.Tag)); text != nil {
 				text.switched = true
 			}
 		}
-	case *ast.CaseClause:
-		for _, x := range v.List {
-			p.compares(info, x)
+		for _, test := range caseTests(v) {
+			p.compares(info, test.X)
+			p.compares(info, test.Y)
 		}
 	case *ast.ValueSpec:
 		if text := p.textOf(info.TypeOf(v.Names[0])); text != nil && len(v.Values) == 0 {
@@ -425,7 +424,7 @@ func (e *writer) textConversion(c *ast.CallExpr) string {
 
 func (e *writer) wordsOf(x ast.Expr) (string, *textType) {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	if !ok || !e.TypesInfo.Types[c.Fun].IsType() || e.TypesInfo.Types[c].Value != nil || e.textOf(e.typ(c)) != nil {
+	if !ok || e.early[x] != "" || !e.TypesInfo.Types[c.Fun].IsType() || e.TypesInfo.Types[c].Value != nil || e.textOf(e.typ(c)) != nil {
 		return "", nil
 	}
 	text := e.textOf(e.typ(c.Args[0]))

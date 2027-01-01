@@ -332,6 +332,10 @@ func (s *sharer) flows(n ast.Node) {
 		s.returned(v)
 	case *ast.BinaryExpr:
 		s.tested(besideNil(s.info, v))
+	case *ast.SwitchStmt:
+		for _, test := range caseTests(v) {
+			s.tested(besideNil(s.info, test))
+		}
 	case *ast.FuncDecl:
 		fn, ok := s.info.Defs[v.Name].(*types.Func)
 		if !ok {

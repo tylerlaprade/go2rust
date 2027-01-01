@@ -308,8 +308,12 @@ func is(t types.Type, info types.BasicInfo) bool {
 func (j *judge) statement(n ast.Node) {
 	switch n := n.(type) {
 	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
-		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
+		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.SwitchStmt:
+		for _, test := range caseTests(n) {
+			j.comparison(test)
+		}
 	case *ast.DeferStmt:
 		j.defers(n)
 	case *ast.GoStmt:
@@ -402,6 +406,11 @@ func (j *judge) shift(at ast.Node, x, count ast.Expr) {
 		}
 	}
 	j.no(at, "it shifts by a number that isn't fixed, or by every bit")
+}
+
+func (j *judge) comparison(x *ast.BinaryExpr) {
+	j.compareErrors(x)
+	j.comparesShared(x)
 }
 
 func (j *judge) writes(n ast.Node) []ast.Expr {
@@ -604,8 +613,7 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "no rule covers *ast.StarExpr")
 		}
 	case *ast.BinaryExpr:
-		j.compareErrors(e)
-		j.comparesShared(e)
+		j.comparison(e)
 		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
 			j.readsWhatItChanges(e, []ast.Expr{e.X, e.Y})
 		}

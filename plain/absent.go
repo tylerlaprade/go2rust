@@ -318,8 +318,14 @@ func (j *judge) guardedIn(list []ast.Stmt, scope *types.Scope) {
 }
 
 func (j *judge) testedForNil(x ast.Expr) bool {
-	test, ok := j.reader.parents[j.reader.outer(x)].(*ast.BinaryExpr)
-	return ok && besideNil(j.TypesInfo, test) != nil
+	whole := j.reader.outer(x)
+	switch test := j.reader.parents[whole].(type) {
+	case *ast.BinaryExpr:
+		return besideNil(j.TypesInfo, test) != nil
+	case *ast.SwitchStmt:
+		return test.Tag == whole && slices.ContainsFunc(caseTests(test), func(test *ast.BinaryExpr) bool { return besideNil(j.TypesInfo, test) != nil })
+	}
+	return false
 }
 
 func (j *judge) mayBeNil(v *types.Var) bool { return v != nil && j.absent[v.Origin()] }
