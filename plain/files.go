@@ -87,7 +87,7 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 	case "math/rand.New":
 		j.generator(c)
 	case "math/rand.Seed":
-		j.seedsFromClock(c, c.Args[0])
+		j.seeds(c)
 	case "bufio.NewReader":
 		j.lineReader(c)
 	case "bufio.ReadString":

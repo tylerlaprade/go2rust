@@ -90,9 +90,36 @@ func TestTheSharedNumbersSeededFromTheClock(t *testing.T) {
 			t.Errorf("%s: %s", tc.version, text)
 		}
 	}
-	for _, version := range []string{"go1.21", "go1.27"} {
-		if whys := strings.Join(Check(atVersion(t, version, "rand.Seed(42)")), "\n"); !strings.Contains(whys, "a fixed seed has no rule") {
-			t.Errorf("%s: %s", version, whys)
+}
+
+func TestASeedThatGoIgnores(t *testing.T) {
+	for body, why := range map[string]string{
+		"rand.Seed(42)": "a fixed seed has no rule",
+		"n:=int64(7);rand.Seed(n);fmt.Println(n)":                          "a seed needs to be the clock",
+		"rand.Seed(time.Now().UnixNano()+1)":                               "a seed needs to be the clock",
+		"rand.Seed(int64(time.Now().Nanosecond()))":                        "a seed needs to be the clock",
+		"n:=3;rand.Seed(int64(n*2)-time.Now().UnixMilli());fmt.Println(n)": "a seed needs to be the clock",
+	} {
+		if whys := strings.Join(Check(atVersion(t, "go1.23", body)), "\n"); !strings.Contains(whys, why) {
+			t.Errorf("%s: no %q in %s", body, why, whys)
+		}
+		out := Emit(atVersion(t, "go1.24", body))
+		if len(out.Refusals) > 0 {
+			t.Errorf("%s: %v", body, out.Refusals)
+			continue
+		}
+		if text := out.Files[0].Rust; strings.Contains(text, "seed") || strings.Contains(text, "UNIX_EPOCH") {
+			t.Errorf("%s: %s", body, text)
+		}
+	}
+	for _, body := range []string{
+		"n:=int64(0);rand.Seed(1/n)",
+		"a:=[]int64{1};rand.Seed(a[0])",
+		"f:=func()int64{fmt.Println(1);return 1};rand.Seed(f())",
+		"rand.Seed(rand.Int63())",
+	} {
+		if whys := strings.Join(Check(atVersion(t, "go1.24", body)), "\n"); !strings.Contains(whys, "working out an unused seed could do something else") {
+			t.Errorf("%s: %s", body, whys)
 		}
 	}
 }

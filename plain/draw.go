@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"go/types"
 	"go/version"
+	"slices"
 )
 
 func (e *writer) draw(c *ast.CallExpr) string {
@@ -79,6 +80,44 @@ func (j *judge) running(n ast.Node) ast.Node {
 func (j *judge) ignoresSeeds() bool {
 	v := j.Types.GoVersion()
 	return v != "" && version.Compare(v, "go1.24") >= 0
+}
+
+func (j *judge) seeds(c *ast.CallExpr) {
+	if !j.ignoresSeeds() {
+		j.seedsFromClock(c, c.Args[0])
+		return
+	}
+	if !j.goesUnnoticed(c.Args[0]) {
+		j.no(c, "working out an unused seed could do something else")
+		return
+	}
+	for n := range ast.Preorder(c) {
+		j.handles[n] = true
+	}
+}
+
+func (j *judge) goesUnnoticed(x ast.Expr) bool {
+	if j.TypesInfo.Types[x].Value != nil {
+		return true
+	}
+	switch v := ast.Unparen(x).(type) {
+	case *ast.Ident:
+		return is(j.TypesInfo.TypeOf(v), types.IsNumeric)
+	case *ast.BinaryExpr:
+		return slices.Contains([]token.Token{token.ADD, token.SUB, token.MUL}, v.Op) && j.goesUnnoticed(v.X) && j.goesUnnoticed(v.Y)
+	case *ast.CallExpr:
+		if j.TypesInfo.Types[v.Fun].IsType() {
+			return j.goesUnnoticed(v.Args[0])
+		}
+		switch j.functionName(v) {
+		case "time.Now", "os.Getpid":
+			return true
+		case "time.Unix", "time.UnixNano", "time.UnixMilli", "time.UnixMicro", "time.Nanosecond":
+			read, ok := v.Fun.(*ast.SelectorExpr)
+			return ok && j.functionName(ast.Unparen(read.X)) == "time.Now"
+		}
+	}
+	return false
 }
 
 func (j *judge) seedsFromClock(c *ast.CallExpr, seed ast.Expr) bool {
