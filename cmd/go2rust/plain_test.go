@@ -959,6 +959,20 @@ func TestPlainInputIsReadByItsPackage(t *testing.T) {
 	}
 }
 
+func TestPlainInputReadTwoWaysByTwoPackages(t *testing.T) {
+	scan := "package main\nimport(\"fmt\";\"example.org/example/ask\")\nfunc main(){var n int;fmt.Scan(&n);fmt.Println(n,ask.Agrees())}\n"
+	line := "package ask\nimport(\"bufio\";\"os\")\nfunc Agrees()bool{r:=bufio.NewReader(os.Stdin);s,_:=r.ReadString('\\n');return s==\"y\"}\n"
+	swapped := strings.NewReplacer("package main", "package ask", "func main()", "func Count()", `;"example.org/example/ask"`, "", ",ask.Agrees()", "").Replace(scan)
+	reader := "package main\nimport(\"bufio\";\"fmt\";\"os\";\"example.org/example/ask\")\nfunc main(){ask.Count();r:=bufio.NewReader(os.Stdin);s,_:=r.ReadString('\\n');fmt.Println(s==\"y\")}\n"
+	for _, files := range [][2]string{{scan, line}, {reader, swapped}} {
+		src := writeModule(t, map[string]string{"go.mod": "module example.org/example\n\ngo 1.27\n", "main.go": files[0], "ask/ask.go": files[1]})
+		err := writeProgram(src, filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+		if err == nil || !strings.Contains(err.Error(), "both a reader and fmt.Scan") {
+			t.Errorf("%v for\n%s\n%s", err, files[0], files[1])
+		}
+	}
+}
+
 const apart = `package main
 
 import (

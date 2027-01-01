@@ -40,7 +40,6 @@ func TestTypedLinesThatCouldDiffer(t *testing.T) {
 		`s,_:=r.ReadString('\n');p:=&s;fmt.Println(*p=="y")`:                                                                  "outside UTF-8",
 		`s,err:=r.ReadString('\n');fmt.Println(s=="y",err)`:                                                                   "whether a line was read",
 		`s,_:=r.ReadString(' ');fmt.Println(s=="y")`:                                                                          "end of a line",
-		`r.ReadString('\n');var n int;fmt.Scan(&n)`:                                                                           "both a reader and fmt.Scan",
 		`r=bufio.NewReader(os.Stdin);r.ReadString('\n')`:                                                                      "its own local variable",
 		`r.ReadString('\n');f,err:=os.Open("a");if err!=nil{return};defer f.Close();q:=bufio.NewReader(f);q.ReadString('\n')`: "a reader needs standard input",
 		`q:=r;q.ReadString('\n')`:                                                                                             "no rule covers the type *bufio.Reader",

@@ -69,6 +69,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		}
 	}
 	forbidScanComparisons(judges)
+	forbidReadersBesideScans(judges)
 	logPrefix := planLog(judges)
 	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
