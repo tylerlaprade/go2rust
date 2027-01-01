@@ -280,7 +280,7 @@ func TestMasterIsRedWhenItsNewestResultFailed(t *testing.T) {
 		{"GitHub doesn't answer", nil, "", "stops"},
 		{"it ended in a way GitHub added since", []string{run(2, "push", "exploded")}, "", "stops"},
 	} {
-		for _, workflow := range []string{"ci.yml", "rules.yml", "go-truth.yml", "release.yml"} {
+		for _, workflow := range []string{"rules.yml", "go-truth.yml", "release.yml"} {
 			t.Run(test.name+" in "+workflow, func(t *testing.T) {
 				bin := t.TempDir()
 				answer := `{"workflow_runs":[` + strings.Join(test.runs, ",") + `]}`
@@ -353,7 +353,9 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 		state, says, since                         string
 	}{
 		{"nothing to ask", master, same, "code", "success", "1", "", "", "success", "success", "Passed", ""},
-		{"documents", master, same, "docs", "skipped", "1", "", "", "failure", "success", "Passed", ""},
+		{"documents", master, same, "docs", "success", "1", "", "", "failure", "success", "Passed", ""},
+		{"documents that fail a check", master, same, "docs", "failure", "1", "", "", "success", "failure", "Refused", ""},
+		{"documents that nothing checked", master, same, "docs", "skipped", "1", "", "", "success", "failure", "Refused", ""},
 		{"its files may not land together", master, same, "", "skipped", "1", "", "", "success", "failure", "Refused", ""},
 		{"a part refused it", master, same, "code", "failure", "1", "true", larger, "success", "failure", "Refused", ""},
 		{"it grew", master, same, "code", "success", "1", "true", "", "success", "pending", larger, ""},
@@ -403,7 +405,7 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 			write(t, bin, map[string]string{"approvals": string(runs), "asked": string(asked), "gh": `#!/bin/sh
 case "$2" in
   *workflows/approve.yml/*branch=master*status=success*) jq -r "$4" "$BIN/approvals" ;;
-  *workflows/ci.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;
+  *workflows/rules.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;
   *workflows/*) ;;
   *commits/*/statuses*) jq -r "$4" "$BIN/asked" ;;
   */statuses/$COMMIT) echo "$6|$8" > "$BIN/posted" ;;

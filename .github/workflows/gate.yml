@@ -60,12 +60,11 @@ jobs:
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ steps.plan.outputs.scope }}
           BASE: ${{ github.event.before }}
-          PARTS: ${{ steps.plan.outputs.scope == 'judge' && '["tests","history0","history1","history2","history3","history4","history5","history6"]' || '["0","1","2","3","4","5","6","7","8","9","10","11"]' }}
+          PARTS: ${{ steps.plan.outputs.scope == 'docs' && '["checks"]' || steps.plan.outputs.scope == 'judge' && '["checks","tests","history0","history1","history2","history3","history4","history5","history6"]' || '["checks","0","1","2","3","4","5","6","7","8","9","10","11"]' }}
         run: |
           echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$SCOPE" != docs ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
             repo="repos/$GITHUB_REPOSITORY"
             url=$(gh api "$repo/commits/$COMMIT/status" --jq '.statuses[] | select(.context=="gate" and .state=="success") | .target_url')
             id=${url##*/}
@@ -82,7 +81,7 @@ jobs:
 
   check:
     needs: plan
-    if: needs.plan.outputs.scope != 'docs' && needs.plan.outputs.reused != 'true'
+    if: needs.plan.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -95,7 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.judge }}
+          ref: ${{ matrix.part == 'checks' && env.COMMIT || needs.plan.outputs.judge }}
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -115,13 +114,12 @@ jobs:
           git fetch -q --no-tags origin "$COMMIT"
           gate=(go run ./tools/gate -commit "$COMMIT" -against "$BEFORE")
           case "$PART" in
+            checks)
+              tools/gate/checks.sh
+              ;;
             tests)
               git switch --detach "$COMMIT"
-              go test ./tools/gate ./tools/program-size
-              (cd tools && python3 -m unittest discover -p 'test_*.py')
-              /home/linuxbrew/.linuxbrew/bin/brew install -q shellcheck
-              tools/retry.sh curl -fsSL -o "$HOME/.shellcheckrc" https://raw.githubusercontent.com/tylerlaprade/dotfiles/master/.shellcheckrc
-              git ls-files -z '*.sh' '*.bats' | xargs -0 /home/linuxbrew/.linuxbrew/bin/shellcheck
+              go test ./tools/gate
               ;;
             history*)
               git fetch -q --no-tags --unshallow origin master

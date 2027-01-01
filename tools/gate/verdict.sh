@@ -33,7 +33,7 @@ earlier_yes() {
 }
 
 case "${PLAN:?}/${SCOPE-}/${RESULT:?}/${REUSED-}" in
-    success/docs/skipped/ | success/code/success/ | success/judge/success/ | success/code/skipped/true | success/judge/skipped/true)
+    success/docs/success/ | success/code/success/ | success/judge/success/ | success/docs/skipped/true | success/code/skipped/true | success/judge/skipped/true)
         passed=true state=success description=Passed
         ;;
     *) passed=false state=failure description=Refused ;;
