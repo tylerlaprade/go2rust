@@ -23,6 +23,10 @@ func TestGoroutines(t *testing.T) {
 		{"one that sleeps", `func main(){var wg sync.WaitGroup;wg.Add(1);go func(){defer wg.Done();time.Sleep(time.Second)}();wg.Wait()}`, `thread::sleep(Duration::from_secs(1))`},
 
 		{"one that divides", `func main(){var wg sync.WaitGroup;n,sum:=0,0;wg.Add(1);go func(){defer wg.Done();sum=9/n}();wg.Wait();fmt.Println(sum)}`, `go(scope, || {`},
+		{"text it builds outside", `func main(){var wg sync.WaitGroup;s:="";wg.Add(1);go func(){defer wg.Done();s=s+"a"+"b"}();wg.Wait();fmt.Println(s)}`, `s = s.clone() + "a" + "b"`},
+		{"text it adds outside", `func main(){var wg sync.WaitGroup;s,w:="",fmt.Sprintf("c");wg.Add(1);go func(){defer wg.Done();s+=w+"b"}();wg.Wait();fmt.Println(s)}`, `s += &(w.clone() + "b");`},
+		{"text it reads outside", `func main(){var wg sync.WaitGroup;s:=fmt.Sprintf("a");wg.Add(1);go func(){defer wg.Done();t:=s+".b";fmt.Println(t)}();wg.Wait()}`, `s.clone() + ".b"`},
+		{"text of its own", `func main(){var wg sync.WaitGroup;wg.Add(1);go func(){defer wg.Done();s:=fmt.Sprintf("a");t:=s+".b";fmt.Println(t)}();wg.Wait()}`, `s + ".b"`},
 
 		{"a package variable", `var n int;func rest(wg*sync.WaitGroup){defer wg.Done();n++};func main(){var wg sync.WaitGroup;wg.Add(2);go rest(&wg);go rest(&wg);wg.Wait()}`, ""},
 		{"two that print", say + `func main(){var wg sync.WaitGroup;wg.Add(2);go say(&wg);go say(&wg);wg.Wait()}`, ""},

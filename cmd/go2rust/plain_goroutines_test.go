@@ -17,6 +17,7 @@ func TestPlainProgramRunsGoroutines(t *testing.T) {
 		{"relay", "one\ntwo\n", "noted one\nnoted two\nboth ended\n", false},
 		{"relay", "", "both ended\n", false},
 		{"crash", "", "31\n28\n31\n", true},
+		{"text", "", "item,item,item, line1;line1;line1;\nfile15\nfile15.txt!\n", false},
 		{"sums", "", "250000 249500 499500\n", false},
 	} {
 		t.Run(test.name+" given "+test.input, func(t *testing.T) {
