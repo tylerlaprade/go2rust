@@ -69,6 +69,22 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 	return named && same && j.TypesInfo.Uses[to] == j.TypesInfo.Uses[from] && len(c.Args) > 1 && !c.Ellipsis.IsValid() && unnamed(j.TypesInfo.TypeOf(to))
 }
 
+func (j *judge) renews(s *ast.AssignStmt) bool {
+	if s.Tok != token.ASSIGN || len(s.Lhs) != 1 || len(s.Rhs) != 1 || !j.returnsList(s.Rhs[0]) {
+		return false
+	}
+	v := j.object(s.Lhs[0])
+	if v == nil || v.Parent() == j.Types.Scope() || j.loans[v] || j.view(s.Lhs[0]) {
+		return false
+	}
+	for at := j.parents[s]; at != nil; at = j.parents[at] {
+		if loop, ok := at.(*ast.RangeStmt); ok && j.inPlace(loop.X, v) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 func (j *judge) makes(c *ast.CallExpr) bool {
 	t := j.TypesInfo.TypeOf(c)
 	if !unnamed(t) || !j.many(t) {

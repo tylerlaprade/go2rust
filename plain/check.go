@@ -625,7 +625,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return j.grows(p) && p.Lhs[0] == e || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return j.grows(p) && p.Lhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
 		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
