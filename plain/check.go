@@ -81,6 +81,7 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
 	j.separateNames()
+	j.separateErrors()
 	j.planRecords()
 	j.planLoans()
 	j.planSlices()
@@ -143,6 +144,8 @@ type judge struct {
 	functions   map[string]libraryRule
 	text        map[types.Object]*textSources
 	sources     []*textSources
+	restores    []func()
+	leftOut     []Refusal
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
@@ -749,6 +752,10 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
+	}
+	if name, ok := strings.CutPrefix(j.functionName(c), "log."); ok {
+		j.logCall(c, name)
+		return
 	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {

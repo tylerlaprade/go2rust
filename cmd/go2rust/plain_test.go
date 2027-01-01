@@ -111,6 +111,18 @@ func TestPlainFiles(t *testing.T) {
 	comparePlain(t, plainPrograms(t, "files"), inputs, "dev", "release")
 }
 
+func TestPlainLog(t *testing.T) {
+	inputs := []plainInput{{}}
+	for _, path := range []string{"", ".", "missing", "input", "terminated", "long"} {
+		inputs = append(inputs, plainInput{args: []string{path}})
+	}
+	inputs = append(inputs, plainInput{args: []string{"two", "files"}})
+	if runtime.GOOS != "windows" {
+		inputs = append(inputs, plainInput{args: []string{"missing\xff"}})
+	}
+	comparePlain(t, plainPrograms(t, "log"), inputs, "dev")
+}
+
 func TestPlainAnswersLeaveWhatGoLeaves(t *testing.T) {
 	var numbers strings.Builder
 	for n := range 6000 {
@@ -345,7 +357,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 				if !maps.Equal(rustFiles, goFiles) {
 					return fmt.Errorf("built for %s with input %+v, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
 				}
-				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !strings.HasPrefix("\n"+rustErr, printed+"\n") {
+				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !panicsAfter("\n"+rustErr, printed+"\n") {
 					return fmt.Errorf("built for %s with input %+v, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}
@@ -353,6 +365,11 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 
 		return nil
 	})
+}
+
+func panicsAfter(stderr, printed string) bool {
+	rest, ok := strings.CutPrefix(stderr, printed)
+	return ok && strings.HasPrefix(strings.TrimPrefix(rest, "\n"), "thread '")
 }
 
 var (
@@ -407,7 +424,7 @@ func TestOnlyALoweredLintIsLetThrough(t *testing.T) {
 
 func TestNoSmallProgramHidesAWarning(t *testing.T) {
 	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
-	for _, kind := range []string{"accepted", "values", "files", "input"} {
+	for _, kind := range []string{"accepted", "values", "files", "input", "log"} {
 		eachProgram(t, plainPrograms(t, kind), func(name, dir string) error {
 			out := filepath.Join(dir, "in-rust")
 			if err := writeProgram(dir, out, nil, host, false); err != nil {
@@ -1015,6 +1032,57 @@ func TestPlainGoNotice(t *testing.T) {
 		written := readTree(t, out)
 		if (written["go-license.txt"] == string(goLicense)) != sample.notice {
 			t.Errorf("unexpected Go notice for %s", sample.source)
+		}
+	}
+}
+
+func TestAPlainProgramSaysWhatItLeavesOut(t *testing.T) {
+	main, err := os.ReadFile("testdata/plain/files/reused_error/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := writeModule(t, map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": string(main)})
+	printed, err := printedBy(t, func() error {
+		return writeProgram(module, filepath.Join(t.TempDir(), "out"), nil, []string{"linux/amd64"}, false)
+	})
+	if err != nil {
+		t.Fatal(printed, err)
+	}
+	want := "Go code left out: main.go:45: if err != nil is never true here, because err was last set on line 37 and tested right after\n"
+	if !strings.Contains(printed, want) {
+		t.Errorf("printed %q without %q", printed, want)
+	}
+}
+
+func TestWhatOneSystemLeavesOutIsSaidOnce(t *testing.T) {
+	work := func(again string) string {
+		return "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc work() {\n\terr := os.Remove(\"none\")\n\tif err != nil {\n\t\tfmt.Println(err)\n\t\treturn\n\t}\n" + again + "\tfmt.Println(\"done\")\n}\n"
+	}
+	again := "\tif err != nil {\n\t\treturn\n\t}\n"
+	for _, test := range []struct {
+		files map[string]string
+		said  []string
+	}{
+		{map[string]string{"work.go": work(again)}, []string{"work.go:14: "}},
+		{map[string]string{"work_windows.go": work(again), "work_linux.go": work("")}, []string{"work_windows.go:14: "}},
+		{map[string]string{"work_windows.go": work(again), "work_linux.go": work(again)}, []string{"work_linux.go:14: ", "work_windows.go:14: "}},
+	} {
+		test.files["go.mod"] = "module program\n\ngo 1.27\n"
+		test.files["main.go"] = "package main\n\nfunc main() {\n\twork()\n}\n"
+		module := writeModule(t, test.files)
+		printed, err := printedBy(t, func() error {
+			return writeProgram(module, filepath.Join(t.TempDir(), "out"), nil, []string{"linux/amd64", "windows/amd64"}, false)
+		})
+		if err != nil {
+			t.Fatal(printed, err)
+		}
+		if strings.Count(printed, "Go code left out: ") != len(test.said) {
+			t.Errorf("not said once each: %q", printed)
+		}
+		for _, place := range test.said {
+			if !strings.Contains(printed, "Go code left out: "+place) {
+				t.Errorf("nothing about %s in %q", place, printed)
+			}
 		}
 	}
 }

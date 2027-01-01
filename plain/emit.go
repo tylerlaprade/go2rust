@@ -25,10 +25,24 @@ type Translation struct {
 	Random    bool
 	GoInput   bool
 	GoNotice  bool
+	LeftOut   []Refusal
 	Refusals  []Refusal
 }
 
 func Emit(pkgs ...*packages.Package) Translation {
+	judges := make([]*judge, len(pkgs))
+	out := emit(pkgs, judges)
+	if len(out.Refusals) > 0 {
+		for _, j := range judges {
+			for _, restore := range slices.Backward(j.restores) {
+				restore()
+			}
+		}
+	}
+	return out
+}
+
+func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	local := map[string]string{}
 	var names []string
 	var reasons []Refusal
@@ -40,7 +54,6 @@ func Emit(pkgs ...*packages.Package) Translation {
 		local[p.PkgPath] = name
 		names = append(names, name)
 	}
-	judges := make([]*judge, len(pkgs))
 	underscores := map[types.Object]int{}
 	for i, p := range pkgs {
 		j := inspectProgram(p, local, underscores)
@@ -56,6 +69,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	forbidScanComparisons(judges)
+	logPrefix := planLog(judges)
 	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
 	}
@@ -102,13 +116,14 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	plan := planLooks(judges)
 	var files []File
+	var leftOut []Refusal
 	helpers := map[string]string{}
 	var random, goInput, notice bool
 	durations := durationsAreRusts(judges)
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, looks: plan, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -149,6 +164,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.modules(&files[start], names, helpers)
 		notice = notice || e.methods.growth
 		reasons = append(reasons, j.whys...)
+		leftOut = append(leftOut, j.leftOut...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
@@ -162,7 +178,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -296,6 +312,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	looks
+	logPrefix  string
 	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting
