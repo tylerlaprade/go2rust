@@ -26,6 +26,7 @@ var libraryPaths = map[string]string{
 	"RefCell":    "std::cell::RefCell",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
+	"UNIX_EPOCH": "std::time::UNIX_EPOCH",
 	"Vec":        "std::vec::Vec",
 	"sleep":      "std::thread::sleep",
 }

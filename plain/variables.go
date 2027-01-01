@@ -17,7 +17,7 @@ type scope struct {
 
 const surelyMut = "mut mut "
 
-var changers = strings.Fields("push extend entry insert remove append scan")
+var changers = strings.Fields("push extend entry insert remove append scan read_line")
 
 func isAssignment(text string) bool {
 	return strings.HasSuffix(text, "=") && !slices.Contains([]string{"==", "!=", "<=", ">=", "..="}, text)

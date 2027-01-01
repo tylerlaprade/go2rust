@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"go/version"
 )
 
 func (e *writer) draw(c *ast.CallExpr) string {
@@ -27,6 +28,63 @@ pub(super) fn random_f32() -> f32 {
     }
 }
 `
+
+func (j *judge) unusedGenerator(c *ast.CallExpr) {
+	if _, unused := j.parents[c].(*ast.ExprStmt); !unused || j.functionName(c.Args[0]) != "math/rand.NewSource" {
+		return
+	}
+	j.seedsFromClock(c, c.Args[0].(*ast.CallExpr).Args[0])
+}
+
+func (j *judge) seedsSharedNumbers(c *ast.CallExpr) {
+	if v := j.Types.GoVersion(); v == "" || version.Compare(v, "go1.24") >= 0 {
+		j.no(c, "rand.Seed does nothing from Go 1.24 on")
+	} else if !j.seedsFromClock(c, c.Args[0]) {
+		j.no(c, "the random numbers after this seed are always the same in Go")
+	}
+}
+
+func (j *judge) seedsFromClock(c *ast.CallExpr, seed ast.Expr) bool {
+	if _, _, ok := j.clockSeed(seed); !ok {
+		return false
+	}
+	for n := range ast.Preorder(c) {
+		j.handles[n] = true
+	}
+	return true
+}
+
+func (j *judge) clockSeed(x ast.Expr) (unit, suffix string, ok bool) {
+	c, ok := ast.Unparen(x).(*ast.CallExpr)
+	if !ok {
+		return "", "", false
+	}
+	read, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || j.functionName(ast.Unparen(read.X)) != "time.Now" {
+		return "", "", false
+	}
+	switch j.functionName(c) {
+	case "time.Unix":
+		return "as_secs()", "", true
+	case "time.UnixNano":
+		return "as_nanos()", " as u64", true
+	}
+	return "", "", false
+}
+
+func (e *writer) newGenerator(c *ast.CallExpr) string {
+	return "fastrand::Rng::with_seed(" + e.clockReading(c.Args[0].(*ast.CallExpr).Args[0]) + ")"
+}
+
+func (e *writer) seedNumbers(c *ast.CallExpr) string {
+	return "fastrand::seed(" + e.clockReading(c.Args[0]) + ")"
+}
+
+func (e *writer) clockReading(seed ast.Expr) string {
+	e.random, e.clock = true, true
+	unit, suffix, _ := e.clockSeed(seed)
+	return "UNIX_EPOCH.elapsed().unwrap_or_default()." + unit + suffix
+}
 
 const entries = `
 pub(super) fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)> {

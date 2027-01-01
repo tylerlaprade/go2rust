@@ -142,6 +142,13 @@ func TestPlainInput(t *testing.T) {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
 	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
+	var numbers strings.Builder
+	for n := range 6000 {
+		fmt.Fprintln(&numbers, 1000+n)
+	}
+	for _, n := range []int{1, 4094, 4095, 4096, 4097, 9000} {
+		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String(), shared: true})
+	}
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 
@@ -403,6 +410,14 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+func TestPlainNumbersSeededBeforeGo124(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":  "module example.org/seeded\n\ngo 1.21\n",
+		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"math/rand\"\n\t\"time\"\n)\n\nfunc main() {\n\trand.Seed(time.Now().UnixNano())\n\tn := rand.Intn(6)\n\tfmt.Println(n >= 0, n < 6)\n}\n",
+	})
+	comparePlain(t, map[string]string{"seeded": src}, []plainInput{{}}, "dev")
 }
 
 func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {

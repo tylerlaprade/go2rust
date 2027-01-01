@@ -176,8 +176,13 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	if e.sleeps {
 		imports = append(imports, "use std::thread::sleep;")
 	}
-	if e.waits {
+	switch {
+	case e.waits && e.clock:
+		imports = append(imports, "use std::time::{Duration, UNIX_EPOCH};")
+	case e.waits:
 		imports = append(imports, "use std::time::Duration;")
+	case e.clock:
+		imports = append(imports, "use std::time::UNIX_EPOCH;")
 	}
 	for _, key := range []string{"write", "cells"} {
 		if use := e.helpers[key]; use != "" {
@@ -215,6 +220,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			switch key {
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
+			case "LineReader":
+				first.helperItems = append(first.helperItems, key)
 			case "slice":
 				first.helperItems = append(first.helperItems, sliceName, "Element")
 			default:
@@ -307,6 +314,7 @@ type writer struct {
 	durations     bool
 	waits         bool
 	sleeps        bool
+	clock         bool
 	characters    map[types.Object]bool
 	goInput       bool
 	constants     map[*types.Const]bool
