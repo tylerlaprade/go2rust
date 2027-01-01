@@ -1,1 +1,0 @@
-no rule covers the type func[T any](n int) int

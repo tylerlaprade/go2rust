@@ -1,1 +1,1 @@
-a call is lent a list from a record that it changes
+a call is lent a list that it changes
