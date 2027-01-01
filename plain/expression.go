@@ -474,7 +474,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		case "panic":
 			return e.panic(c)
 		case "print", "println":
-			return e.errorWords(c.Args, name == "println")
+			return e.errorWords(c)
 		case "delete":
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}

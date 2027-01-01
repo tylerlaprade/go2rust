@@ -22,7 +22,7 @@ func TestErrorsThatStayOutOfABox(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := checked(t, returnsErrors+test.body)
-			j := openProgram(p, nil, map[types.Object]int{})
+			j := openProgram(p, nil, map[types.Object]int{}, nil)
 			planBoxes([]*judge{j})
 			if len(j.boxes.functions) > 0 {
 				t.Fatal("it goes into a box")

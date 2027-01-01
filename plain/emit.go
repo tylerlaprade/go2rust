@@ -13,7 +13,6 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"go2rust/facts"
-	"go2rust/order"
 	"go2rust/rules"
 )
 
@@ -45,7 +44,6 @@ func Emit(pkgs ...*packages.Package) Translation {
 func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	local := map[string]string{}
 	var names []string
-	var reasons []Refusal
 	for _, p := range pkgs {
 		name := identifier(snakeCase(p.Name))
 		if p.Name == "main" {
@@ -54,44 +52,14 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		local[p.PkgPath] = name
 		names = append(names, name)
 	}
-	underscores := map[types.Object]int{}
-	for i, p := range pkgs {
-		judges[i] = openProgram(p, local, underscores)
-	}
-	planBoxes(judges)
-	for i, p := range pkgs {
-		j := judges[i]
-		j.inspect()
-		if len(p.Syntax) > 0 {
-			name := names[i]
-			if slices.Contains(names[:i], name) {
-				j.no(p.Syntax[0], "another package has the same module name "+name)
-			}
-			if name != "main" && slices.Contains(written, name) {
-				j.no(p.Syntax[0], "Rust already uses the module name "+name)
-			}
-		}
-	}
-	forbidScanComparisons(judges)
-	forbidReadersBesideScans(judges)
-	logPrefix := planLog(judges)
-	for _, j := range judges {
-		reasons = append(reasons, j.whys...)
-	}
-	if len(pkgs) > 0 && !slices.Contains(names, "main") {
-		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
-	}
+	g := judging{pkgs: pkgs, judges: judges, names: names, local: local, underscores: map[types.Object]int{}}
+	logPrefix, reasons := g.settle()
 	if len(reasons) > 0 {
-		return Translation{Refusals: inOrder(reasons)}
+		return Translation{Refusals: reasons}
 	}
 	visible := map[types.Object]bool{}
 	for _, pkg := range pkgs {
-		for id, obj := range pkg.TypesInfo.Uses {
-			for _, j := range judges {
-				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
-					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
-				}
-			}
+		for _, obj := range pkg.TypesInfo.Uses {
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
 				visible[obj] = true
 			}
@@ -116,9 +84,6 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			}
 		}
 	}
-	if len(reasons) > 0 {
-		return Translation{Refusals: inOrder(reasons)}
-	}
 	plan := planLooks(judges)
 	var files []File
 	var leftOut []Refusal
@@ -127,8 +92,6 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	durations := durationsAreRusts(judges)
 	for i, j := range judges {
 		p := j.Package
-		order.Package(p.TypesInfo, p.Types, p.Syntax, j.standardError())
-		j.followMovedBytes()
 		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)

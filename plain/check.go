@@ -69,13 +69,13 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	j := openProgram(p, nil, map[types.Object]int{})
+	j := openProgram(p, nil, map[types.Object]int{}, nil)
 	planBoxes([]*judge{j})
 	j.inspect()
 	return j
 }
 
-func openProgram(p *packages.Package, local map[string]string, underscores map[types.Object]int) *judge {
+func openProgram(p *packages.Package, local map[string]string, underscores map[types.Object]int, before *judge) *judge {
 	j := &judge{Package: p, local: local, underscores: underscores, receivers: map[types.Object]bool{}, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
@@ -84,8 +84,13 @@ func openProgram(p *packages.Package, local map[string]string, underscores map[t
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
+	if before != nil {
+		j.receivers, j.restores, j.leftOut = before.receivers, before.restores, before.leftOut
+	}
 	j.gatherArguments()
-	j.separateNames()
+	if before == nil {
+		j.separateNames()
+	}
 	j.separateErrors()
 	j.planRecords()
 	j.planLoans()
@@ -818,15 +823,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		j.no(c, "it prints a list of things")
 		return
 	}
-	if name == "Print" {
-		for _, a := range args {
-			if !j.printable(a, "s") {
-				j.no(a, "fmt.Print needs text arguments")
-			}
-		}
-		return
-	}
-	if name == "Println" {
+	if name == "Print" || name == "Println" {
 		for _, a := range args {
 			if !failure(j.TypesInfo.TypeOf(a)) && !j.printable(a, "v") {
 				j.no(a, "it prints a "+j.TypesInfo.TypeOf(a).String())

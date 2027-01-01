@@ -17,6 +17,7 @@ type boxPlan struct {
 	made      map[*ast.CallExpr]bool
 	words     map[*ast.CallExpr]*ast.Ident
 	errors    map[types.Object]bool
+	held      map[types.Object]bool
 	unread    map[ast.Node]bool
 	tested    map[*ast.CallExpr]bool
 	numbers   bool
@@ -34,7 +35,7 @@ type boxCheck struct {
 }
 
 func newBoxPlan() boxPlan {
-	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, unread: map[ast.Node]bool{}, tested: map[*ast.CallExpr]bool{}}
+	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, held: map[types.Object]bool{}, unread: map[ast.Node]bool{}, tested: map[*ast.CallExpr]bool{}}
 }
 
 func planBoxes(judges []*judge) {
@@ -189,13 +190,14 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 	case *ast.CaseClause:
 		check.test, next = testAfter(at.Body, set), true
 	}
-	if check.test == nil || next && check.test.Init != nil {
+	if check.test == nil || next && check.test.Init != nil || !j.testsError(check.test.Cond, err) {
+		if !pair && j.onlyTests(set, err) {
+			j.boxes.errors[err], j.boxes.held[err] = true, true
+			return ""
+		}
 		return unchecked
 	}
-	cmp, ok := check.test.Cond.(*ast.BinaryExpr)
-	if !ok || cmp.Op != token.NEQ && cmp.Op != token.EQL || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
-		return unchecked
-	}
+	cmp := check.test.Cond.(*ast.BinaryExpr)
 	check.failFirst = cmp.Op == token.NEQ
 	check.fail, check.okay = check.test.Body, check.test.Else
 	if !check.failFirst {
@@ -238,6 +240,25 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 		j.boxes.checks[check.test] = check
 	}
 	return ""
+}
+
+func (j *judge) testsError(x ast.Expr, err types.Object) bool {
+	cmp, ok := x.(*ast.BinaryExpr)
+	return ok && (cmp.Op == token.NEQ || cmp.Op == token.EQL) && j.object(cmp.X) == err && j.TypesInfo.Types[cmp.Y].IsNil()
+}
+
+func (j *judge) onlyTests(set *ast.AssignStmt, err types.Object) bool {
+	fn := j.enclosing(set)
+	for n := range ast.Preorder(fn) {
+		id, ok := n.(*ast.Ident)
+		if !ok || j.TypesInfo.Uses[id] != err {
+			continue
+		}
+		if test, ok := j.parents[id].(ast.Expr); !ok || !j.testsError(test, err) || j.enclosing(id) != fn {
+			return false
+		}
+	}
+	return true
 }
 
 func (j *judge) returnedBesideError(id *ast.Ident) bool {

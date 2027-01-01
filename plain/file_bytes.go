@@ -101,23 +101,6 @@ func (j *judge) planBytes() {
 	}
 }
 
-func (j *judge) followMovedBytes() {
-	for _, f := range j.Syntax {
-		for n := range ast.Preorder(f) {
-			set, ok := n.(*ast.AssignStmt)
-			if !ok || j.parents[set] != nil || set.Tok != token.DEFINE || len(set.Lhs) != 1 || len(set.Rhs) != 1 {
-				continue
-			}
-			v, kind := j.object(set.Lhs[0]), j.pathKind(set.Rhs[0])
-			if kind != notPath {
-				j.pathValues[v] = kind
-			} else if j.fileText(set.Rhs[0]) {
-				j.byteText[v] = true
-			}
-		}
-	}
-}
-
 func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {
 	return (b.Op == token.EQL || b.Op == token.NEQ) && j.fileText(b.X) && j.TypesInfo.Types[b.Y].Value != nil
 }
@@ -187,13 +170,14 @@ func (e *writer) writeBytes(parts []string, stderr bool) string {
 	return name + "(&[" + strings.Join(parts, ", ") + "])"
 }
 
-func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
+func (e *writer) bytePrint(c *ast.CallExpr) []string {
+	args := e.printed(c)
 	if !slices.ContainsFunc(args, e.byteValue) {
 		return nil
 	}
 	var parts []string
 	for i, x := range args {
-		if line && i > 0 {
+		if e.spaceBefore(c, i) {
 			last := len(parts) - 1
 			if strings.HasPrefix(parts[last], `b"`) && strings.HasSuffix(parts[last], `"`) {
 				parts[last] = strings.TrimSuffix(parts[last], `"`) + ` "`
@@ -203,7 +187,7 @@ func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
 		}
 		parts = append(parts, e.byteParts(x, "&%s")...)
 	}
-	if line {
+	if e.endsLine(c) {
 		parts = append(parts, `b"\n"`)
 	}
 	return parts

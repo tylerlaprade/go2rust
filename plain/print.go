@@ -188,17 +188,10 @@ func (d *display) fixed() (string, bool) {
 }
 
 func (e *writer) println(c *ast.CallExpr) string {
-	if parts := e.bytePrint(c.Args, true); parts != nil {
+	if parts := e.bytePrint(c); parts != nil {
 		return e.writeBytes(parts, false)
 	}
-	var d display
-	for i, a := range c.Args {
-		if i > 0 {
-			d.WriteString(" ")
-		}
-		d.show(e, a, "{}")
-	}
-	return d.write("println")
+	return e.shown(c).write("println")
 }
 
 func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Expr, string)) {

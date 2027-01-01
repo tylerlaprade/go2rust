@@ -47,10 +47,10 @@ func (j *judge) printsText(c ast.Expr) bool {
 }
 
 func (e *writer) printError(c *ast.CallExpr) string {
-	args := c.Args[1:]
 	if e.functionName(c) != "fmt.Fprintf" {
-		return e.errorWords(args, e.functionName(c) == "fmt.Fprintln")
+		return e.errorWords(c)
 	}
+	args := e.printed(c)
 	if slices.ContainsFunc(args, e.byteValue) {
 		return e.writeBytes(e.patternBytes(args), true)
 	}
@@ -61,18 +61,11 @@ func (e *writer) printError(c *ast.CallExpr) string {
 	return d.writeError(ended)
 }
 
-func (e *writer) errorWords(args []ast.Expr, line bool) string {
-	if slices.ContainsFunc(args, e.byteValue) {
-		return e.writeBytes(e.bytePrint(args, line), true)
+func (e *writer) errorWords(c *ast.CallExpr) string {
+	if parts := e.bytePrint(c); parts != nil {
+		return e.writeBytes(parts, true)
 	}
-	var d display
-	for i, x := range args {
-		if i > 0 && line {
-			d.WriteString(" ")
-		}
-		d.show(e, x, "{}")
-	}
-	return d.writeError(line)
+	return e.shown(c).writeError(e.endsLine(c))
 }
 
 func (d *display) writeError(line bool) string {

@@ -27,24 +27,14 @@ func (e *writer) proveResults() {
 	e.results = results{functions: map[*types.Signature]bool{}, calls: map[*ast.AssignStmt]errorBranch{}, bound: maps.Clone(e.boxes.errors)}
 	calls := map[*types.Func][]*ast.CallExpr{}
 	for _, f := range e.Syntax {
-		var stack []ast.Node
-		ast.Inspect(f, func(n ast.Node) bool {
-			if n == nil {
-				stack = stack[:len(stack)-1]
-				return true
-			}
-			if len(stack) > 0 {
-				e.parents[n] = stack[len(stack)-1]
-			}
-			stack = append(stack, n)
+		for n := range ast.Preorder(f) {
 			if c, ok := n.(*ast.CallExpr); ok {
 				fn := e.callee(c)
 				if fn != nil && fn.Pkg() == e.Package.Types {
 					calls[fn] = append(calls[fn], c)
 				}
 			}
-			return true
-		})
+		}
 	}
 	for _, file := range e.Syntax {
 		for _, d := range file.Decls {

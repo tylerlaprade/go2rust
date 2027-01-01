@@ -236,22 +236,37 @@ func (e *writer) logged(c *ast.CallExpr) *display {
 	if strings.HasSuffix(e.functionName(c), "f") {
 		return e.pattern(c.Args)
 	}
+	return e.shown(c)
+}
+
+func (e *writer) spaceBefore(c *ast.CallExpr, i int) bool {
+	if i == 0 || e.builtin(c) == "print" {
+		return false
+	}
+	args, text := e.printed(c), func(x ast.Expr) bool { return is(e.typ(x), types.IsString) }
+	return e.endsLine(c) || !text(args[i-1]) && !text(args[i])
+}
+
+func (e *writer) printed(c *ast.CallExpr) []ast.Expr {
+	if printsTo(e.functionName(c)) {
+		return c.Args[1:]
+	}
+	return c.Args
+}
+
+func (e *writer) endsLine(c *ast.CallExpr) bool {
+	return strings.HasSuffix(e.functionName(c)+e.builtin(c), "ln")
+}
+
+func (e *writer) shown(c *ast.CallExpr) *display {
 	d := &display{}
-	for i, x := range c.Args {
+	for i, x := range e.printed(c) {
 		if e.spaceBefore(c, i) {
 			d.WriteString(" ")
 		}
 		d.show(e, x, "{}")
 	}
 	return d
-}
-
-func (e *writer) spaceBefore(c *ast.CallExpr, i int) bool {
-	if i == 0 {
-		return false
-	}
-	text := func(x ast.Expr) bool { return is(e.typ(x), types.IsString) }
-	return strings.HasSuffix(e.functionName(c), "ln") || !text(c.Args[i-1]) && !text(c.Args[i])
 }
 
 var onlyValue = regexp.MustCompile(`^%[sv]$`)

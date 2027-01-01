@@ -101,7 +101,7 @@ func (e *writer) errorCheck(v *ast.BinaryExpr) string {
 	if !failure(e.typ(x)) {
 		return ""
 	}
-	if e.boxed(x) {
+	if e.boxed(x) || e.boxes.held[e.object(x)] {
 		if v.Op == token.NEQ {
 			return e.expr(x) + ".is_err()"
 		}

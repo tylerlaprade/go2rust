@@ -709,7 +709,7 @@ func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.
 }
 
 func (p *pass) assignResults(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
-	if s.Tok == token.DEFINE {
+	if s.Tok == token.DEFINE || !slices.ContainsFunc(s.Lhs, func(x ast.Expr) bool { return !isBlank(x) }) {
 		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
 	}
 	call := sc.expr(&s.Rhs[0], nil).all()
