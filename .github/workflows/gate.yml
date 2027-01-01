@@ -118,6 +118,10 @@ jobs:
             tests)
               git switch --detach "$COMMIT"
               go test ./tools/gate ./tools/program-size
+              (cd tools && python3 -m unittest discover -p 'test_*.py')
+              /home/linuxbrew/.linuxbrew/bin/brew install -q shellcheck
+              tools/retry.sh curl -fsSL -o "$HOME/.shellcheckrc" https://raw.githubusercontent.com/tylerlaprade/dotfiles/master/.shellcheckrc
+              git ls-files -z '*.sh' '*.bats' | xargs -0 /home/linuxbrew/.linuxbrew/bin/shellcheck
               ;;
             history*)
               git fetch -q --no-tags --unshallow origin master
