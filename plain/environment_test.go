@@ -84,7 +84,7 @@ func TestFoldersAreMadeFromAnyPath(t *testing.T) {
 func writes(t *testing.T, code, want string) {
 	t.Helper()
 	var imports string
-	for _, path := range []string{"fmt", "os", "path/filepath"} {
+	for _, path := range []string{"bufio", "errors", "fmt", "os", "path/filepath"} {
 		if strings.Contains(code, path[strings.LastIndex(path, "/")+1:]+".") {
 			imports += "import " + `"` + path + `";`
 		}

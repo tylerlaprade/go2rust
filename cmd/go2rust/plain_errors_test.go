@@ -24,6 +24,28 @@ var errorMakers = []string{
 	`fmt.Errorf("%s: %5d|%-4d|%t", name, n, n, n > 1)`,
 }
 
+type errorBody struct{ alone, besideValue string }
+
+var libraryErrors = []errorBody{
+	{`if n > 1 { if err := os.Mkdir("nowhere/a", 0755); err != nil { return err } }; return nil`, `if n > 1 { if err := os.Mkdir("nowhere/a", 0755); err != nil { return n, err } }; return n * 10, nil`},
+	{`if n > 1 { return os.Mkdir("nowhere/a", 0755) }; return nil`, ""},
+	{`if n > 1 { return os.MkdirAll("", 0755) }; return nil`, ""},
+	{`if n > 1 { return os.Remove("nowhere/b") }; return nil`, ""},
+	{`if n > 1 { return os.WriteFile("nowhere/c", []byte(name), 0644) }; return nil`, ""},
+	{`if n < 2 { return nil }; file, err := os.Open("nowhere/d"); if err != nil { return err }; defer file.Close(); return nil`, `if n < 2 { return n, nil }; file, err := os.Open("nowhere/d"); if err != nil { return 0, err }; defer file.Close(); return n, nil`},
+	{`if n < 2 { return nil }; file, err := os.Create("nowhere/e"); if err != nil { return fmt.Errorf("%s, %d: %w", name, n, err) }; defer file.Close(); return nil`, `if n < 2 { return n, nil }; file, err := os.Create("nowhere/e"); if err != nil { return n, fmt.Errorf("%s, %d: %w", name, n, err) }; defer file.Close(); return n, nil`},
+	{`if n > 1 { err := os.Remove("nowhere/f"); if err != nil { fmt.Println("kept", err); return err } }; return nil`, `if n > 1 { err := os.Remove("nowhere/f"); if err != nil { fmt.Println("kept", err); return 0, err } }; return n, nil`},
+	{`if n == 3 { return errors.New("own " + name) }; if n == 2 { if _, err := strconv.Atoi("4x"); err != nil { return err } }; if n == 1 { return os.Remove("nowhere/g") }; return nil`, `if n == 3 { return n, errors.New("own " + name) }; if n == 2 { if _, err := strconv.Atoi("4x"); err != nil { return n, err } }; if n == 1 { if err := os.Remove("nowhere/g"); err != nil { return n, fmt.Errorf("%v!", err) } }; return n, nil`},
+}
+
+func madeErrors() []errorBody {
+	var all []errorBody
+	for _, maker := range errorMakers {
+		all = append(all, errorBody{"if n > 1 { return " + maker + " }\nreturn nil", "if n > 1 { return n, " + maker + " }\nreturn n * 10, nil"})
+	}
+	return all
+}
+
 var errorPasses = []string{
 	`return MAKE(n, name)`,
 	`if err := MAKE(n, name); err != nil { return err }; fmt.Println("passed"); return nil`,
@@ -69,12 +91,14 @@ var valueReads = []string{
 	`PASS(n, name); _, _ = PASS(n, name)`,
 }
 
-func errorTable() string {
+func errorTable(imports string, makers []errorBody) string {
 	var b, calls strings.Builder
-	b.WriteString("package main\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n)\n")
-	for i, maker := range errorMakers {
-		fmt.Fprintf(&b, "\nfunc make%d(n int, name string) error {\nfmt.Println(\"made\", n)\nif n > 1 { return %s }\nreturn nil\n}\n", i, maker)
-		fmt.Fprintf(&b, "\nfunc value%d(n int, name string) (int, error) {\nfmt.Println(\"made\", n)\nif n > 1 { return n, %s }\nreturn n * 10, nil\n}\n", i, maker)
+	b.WriteString("package main\n\nimport (\n\t\"errors\"\n\t\"fmt\"\n" + imports + ")\n")
+	for i, maker := range makers {
+		fmt.Fprintf(&b, "\nfunc make%d(n int, name string) error {\nfmt.Println(\"made\", n)\n%s\n}\n", i, maker.alone)
+		if maker.besideValue != "" {
+			fmt.Fprintf(&b, "\nfunc value%d(n int, name string) (int, error) {\nfmt.Println(\"made\", n)\n%s\n}\n", i, maker.besideValue)
+		}
 		for _, kind := range []struct {
 			name, result, maker string
 			passes, reads       []string
@@ -82,6 +106,9 @@ func errorTable() string {
 			{"Error", "error", "make", errorPasses, errorReads},
 			{"Value", "(int, error)", "value", valuePasses, valueReads},
 		} {
+			if kind.name == "Value" && maker.besideValue == "" {
+				continue
+			}
 			for j, pass := range kind.passes {
 				name := fmt.Sprintf("%s%d%d", kind.name, i, j)
 				fmt.Fprintf(&b, "\nfunc pass%s(n int, name string) %s {\n%s\n}\n", name, kind.result, strings.ReplaceAll(pass, "MAKE", fmt.Sprint(kind.maker, i)))
@@ -98,11 +125,20 @@ func errorTable() string {
 }
 
 func TestPlainReturnedErrors(t *testing.T) {
+	matchesWithOneKindOfError(t, errorTable("", madeErrors()))
+}
+
+func TestPlainReturnedErrorsOfTheLibrary(t *testing.T) {
+	matchesWithOneKindOfError(t, errorTable("\t\"os\"\n\t\"strconv\"\n", libraryErrors))
+}
+
+func matchesWithOneKindOfError(t *testing.T, source string) {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "p_table")
 	if err := writeBelow(dir, "go.mod", []byte("module example.org/p_table\n\ngo 1.27\n")); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeBelow(dir, "main.go", []byte(errorTable())); err != nil {
+	if err := writeBelow(dir, "main.go", []byte(source)); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), "out")

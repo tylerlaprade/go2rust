@@ -72,7 +72,7 @@ func (j *judge) namedFile(c *ast.CallExpr) {
 	if _, call := ast.Unparen(c.Args[0]).(*ast.CallExpr); call && j.functionName(c) == "os.Mkdir" {
 		j.no(c, "the path is worked out again for its error")
 	}
-	j.pathErrors[err] = j.TypesInfo.Types[c.Args[0]].Value == nil
+	j.namesPath(err, c.Args[0])
 }
 
 func (e *writer) environment(c *ast.CallExpr) string {

@@ -20,6 +20,8 @@ type boxPlan struct {
 	held      map[types.Object]bool
 	unread    map[ast.Node]bool
 	tested    map[*ast.CallExpr]bool
+	library   map[types.Object]bool
+	atOnce    map[*ast.CallExpr]bool
 	numbers   bool
 	against   []Refusal
 }
@@ -35,7 +37,7 @@ type boxCheck struct {
 }
 
 func newBoxPlan() boxPlan {
-	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, held: map[types.Object]bool{}, unread: map[ast.Node]bool{}, tested: map[*ast.CallExpr]bool{}}
+	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, held: map[types.Object]bool{}, unread: map[ast.Node]bool{}, tested: map[*ast.CallExpr]bool{}, library: map[types.Object]bool{}, atOnce: map[*ast.CallExpr]bool{}}
 }
 
 func planBoxes(judges []*judge) {
@@ -54,6 +56,7 @@ func planBoxes(judges []*judge) {
 		return
 	}
 	for _, j := range judges {
+		j.boxLibraryErrors()
 		j.boxCalls()
 	}
 	for _, j := range judges {
@@ -65,6 +68,10 @@ func planBoxes(judges []*judge) {
 		plan = newBoxPlan()
 		plan.against = against
 	}
+}
+
+func (p *boxPlan) holds(err types.Object) bool {
+	return p.errors[err] || p.library[err]
 }
 
 func boxable(sig *types.Signature) bool {
@@ -355,17 +362,21 @@ func (j *judge) boxReturn(d *ast.FuncDecl, r *ast.ReturnStmt, results *types.Tup
 	if j.TypesInfo.Types[last].IsNil() {
 		return ""
 	}
+	if called && len(r.Results) == 1 && saysWhy[j.functionName(c)] && j.callee(c).Signature().Results().Len() == 1 {
+		j.boxes.atOnce[c] = true
+		return ""
+	}
 	switch {
 	case called && j.functionName(c) == "errors.New":
 		j.boxes.made[c] = true
 	case called && j.functionName(c) == "fmt.Errorf":
 		for _, x := range c.Args[1:] {
-			if failure(j.TypesInfo.TypeOf(x)) && !j.boxes.errors[j.object(x)] {
+			if failure(j.TypesInfo.TypeOf(x)) && !j.boxes.holds(j.object(x)) {
 				return "an error that may be nil goes into another error's text"
 			}
 		}
 		j.boxes.made[c] = true
-	case !j.boxes.errors[j.object(last)]:
+	case !j.boxes.holds(j.object(last)):
 		return other
 	}
 	if len(r.Results) == 2 {
@@ -487,7 +498,13 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 		return "return Ok(" + e.returned(r.Results[0]) + ");\n"
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
+		if e.boxes.atOnce[c] {
+			return e.failing(c) + "?;\nreturn Ok(());\n"
+		}
 		return "return Err(" + e.boxedText(c) + ".into());\n"
+	}
+	if e.boxes.library[e.object(last)] {
+		return e.passedError(last)
 	}
 	return "return Err(" + e.expr(last) + ");\n"
 }

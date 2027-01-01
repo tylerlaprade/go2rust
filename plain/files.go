@@ -65,7 +65,7 @@ func (j *judge) openResult(c *ast.CallExpr) {
 				j.filePaths[branch.value] = path
 				j.reads[s] = branch
 				if branch.used {
-					j.pathErrors[branch.err] = j.TypesInfo.Types[path].Value == nil
+					j.namesPath(branch.err, path)
 				}
 				return
 			}
@@ -212,6 +212,7 @@ func (j *judge) planFiles() {
 	}
 	j.planTyped()
 	j.settlePathErrors()
+	j.passedAsText()
 	j.settleWriters()
 	if len(j.scanners) > 0 {
 		j.planBytes()

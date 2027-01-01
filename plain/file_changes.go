@@ -54,7 +54,7 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 		} else {
 			j.keepsPathOf(j.writtenFile(c))
 		}
-		j.pathErrors[err] = j.TypesInfo.Types[path].Value == nil
+		j.namesPath(err, path)
 	}
 }
 
@@ -62,6 +62,10 @@ func (j *judge) testsFailure(c *ast.CallExpr) *types.Var {
 	switch j.parents[c].(type) {
 	case *ast.ExprStmt, *ast.DeferStmt:
 		return nil
+	case *ast.ReturnStmt:
+		if err := j.passedAtOnce(c); err != nil {
+			return err
+		}
 	}
 	test, err := j.failureTested(c)
 	if test == nil {
@@ -113,8 +117,10 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 		if !ok || j.TypesInfo.Uses[id] != err || id == ast.Unparen(cmp.X) {
 			continue
 		}
-		call, ok := j.parents[id].(*ast.CallExpr)
-		if !ok || cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) && j.functionName(call) != "os.IsNotExist" {
+		if cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() {
+			return nil, nil
+		}
+		if call, ok := j.parents[id].(*ast.CallExpr); !j.passesUp(id) && (!ok || !j.printsText(call) && j.functionName(call) != "os.IsNotExist") {
 			return nil, nil
 		}
 		used = true
@@ -138,20 +144,28 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 		}
 		return "if " + call + tested + e.stmt(test.Body)
 	}
+	call = e.failing(t.call)
+	if e.passesAlone(test, t.err) {
+		return call + "?;\n"
+	}
+	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+}
+
+func (e *writer) failing(c *ast.CallExpr) string {
+	call := e.expr(c)
 	action, path := "write", ""
-	switch e.functionName(t.call) {
+	switch e.functionName(c) {
 	case "os.MkdirAll", "os.Stat", "os.WriteFile":
-		return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+		return call
 	case "os.Mkdir":
-		action, path = "mkdir", e.pathRef(t.call.Args[0])
+		action, path = "mkdir", e.pathRef(c.Args[0])
 	case "os.Remove":
-		action, path = "remove", e.pathRef(t.call.Args[0])
+		action, path = "remove", e.pathRef(c.Args[0])
 	default:
-		path = e.namedPath(e.writtenFile(t.call))
+		path = e.namedPath(e.writtenFile(c))
 	}
 	e.namesFailedFile()
-	call += ".map_err(|error| file_error(\"" + action + "\", " + path + ", &error))"
-	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+	return call + ".map_err(|error| file_error(\"" + action + "\", " + path + ", &error))"
 }
 
 func (e *writer) pathRef(path ast.Expr) string {

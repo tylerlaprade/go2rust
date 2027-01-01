@@ -155,10 +155,7 @@ func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 				return nil, none
 			}
 			call, ok := e.parents[name].(*ast.CallExpr)
-			if !ok {
-				return nil, none
-			}
-			if !e.printsText(call) {
+			if !e.passesUp(name) && (!ok || !e.printsText(call)) {
 				return nil, none
 			}
 			used = true
@@ -168,5 +165,8 @@ func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 }
 
 func (e *writer) resultBranch(s *ast.AssignStmt, b errorBranch) string {
+	if e.passesAlone(b.test, b.err) {
+		return rules.CommentMark(b.test.Pos()) + "let mut " + e.name(b.value) + " = " + e.expr(s.Rhs[0]) + "?;\n" + rules.TrailingMark(s.Pos(), s.End()) + rules.TrailingMark(b.test.Pos(), b.test.End())
+	}
 	return "let mut " + e.name(b.value) + " = match " + e.expr(s.Rhs[0]) + " {\nOk(value) => value,\n" + rules.CommentMark(b.test.Pos()) + "Err(" + e.name(b.err) + ") => " + e.stmt(b.test.Body) + "};\n" + rules.TrailingMark(b.test.Pos(), b.test.End())
 }

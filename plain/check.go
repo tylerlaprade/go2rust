@@ -867,7 +867,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 func (j *judge) printable(a ast.Expr, verb string) bool {
 	t := j.TypesInfo.TypeOf(a)
 	if failure(t) {
-		return verb == "v" || (verb == "s" || verb == "w") && j.boxes.errors[j.object(a)]
+		return verb == "v" || (verb == "s" || verb == "w") && j.boxes.holds(j.object(a))
 	}
 	if _, unnamed := types.Unalias(t).(*types.Basic); !unnamed {
 		return false

@@ -25,8 +25,8 @@ func (j *judge) scanFailed(c *ast.CallExpr, scanner types.Object) {
 	}
 	for n := range ast.Preorder(test) {
 		if id, ok := n.(*ast.Ident); ok && err != nil && j.TypesInfo.Uses[id] == err && id.Pos() > test.Cond.End() {
-			if call, ok := j.parents[id].(*ast.CallExpr); !ok || id.Pos() > test.Body.End() || !j.printsText(call) {
-				j.no(id, "a scanner's error is used for more than printing")
+			if call, ok := j.parents[id].(*ast.CallExpr); id.Pos() > test.Body.End() || !j.passesUp(id) && (!ok || !j.printsText(call)) {
+				j.no(id, "a scanner's error is used for more than printing it or passing it on")
 			}
 		}
 	}
