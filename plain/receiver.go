@@ -41,7 +41,10 @@ func (e *writer) receiverOf(c *ast.CallExpr, f *ast.SelectorExpr) receiver {
 		value, held = e.fields(value, sel.Recv(), path), holding{}
 	}
 	lent := "&" + value
-	if held.lent() {
+	switch {
+	case held.form == guarded:
+		lent = "&*" + value
+	case held.lent():
 		lent = value
 	}
 	switch {
@@ -67,7 +70,7 @@ func (e *writer) receiverOf(c *ast.CallExpr, f *ast.SelectorExpr) receiver {
 	case itself, fixed:
 	case reference:
 		ref = value
-	case counted, lentCounted:
+	case counted, lentCounted, guarded:
 		whole, ref = "("+held.stars()+value+")", "&"+held.stars()+value
 	}
 	switch {

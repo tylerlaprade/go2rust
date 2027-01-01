@@ -23,6 +23,9 @@ func (j *judge) imports(path string) bool {
 	if j.local[path] != "" {
 		return true
 	}
+	if path == "sync" && len(j.locks.beside) > 0 {
+		return true
+	}
 	for key := range j.functions {
 		if strings.HasPrefix(key, path+".") {
 			return true
@@ -214,7 +217,7 @@ func (j *judge) file(f *ast.File) {
 			}
 			return false
 		}
-		if n == nil || n == f.Name {
+		if n == nil || n == f.Name || j.locks.covered[n] {
 			return false
 		}
 		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Defs[id] != nil && !j.nameStands(id) {
@@ -325,6 +328,12 @@ func (j *judge) statement(n ast.Node) {
 			if _, ok := j.TypesInfo.Defs[n.Name].Type().Underlying().(*types.Struct); ok {
 				j.no(n, "a new record type is defined from another record")
 			}
+		}
+		if _, value := lockedValue(j.TypesInfo.Defs[n.Name].Type()); j.locks.broken[value] {
+			j.no(n, "a lock doesn't cover every use of the value beside it")
+		}
+		if value := j.locks.lockOf(j.TypesInfo.Defs[n.Name].Type()); value != nil && !j.locksAway(value) {
+			j.no(n, "no rule keeps this kind of value under a lock")
 		}
 		if long(j.TypesInfo.Defs[n.Name].Type()) {
 			j.no(n, "a named type is a long array")
@@ -672,7 +681,11 @@ func (j *judge) expression(e ast.Expr) {
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
 	case j.holdsList(t):
 		if !tv.IsType() && !j.staysPut(e) {
-			j.no(e, "a record that holds a list is copied or passed")
+			reason := "a record that holds a list is copied or passed"
+			if j.holdsLock(t) {
+				reason = "a record that holds a lock is copied, compared or passed"
+			}
+			j.no(e, reason)
 		}
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())

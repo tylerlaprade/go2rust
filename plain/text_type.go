@@ -442,7 +442,7 @@ func (e *writer) compareWords(v *ast.BinaryExpr) string {
 		if words, _ := e.wordsOf(x); words != "" {
 			return words, true
 		}
-		if e.holding(x).form == reference {
+		if form := e.holding(x).form; form == reference || form == guarded {
 			return "*" + e.expr(x), false
 		}
 		return e.expr(x), false

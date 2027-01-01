@@ -56,6 +56,9 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return e.cloned(tv.Type, s, e.ref(x))
 	}
+	if e.holding(x).form == guarded {
+		return "*" + s
+	}
 	return s
 }
 
@@ -83,7 +86,10 @@ func (e *writer) ref(x ast.Expr) string {
 	if tv := e.TypesInfo.Types[x]; tv.Value != nil && tv.Value.Kind() == constant.String {
 		return s
 	}
-	if e.holding(x).lent() {
+	switch h := e.holding(x); {
+	case h.form == guarded:
+		return "&*" + s
+	case h.lent():
 		return s
 	}
 	return "&" + s
@@ -258,6 +264,9 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		if at := e.bound[v]; at != nil {
 			return e.boundName(at)
+		}
+		if at := e.locks.through[v]; at != nil {
+			return e.lockedPlace(at)
 		}
 		if e.projectedField(v) != nil {
 			return e.recordPlace(v) + ".get()"
@@ -446,24 +455,33 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 	var items []string
 	switch v := t.Underlying().(type) {
 	case *types.Struct:
+		value, left := e.locks.lockOf(t), v.NumFields()
+		if value != nil {
+			left--
+		}
 		for i, expr := range x.Elts {
+			if e.locks.covered[expr] {
+				continue
+			}
 			field := v.Field(i)
 			if kv, ok := expr.(*ast.KeyValueExpr); ok {
 				field = e.TypesInfo.Uses[kv.Key.(*ast.Ident)].(*types.Var)
 				expr = kv.Value
 			}
 			val := e.value(expr)
-			if e.record(t) {
+			if value != nil {
+				val = "Mutex::new(" + val + ")"
+			} else if e.record(t) {
 				val = e.cell(field, val)
 			} else if e.cells[field.Origin()] {
 				val = e.cellKind(field.Type()) + "::new(" + val + ")"
 			}
 			items = append(items, e.name(field)+": "+val)
 		}
-		if len(items) < v.NumFields() && len(e.ownLinks(t)) > 0 {
+		if len(items) < left && len(e.ownLinks(t)) > 0 {
 			items = e.everyField(t, items)
 		}
-		if len(items) < v.NumFields() {
+		if len(items) < left {
 			items = append(items, "..Default::default()")
 		}
 		return "(" + e.literalPath(x, t) + " { " + strings.Join(items, ", ") + " })"
@@ -555,6 +573,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			case *types.Slice:
 				if len(c.Args) == 3 {
 					return "Vec::with_capacity(" + e.index(c.Args[2]) + ")"
+				}
+				if e.between(c.Args[1], 0, 0) {
+					return "vec![]"
 				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}

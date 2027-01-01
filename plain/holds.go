@@ -16,7 +16,12 @@ func (j *judge) holdsList(t types.Type) bool {
 		return false
 	}
 	holds := false
+	value := j.locks.lockOf(t)
 	for f := range record.Fields() {
+		if value != nil && f.Origin() != value {
+			holds = true
+			continue
+		}
 		list := borrowedList(f.Type()) != nil && j.many(f.Type()) || j.holdsList(f.Type())
 		if f.Name() == "_" || !list && (!j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type())) {
 			return false

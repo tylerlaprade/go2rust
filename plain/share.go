@@ -558,7 +558,7 @@ func (s *sharer) written(x ast.Expr) {
 		s.written(ast.Unparen(v.X))
 	case *ast.SelectorExpr:
 		field := s.place(v)
-		if field == nil || !field.IsField() {
+		if field == nil || !field.IsField() || s.locks.lockedField(field) {
 			return
 		}
 		owner, reached := s.owner(v.X)

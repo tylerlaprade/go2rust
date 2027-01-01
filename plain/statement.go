@@ -251,6 +251,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return e.store(v.X, op, "1", nil)
 	case *ast.ExprStmt:
+		if at := e.locks.taken[v]; at != nil {
+			return e.takeLock(at)
+		}
 		if c, ok := v.X.(*ast.CallExpr); ok && e.calledAtOnce(c.Fun) {
 			return e.once(c.Fun.(*ast.FuncLit))
 		}
@@ -727,6 +730,8 @@ func (e *writer) contents(x ast.Expr, text string) string {
 		return text + ".iter()"
 	case e.loans[e.object(x)] || e.holding(x).form == reference:
 		return text
+	case e.locked(x):
+		return "&*" + text
 	}
 	return "&" + text
 }

@@ -349,6 +349,9 @@ func (e *writer) sharingImports() []string {
 	if e.shares["Rc"] {
 		uses = append(uses, "use std::rc::Rc;")
 	}
+	if e.shares["Mutex"] {
+		uses = append(uses, "use std::sync::Mutex;")
+	}
 	return uses
 }
 
@@ -476,15 +479,26 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 	if !e.holdsCounted(t) {
 		derives += ", PartialEq"
 	}
+	if e.holdsLock(t) {
+		derives = "Default"
+	}
 	named, _ := types.Unalias(t).(*types.Named)
 	links := e.ownLinks(t)
 	var fields, methods, replace strings.Builder
+	value := e.locks.lockOf(t)
 	for f := range record.Fields() {
+		if value != nil && f.Origin() != value {
+			continue
+		}
 		access := e.visibility(f)
 		if e.fn != nil {
 			access = ""
 		}
 		key, typ := e.name(f), e.held(f)
+		if value != nil {
+			e.uses("Mutex")
+			typ = "Mutex<" + typ + ">"
+		}
 		if !e.cells[f] {
 			fmt.Fprintf(&fields, "%s%s: %s,\n", access, key, typ)
 			continue

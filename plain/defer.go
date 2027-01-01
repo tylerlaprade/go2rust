@@ -40,7 +40,7 @@ func (j *judge) keepsForLater(x ast.Expr) bool {
 }
 
 func (e *writer) deferred(d *ast.DeferStmt) string {
-	if e.handles[d] {
+	if e.handles[d] || e.locks.covered[d] {
 		return ""
 	}
 	e.helpers["defer"] = deferCall

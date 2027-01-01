@@ -15,6 +15,7 @@ type lending struct {
 	lent                     map[*types.Var]bool
 	owning, fixed            map[*types.Func]bool
 	whole                    typeutil.Map
+	locks                    *locking
 }
 
 type lender struct {
@@ -31,7 +32,7 @@ type lender struct {
 type reach struct {
 	place                           ast.Expr
 	part, promoted, address, called bool
-	lost, pointer, inner            bool
+	lost, pointer, inner, locked    bool
 	method                          *types.Func
 	to                              *types.Var
 }
@@ -43,7 +44,7 @@ type pointerUse struct {
 
 func planLending(pkgs []*packages.Package) *lender {
 	l := &lender{
-		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}},
+		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, locks: planLocks(pkgs)},
 		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
 		uses: map[*types.Var][]*ast.Ident{}, returns: map[*types.Func][]*ast.ReturnStmt{}, starts: map[*types.Var]ast.Expr{}, within: map[*ast.ReturnStmt]*types.Func{},
 	}
@@ -249,6 +250,10 @@ func (l *lender) follow(pkg *types.Package, x ast.Expr) reach {
 			pick := info.Selections[p]
 			if pick == nil {
 				r.lost = true
+				return r
+			}
+			if l.locks.guards(pick.Obj()) {
+				r.locked = true
 				return r
 			}
 			r.promoted = r.promoted || len(pick.Index()) != 1
@@ -605,6 +610,8 @@ func besideNil(info *types.Info, test *ast.BinaryExpr) ast.Expr {
 
 func (l *lender) reach(r reach) pointerUse {
 	switch {
+	case r.locked:
+		return pointerUse{fine: true}
 	case r.lost || r.promoted:
 		return pointerUse{}
 	case r.pointer:

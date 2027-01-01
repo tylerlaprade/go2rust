@@ -16,6 +16,7 @@ const (
 	reference
 	counted
 	lentCounted
+	guarded
 )
 
 type holding struct {
@@ -35,6 +36,9 @@ func (e *writer) holding(x ast.Expr) holding {
 		return holding{}
 	}
 	x = ast.Unparen(x)
+	if e.locked(x) {
+		return holding{form: guarded}
+	}
 	switch tv := e.TypesInfo.Types[x]; {
 	case e.sharedPointer(tv.Type):
 		return e.pointerHolding(x)
@@ -116,7 +120,7 @@ func (h holding) stars() string {
 	switch h.form {
 	case itself, fixed:
 		return ""
-	case reference, counted:
+	case reference, counted, guarded:
 		return "*"
 	case lentCounted:
 		return "**"
@@ -144,7 +148,7 @@ func (e *writer) certain(x ast.Expr, text string) string {
 }
 
 func (e *writer) bare(x ast.Expr) string {
-	if h := e.holding(x); h.form == reference && !e.sharedPointer(e.typ(x)) {
+	if h := e.holding(x); h.form == guarded || h.form == reference && !e.sharedPointer(e.typ(x)) {
 		return "*" + e.expr(x)
 	}
 	return e.expr(x)

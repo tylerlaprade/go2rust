@@ -168,7 +168,14 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 	case *ast.Ident:
 		return e.expr(v), ""
 	case *ast.SelectorExpr:
-		base, _ := e.destination(pointee(v.X), pre)
+		if at := e.locks.through[v]; at != nil {
+			return "*" + e.lockName(at), ""
+		}
+		place := pointee(v.X)
+		base := e.expr(place)
+		if !e.locked(place) {
+			base, _ = e.destination(place, pre)
+		}
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(base, sel.Recv(), sel.Index()), ""
 	case *ast.StarExpr:
@@ -182,7 +189,7 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 		return place, ""
 	case *ast.IndexExpr:
 		var base string
-		if e.lentWhole(v.X) {
+		if e.lentWhole(v.X) || e.locked(v.X) {
 			base = e.expr(v.X)
 		} else {
 			base, _ = e.destination(v.X, pre)
@@ -239,6 +246,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		if is(t, types.IsString) {
 			right = e.ref(operand)
 		}
+		if e.locked(x) && op == token.ADD_ASSIGN && !e.readsLocked(operand) {
+			return place + " += " + right + ";\n"
+		}
 		if key == "" && pre.Len() == 0 && op != token.QUO_ASSIGN && op != token.REM_ASSIGN && op != token.AND_NOT_ASSIGN && !is(t, types.IsString) {
 			return place + " " + op.String() + " " + right + ";\n"
 		}
@@ -250,6 +260,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 			}
 			old += ".get(&" + key + ")." + copy + "().unwrap_or_default()"
 		} else if e.needsClone(t) {
+			if e.locked(x) {
+				old = e.expr(x)
+			}
 			old += ".clone()"
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
