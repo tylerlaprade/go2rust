@@ -162,25 +162,32 @@ func TestPlainInput(t *testing.T) {
 }
 
 func TestPlainInputOpenOnlyForWriting(t *testing.T) {
-	inGo, inRust := bothPrograms(t, "input", "lines_until")
-	run := func(program string) string {
-		file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct{ kind, name, want string }{
+		{"input", "lines_until", "failed to read: read /dev/stdin: "},
+		{"files", "bytes", "45 45 45 45\nnothing to read\n"},
+	} {
+		inGo, inRust := bothPrograms(t, tc.kind, tc.name)
+		want, got := printedWithUnreadableInput(t, inGo), printedWithUnreadableInput(t, inRust)
+		if got != want || !strings.Contains(want, tc.want) {
+			t.Errorf("%s: printed %q, and in Go %q", tc.name, got, want)
 		}
-		defer file.Close()
-		cmd := exec.Command(program)
-		cmd.Stdin = file
-		printed, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(printed)
 	}
-	want, got := run(inGo), run(inRust)
-	if got != want || !strings.Contains(want, "failed to read: read /dev/stdin: ") {
-		t.Errorf("printed %q, and in Go %q", got, want)
+}
+
+func printedWithUnreadableInput(t *testing.T, program string) string {
+	t.Helper()
+	file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer file.Close()
+	cmd := exec.Command(program, "missing")
+	cmd.Stdin = file
+	printed, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(printed)
 }
 
 func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {

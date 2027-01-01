@@ -101,7 +101,10 @@ func (e *writer) readInput(c *ast.CallExpr) string {
 const readByte = `
 pub(super) fn read_byte(byte: &mut u8) {
     use std::io::Read;
-    let _ = standard_input().read_exact(std::slice::from_mut(byte));
+    let mut read = [0];
+    if standard_input().read_exact(&mut read).is_ok() {
+        *byte = read[0];
+    }
 }
 `
 

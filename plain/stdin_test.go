@@ -13,7 +13,7 @@ func TestReadsAByteFromStandardInput(t *testing.T) {
 		"b[:1]":    "read_byte(&mut b[0]);",
 	} {
 		text := oneLine(t, "package main\nimport \"os\"\nfunc main(){var b [4]byte;n:=1;os.Stdin.Read("+part+");print(b[n]==65)}")
-		if !strings.Contains(text, want) || !strings.Contains(text, "fn read_byte(byte: &mut u8)") {
+		if !strings.Contains(text, want) || !strings.Contains(text, "fn read_byte(byte: &mut u8)") || !strings.Contains(text, "if standard_input().read_exact(&mut read).is_ok() { *byte = read[0]; }") {
 			t.Errorf("%s: missing %s: %s", part, want, text)
 		}
 	}
