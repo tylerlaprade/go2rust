@@ -256,7 +256,8 @@ func (e *writer) openFile(c *ast.CallExpr) string {
 		}
 		if create {
 			failed = `{
-        let reason = if cfg!(windows) && path.is_dir() {
+        let ends_in_backslash = path.as_os_str().as_encoded_bytes().ends_with(br"\");
+        let reason = if cfg!(windows) && path.is_dir() && !ends_in_backslash {
             "is a directory".to_string()
         } else {
             message(&error)
