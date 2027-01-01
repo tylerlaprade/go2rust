@@ -34,6 +34,8 @@ func turned[A, B any](p pair[A, B]) pair[B, A] { return pair[B, A]{p.b, p.a} }
 func main() { p := turned(pair[int, string]{1, "a"}); fmt.Println(p.a, p.b) }`: {"struct Pair<A, B> {", "fn turned<A: Clone + Default, B: Clone + Default>("},
 		`type link[T any] struct { v T; next *link[T] }
 func main() { k := &link[int]{v: 1}; k = &link[int]{2, k}; fmt.Println(k.next.v) }`: {"impl<T> Drop for Link<T> {", "while let Some(mut link) =", "Link::<isize> { v: 1, next: None }"},
+		`type node[T any] struct { v T; up *node[T] }
+func main() { p := newPile[int](); p.put(1); fmt.Println(p.size()) }`: {"up: Option<Rc<Node<T>>>", "let mut next = self.up.take();"},
 	} {
 		out := Emit(checked(t, piled+source))
 		if len(out.Refusals) > 0 {

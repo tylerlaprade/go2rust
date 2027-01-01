@@ -50,6 +50,7 @@ func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
 	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}, goal: map[ast.Expr]*types.Var{}, callers: map[*types.Var]bool{}, handed: map[ast.Expr]bool{}}
 	for _, p := range pkgs {
 		s := &sharer{l, plan, p.TypesInfo}
+		s.firstLinks()
 		for _, f := range p.Syntax {
 			for n := range ast.Preorder(f) {
 				s.flows(n)
@@ -67,6 +68,24 @@ func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
 		}
 	}
 	return plan
+}
+
+func (s *sharer) firstLinks() {
+	for _, obj := range s.info.Defs {
+		name, ok := obj.(*types.TypeName)
+		if !ok {
+			continue
+		}
+		record, ok := name.Type().Underlying().(*types.Struct)
+		if !ok {
+			continue
+		}
+		for f := range record.Fields() {
+			if s.points(f.Type()) && pointedRecord(f.Type()) == declaredType(name.Type()) {
+				s.absent[f.Origin()] = true
+			}
+		}
+	}
 }
 
 func (s *sharing) root(v *types.Var) *types.Var {
