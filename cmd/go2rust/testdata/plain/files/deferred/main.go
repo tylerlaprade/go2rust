@@ -75,6 +75,12 @@ func early(stop bool) {
 	fmt.Println("not stopped")
 }
 
+func guarded() {
+	_guard := "the program's own"
+	defer fmt.Println("guarded")
+	fmt.Println(_guard)
+}
+
 func main() {
 	defer fmt.Println("never printed after os.Exit")
 	save()
@@ -83,6 +89,7 @@ func main() {
 	fmt.Println(counted("word"))
 	early(true)
 	early(false)
+	guarded()
 	if len(os.Args) == 1 {
 		os.Exit(3)
 	}

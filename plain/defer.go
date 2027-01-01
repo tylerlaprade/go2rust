@@ -78,7 +78,11 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 	if len(kept) > 0 {
 		call = "{\n" + strings.Join(kept, "") + call + "\n}"
 	}
-	return "let _guard = defer(" + call + ");\n"
+	guard := "_guard"
+	if e.taken(guard) {
+		guard = e.temp(guard)
+	}
+	return "let " + guard + " = defer(" + call + ");\n"
 }
 
 const deferCall = `
