@@ -17,7 +17,8 @@ import (
 )
 
 type size struct {
-	tokens, lines, libraryLines       int
+	tokens, lines                     int
+	libraryLines, libraryOther        int
 	names, comments, missing, outside []string
 }
 
@@ -47,8 +48,16 @@ func (s size) growthFrom(before size, libraryLimit int) []growth {
 			grown = append(grown, g)
 		}
 	}
-	if allowed := max(before.libraryLines, min(libraryLimit, before.libraryLines*105/100)); s.libraryLines > allowed {
-		grown = append(grown, growth{what: fmt.Sprintf("library lines, where %d are allowed", allowed), was: before.libraryLines, is: s.libraryLines})
+	for _, g := range []struct {
+		what           string
+		was, is, limit int
+	}{
+		{"library lines", before.libraryLines, s.libraryLines, libraryLimit},
+		{"lines in its library's other files", before.libraryOther, s.libraryOther, libraryLimit / 20},
+	} {
+		if allowed := max(g.was, min(g.limit, g.was*105/100)); g.is > allowed {
+			grown = append(grown, growth{what: fmt.Sprintf("%s, where %d are allowed", g.what, allowed), was: g.was, is: g.is})
+		}
 	}
 	return grown
 }
@@ -155,16 +164,22 @@ func (g *gate) measure(t *translator, p program, own []string) (size, error) {
 	out := t.output(p)
 	for _, dir := range slices.Concat(own, []string{out}) {
 		err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
-			if err != nil || entry.IsDir() || filepath.Ext(path) != ".rs" {
+			if err != nil || entry.IsDir() || path == filepath.Join(out, "Cargo.lock") {
 				return err
 			}
 			text, err := os.ReadFile(path)
-			if dir == out && t.isTheTranslatorsOwn(path) {
+			rust := filepath.Ext(path) == ".rs"
+			switch library := dir == out && t.isTheTranslatorsOwn(path); {
+			case library && rust:
 				s.libraryLines += lines(text)
-				return err
+			case library || strings.HasPrefix(entry.Name(), ".go2rust-"):
+				s.libraryOther += lines(text)
+			default:
+				s.lines += lines(text)
+				if rust {
+					sources = append(sources, path)
+				}
 			}
-			s.lines += lines(text)
-			sources = append(sources, path)
 			return err
 		})
 		if err != nil {

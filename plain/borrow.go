@@ -71,12 +71,16 @@ func (e *writer) borrowElement(to ast.Expr, item *ast.IndexExpr) bool {
 	return e.loans[base] && !e.assigns(e.fn.Node, base)
 }
 
-func (e *writer) arguments(c *ast.CallExpr) string {
+func (e *writer) argumentList(c *ast.CallExpr) []string {
 	fn := e.callee(c)
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
 		case e.vanishes[x]:
+		case e.lendsRecord(e.parameter(c, x)):
+			args[i] = e.lendRecord(x, e.parameter(c, x))
+		case e.lendsShared(e.parameter(c, x)):
+			args[i] = e.lendTo(c, x, e.parameter(c, x))
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.asBytes(x, asReference)
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
@@ -85,7 +89,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = e.lend(c, x)
 		case !e.lends(c, x):
 			args[i] = e.value(x)
-		case e.loans[e.object(x)]:
+		case e.loans[e.object(x)] || e.lentWhole(x) && e.holding(x).form == reference:
 			args[i] = e.expr(x)
 		case e.startUp.late[e.variable(x)]:
 			args[i] = "&" + e.name(e.variable(x))
@@ -95,7 +99,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
 		}
 	}
-	return strings.Join(slices.DeleteFunc(args, func(arg string) bool { return arg == "" }), ", ")
+	return slices.DeleteFunc(args, func(arg string) bool { return arg == "" })
 }
 
 func (j *judge) returnsList(x ast.Expr) bool {
@@ -103,7 +107,7 @@ func (j *judge) returnsList(x ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	return (j.ownFunction(j.callee(c)) || j.splits(c)) && borrowedList(j.TypesInfo.TypeOf(c)) != nil
+	return (j.ownFunction(j.callee(c)) || j.splits(c)) && borrowedCollection(j.TypesInfo.TypeOf(c))
 }
 
 func (j *judge) rangeTail(v *ast.SliceExpr) bool {

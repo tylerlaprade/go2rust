@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 )
 
@@ -33,6 +34,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return line
 	}
 	var names, typs []string
+	var replaced strings.Builder
 	for _, x := range left {
 		id := x.(*ast.Ident)
 		if id.Name == "_" {
@@ -41,8 +43,19 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			continue
 		}
 		v := e.TypesInfo.ObjectOf(id)
-		names = append(names, "mut "+e.name(v))
-		typ := e.rust(v.Type())
+		if e.keepsItsPlace(id) {
+			name := e.temp("value")
+			names = append(names, name)
+			typs = append(typs, e.held(e.variable(id)))
+			if e.replacesShared(id) {
+				replaced.WriteString(e.store(id, token.ASSIGN, name, nil))
+			} else {
+				replaced.WriteString(put(e.name(v), "", name))
+			}
+			continue
+		}
+		names = append(names, e.changeable(v)+e.name(v))
+		typ := e.held(e.variable(id))
 		if e.byteText[v] {
 			typ = "Vec<u8>"
 			e.ownedBytes[v] = true
@@ -78,8 +91,8 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 	}
 	for i, x := range left {
-		if e.shared(e.TypesInfo.ObjectOf(x.(*ast.Ident))) {
-			values[i] = "Rc::new(" + values[i] + ")"
+		if e.shared(e.TypesInfo.Defs[x.(*ast.Ident)]) {
+			values[i] = e.newShared(values[i])
 		}
 	}
 	if len(left) == 2 && names[0] == "_" && len(right) == 1 {
@@ -91,13 +104,27 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return "let " + names[0] + " = " + values[0] + ";\n"
 	}
 	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {
-		return "let " + tuple(names) + " = " + values[0] + ";\n"
+		return "let " + tuple(names) + " = " + values[0] + ";\n" + replaced.String()
 	}
-	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
+	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n" + replaced.String()
+}
+
+func (e *writer) replacesShared(x ast.Expr) bool {
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	return ok && e.shared(e.TypesInfo.Uses[id])
+}
+
+func (e *writer) keepsItsPlace(x ast.Expr) bool {
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := e.TypesInfo.Uses[id].(*types.Var)
+	return ok && (v.Kind() == types.RecvVar || e.shared(v))
 }
 
 func (e *writer) apart(left, right []ast.Expr) bool {
-	if len(left) < 2 || len(right) != 0 && len(right) != len(left) {
+	if len(left) < 2 || len(right) != 0 && len(right) != len(left) || slices.ContainsFunc(left, e.keepsItsPlace) {
 		return false
 	}
 	declared := map[string]bool{}
@@ -141,23 +168,31 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 	if len(s.Lhs) == 1 && e.byteText[e.object(s.Lhs[0])] {
 		return e.storeLine(s)
 	}
+	if e.shrinks(s) {
+		return e.expr(s.Lhs[0]) + ".pop().unwrap();\n"
+	}
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
 	}
-	var pre, post strings.Builder
+	var targets, post strings.Builder
 	var temps []string
 	for _, x := range s.Lhs {
 		name := e.temp("value")
 		if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 			name = "_"
+		} else if e.replacesShared(x) {
+			post.WriteString(e.store(x, token.ASSIGN, name, nil))
 		} else {
-			place, key := e.destination(x, &pre)
+			place, key := e.destination(x, &targets)
 			post.WriteString(put(place, key, name))
 		}
 		temps = append(temps, name)
 	}
-	fmt.Fprintf(&pre, "let %s = %s;\n", tuple(temps), tuple(e.values(s.Rhs)))
-	return "{\n" + pre.String() + post.String() + "}\n"
+	values := "let " + tuple(temps) + " = " + tuple(e.values(s.Rhs)) + ";\n"
+	if slices.ContainsFunc(s.Rhs, e.callsTheProgram) {
+		return "{\n" + values + targets.String() + post.String() + "}\n"
+	}
+	return "{\n" + targets.String() + values + post.String() + "}\n"
 }
 
 func put(place, key, value string) string {
@@ -172,11 +207,32 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 	case *ast.Ident:
 		return e.expr(v), ""
 	case *ast.SelectorExpr:
-		base, _ := e.destination(v.X, pre)
+		if at := e.locks.through[v]; at != nil {
+			return "*" + e.lockName(at), ""
+		}
+		place := pointee(v.X)
+		base := e.expr(place)
+		if !e.locked(place) {
+			base, _ = e.destination(place, pre)
+		}
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(base, sel.Recv(), sel.Index()), ""
+	case *ast.StarExpr:
+		place := e.whole(v.X)
+		if e.lentWhole(v) && e.holding(v).form == reference {
+			return "*" + place, ""
+		}
+		if inner, star := strings.CutPrefix(place, "(*"); star {
+			return "*" + strings.TrimSuffix(inner, ")"), ""
+		}
+		return place, ""
 	case *ast.IndexExpr:
-		base, _ := e.destination(v.X, pre)
+		var base string
+		if e.lentWhole(v.X) || e.locked(v.X) {
+			base = e.expr(v.X)
+		} else {
+			base, _ = e.destination(v.X, pre)
+		}
 		if e.isMap(v.X) {
 			key := e.temp("key")
 			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index))
@@ -197,13 +253,18 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 		return "let _ = " + right + ";\n"
 	}
+	if e.valueFirst(x, op, operand) {
+		name := e.temp("value")
+		defer e.keep(operand, name)()
+		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
+	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
 		return write
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.sets[e.object(slot.X)] {
 		return e.expr(slot.X) + ".insert(" + e.value(slot.Index) + ");\n"
 	}
-	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil) {
+	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.kept(operand) != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
 	if grown := e.extend(x, op, operand); grown != "" {
@@ -211,7 +272,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	var pre strings.Builder
 	saved := &pre
-	if e.needsNoCopies(x, op, operand) {
+	if e.needsNoCopies(x, op) {
 		saved = nil
 	}
 	place, key := e.destination(x, saved)
@@ -223,20 +284,29 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		if is(t, types.IsString) {
 			right = e.ref(operand)
 		}
+		if e.locked(x) && op == token.ADD_ASSIGN && !e.readsLocked(operand) {
+			return place + " += " + right + ";\n"
+		}
 		if key == "" && pre.Len() == 0 && op != token.QUO_ASSIGN && op != token.REM_ASSIGN && op != token.AND_NOT_ASSIGN && !is(t, types.IsString) {
 			return place + " " + op.String() + " " + right + ";\n"
 		}
 		old := place
 		if key != "" {
 			copy := "copied"
-			if needsClone(t) {
+			if e.needsClone(t) {
 				copy = "cloned"
 			}
 			old += ".get(&" + key + ")." + copy + "().unwrap_or_default()"
-		} else if needsClone(t) {
+		} else if e.needsClone(t) {
+			if e.locked(x) {
+				old = e.expr(x)
+			}
 			old += ".clone()"
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
+	}
+	if op == token.ASSIGN && e.kept(operand) != "" {
+		return pre.String() + put(place, key, right)
 	}
 	if key != "" || pre.Len() > 0 {
 		tmp := e.temp("value")
@@ -246,10 +316,49 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	return put(place, key, right)
 }
 
-func (e *writer) needsNoCopies(x ast.Expr, op token.Token, operand ast.Expr) bool {
-	if operand != nil && e.callsTheProgram(operand) && (op != token.ASSIGN || !e.ownVariables(x)) {
+func (e *writer) valueFirst(x ast.Expr, op token.Token, operand ast.Expr) bool {
+	if operand == nil || e.kept(operand) != "" || !e.callsTheProgram(operand) {
 		return false
 	}
+	switch v := ast.Unparen(x).(type) {
+	case *ast.IndexExpr:
+		if e.isMap(v.X) {
+			return !e.sets[e.object(v.X)]
+		}
+		if e.view(v.X) {
+			return op != token.ASSIGN || e.TypesInfo.Types[v.Index].Value == nil
+		}
+	case *ast.SelectorExpr:
+		if e.cellField(v) != nil || e.projectedField(v) != nil {
+			return op != token.ASSIGN || !e.stays(v.X)
+		}
+	case *ast.StarExpr:
+		if !e.lentPointer(e.typ(v.X)) {
+			return true
+		}
+	case *ast.Ident:
+		if e.shared(e.object(v)) {
+			return false
+		}
+	}
+	if op == token.ASSIGN {
+		return false
+	}
+	if is(e.typ(x), types.IsString) {
+		return e.extend(x, op, operand) == ""
+	}
+	return op == token.QUO_ASSIGN || op == token.REM_ASSIGN || op == token.AND_NOT_ASSIGN
+}
+
+func (e *writer) stays(x ast.Expr) bool {
+	v, ok := e.object(x).(*types.Var)
+	if !ok || v.Parent() == e.Package.Types.Scope() || e.optional(x) {
+		return false
+	}
+	return e.sharedPointer(v.Type()) || e.record(v.Type()) || !e.lentPointer(v.Type()) && e.hasCells(v.Type())
+}
+
+func (e *writer) needsNoCopies(x ast.Expr, op token.Token) bool {
 	for {
 		switch v := ast.Unparen(x).(type) {
 		case *ast.SelectorExpr:
@@ -262,36 +371,22 @@ func (e *writer) needsNoCopies(x ast.Expr, op token.Token, operand ast.Expr) boo
 			x = v.X
 			continue
 		}
-		return e.object(x) != nil
+		return op == token.ASSIGN || e.object(x) != nil
 	}
 }
 
-func (e *writer) ownVariables(x ast.Expr) bool {
-	for n := range ast.Preorder(x) {
-		id, ok := n.(*ast.Ident)
-		if !ok {
-			continue
-		}
-		v, ok := e.TypesInfo.Uses[id].(*types.Var)
-		if ok && !v.IsField() && (v.Parent() == e.Package.Types.Scope() || v.Pkg() != e.Package.Types || e.shared(v) || e.owners[v]) {
-			return false
-		}
-	}
-	return true
-}
-
-func (e *writer) callsTheProgram(x ast.Expr) bool {
+func (j *judge) callsTheProgram(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
 		c, ok := n.(*ast.CallExpr)
-		if !ok || e.TypesInfo.Types[c.Fun].IsType() || e.builtin(c) != "" {
+		if !ok || j.TypesInfo.Types[c.Fun].IsType() || j.builtin(c) != "" || j.used.reads[c] {
 			continue
 		}
-		fn := e.callee(c)
-		if fn == nil || fn.Pkg() == nil || fn.Pkg() == e.Package.Types || fn.Signature().Recv() != nil || e.local[fn.Pkg().Path()] != "" {
+		fn := j.callee(c)
+		if fn == nil || fn.Pkg() == nil || fn.Pkg() == j.Types || fn.Signature().Recv() != nil || j.local[fn.Pkg().Path()] != "" {
 			return true
 		}
 		for _, arg := range c.Args {
-			switch e.typ(arg).Underlying().(type) {
+			switch j.TypesInfo.TypeOf(arg).Underlying().(type) {
 			case *types.Basic:
 			default:
 				return true

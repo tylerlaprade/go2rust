@@ -22,7 +22,6 @@ type plainOutcome struct {
 	random    bool
 	goNotice  bool
 	goInput   bool
-	changed   bool
 	reason    string
 	leftOut   []string
 }
@@ -47,10 +46,10 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 	}
 	for _, out := range outcomes[1:] {
 		if out.files == nil {
-			return plainOutcome{changed: true, reason: out.reason}, nil
+			return plainOutcome{reason: out.reason}, nil
 		}
 		if first.random != out.random || first.goInput != out.goInput || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
-			return plainOutcome{changed: true, reason: "the program needs different Rust on different systems"}, nil
+			return plainOutcome{reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
 		first.panics = first.panics || out.panics
@@ -92,7 +91,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		return plainOutcome{}, err
 	}
 	if reason, err := t.changedGoSettings(pkgs); err != nil || reason != "" {
-		return plainOutcome{changed: true, reason: reason}, err
+		return plainOutcome{reason: reason}, err
 	}
 	written := result.Helpers
 	for _, file := range result.Files {
@@ -173,20 +172,6 @@ const overflowsAsGoDoes = `
 overflow-checks = false
 `
 
-func loweredLints(overflows, panics bool) string {
-	var lints string
-	if overflows {
-		lints += "arithmetic_overflow = \"warn\"\n"
-	}
-	if panics {
-		lints += "unconditional_panic = \"warn\"\n"
-	}
-	if lints == "" {
-		return ""
-	}
-	return "\n[lints.rust]\n" + lints
-}
-
 func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if err := os.RemoveAll(o.top); err != nil {
 		return err
@@ -211,7 +196,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if crates != "" {
 		written["Cargo.toml"] += "\n[dependencies]\n" + crates
 	}
-	written["Cargo.toml"] += loweredLints(o.plain.overflows, o.plain.panics)
+	if lints := loweredLints(o.plain.overflows, o.plain.panics); lints != "" {
+		written["Cargo.toml"] += "\n" + strings.TrimSuffix(lints, "\n")
+	}
 	if o.plain.overflows {
 		written["Cargo.toml"] += overflowsAsGoDoes
 	}

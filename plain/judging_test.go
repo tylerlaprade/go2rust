@@ -82,7 +82,7 @@ func outdated(j *judge) []string {
 
 func programs(t *testing.T) map[string]string {
 	all := map[string]string{"a generator": "package main\nimport (\"fmt\";\"math/rand\";\"time\")\nfunc main(){r:=rand.New(rand.NewSource(time.Now().Unix()));l:=[]int{2};fmt.Println(l[0],r.Intn(l[0]))}"}
-	for _, kind := range strings.Fields("accepted collections console environment files goroutines input log paths values") {
+	for _, kind := range strings.Fields("accepted collections console environment files goroutines input log paths pointers records values") {
 		folders, err := filepath.Glob(filepath.Join("..", "cmd", "go2rust", "testdata", "plain", kind, "*", "main.go"))
 		if err != nil || len(folders) == 0 {
 			t.Fatalf("no programs in %s: %v", kind, err)
@@ -118,7 +118,7 @@ func TestPlansAreOfTheTreeThatIsWritten(t *testing.T) {
 }
 
 func TestNoPlanIsKeptFromBeforeOrder(t *testing.T) {
-	filledWhileWriting := []string{"keptPath", "scannerCalls"}
+	filledWhileWriting := []string{"active", "keptPath", "scannerCalls"}
 	working := []string{"sources", "whys"}
 	carried := []string{"Package", "local", "underscores", "receivers", "restores", "leftOut"}
 	tried := map[string]bool{}
@@ -143,13 +143,13 @@ func TestNoPlanIsKeptFromBeforeOrder(t *testing.T) {
 	}
 	for folder, program := range programs(t) {
 		g := judging{pkgs: []*packages.Package{checked(t, program)}, judges: make([]*judge, 1), names: []string{"main"}, local: map[string]string{}, underscores: map[types.Object]int{}}
-		if _, reasons := g.run(); len(reasons) > 0 {
+		if _, reasons := g.run(false); len(reasons) > 0 {
 			t.Errorf("%s: %v", folder, reasons)
 			continue
 		}
 		before := g.judges[0]
 		g.order()
-		if _, reasons := g.run(); len(reasons) > 0 {
+		if _, reasons := g.run(true); len(reasons) > 0 {
 			t.Errorf("%s: %v", folder, reasons)
 			continue
 		}

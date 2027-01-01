@@ -17,6 +17,7 @@ func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
 		"time.Sleep":         (*writer).sleep,
 		"math/rand.Intn":     (*writer).draw,
+		"math/rand.Float32":  (*writer).drawFraction,
 		"math/rand.New":      (*writer).newGenerator,
 		"math/rand.Seed":     (*writer).seedNumbers,
 		"os.Open":            (*writer).openFile,
@@ -161,12 +162,20 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	id, _ := x.(*ast.Ident)
-	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.borrowed(x) != byRef && !e.results.bound[e.TypesInfo.Uses[id]] {
+	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.holding(x).form != reference && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
 		d.args = append(d.args, e.describe(x))
 		return
 	}
 	s := e.expr(x)
+	if words, _ := e.wordsOf(x); words != "" {
+		s = words
+	}
+	if e.failure != nil && failure(e.typ(x)) {
+		d.WriteString(form)
+		d.args = append(d.args, e.failureText(s))
+		return
+	}
 	if call, ok := x.(*ast.CallExpr); ok && e.byteLetter(call) {
 		s = e.letter(call)
 	} else if ok {

@@ -33,7 +33,7 @@ func eachNamed(t types.Type, yield func(*types.Named) bool) bool {
 	return true
 }
 
-func pointee(t types.Type) types.Type {
+func pointsTo(t types.Type) types.Type {
 	if p, ok := types.Unalias(t).(*types.Pointer); ok {
 		return p.Elem()
 	}

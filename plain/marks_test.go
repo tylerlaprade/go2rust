@@ -93,6 +93,26 @@ func TestAPackageMayHaveAHelpersName(t *testing.T) {
 	}
 }
 
+func TestALocalMayHaveAHelpersNameInEveryFile(t *testing.T) {
+	p := checked(t, "package main\nfunc main() {}")
+	for _, name := range helperNames(t) {
+		if unicode.IsUpper(firstLetter(name)) {
+			continue
+		}
+		taken := map[string]bool{name: true}
+		files := []File{
+			{Main: true, Package: p, taken: taken, Rust: "fn first() {}"},
+			{Package: p, taken: taken, Rust: "fn main() { let " + name + nameMark + " = " + name + "(1); }"},
+		}
+		e := &writer{judge: &judge{Package: p}, helpers: map[string]string{name: "pub(super) fn " + name + "(n: isize) {}"}}
+		e.modules(&files[0], []string{"main"}, map[string]string{})
+		finish(files)
+		if want := "let " + name + " = helpers::" + name + "(1);"; !strings.Contains(files[1].Rust, want) {
+			t.Errorf("no %s in %s", want, files[1].Rust)
+		}
+	}
+}
+
 func TestATypeOfTheHelpersKeepsItsPath(t *testing.T) {
 	f := File{helperModule: "helpers", helperItems: []string{"LineReader"}, taken: map[string]bool{"LineReader": true}}
 	list, _ := parse("LineReader::default()")

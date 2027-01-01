@@ -46,6 +46,7 @@ func TestSmallFunctions(t *testing.T) {
 		{"a start cut off a call", `func name()string{fmt.Println("asked");return "ab"};func main(){fmt.Println(strings.TrimPrefix(name(),"a"))}`, ""},
 		{"a start cut off a sum", `func show(s,p string,n int){fmt.Println(strings.TrimPrefix(s+p,"a"),n)}` + use, ""},
 		{"cut with both texts from one call", `func pair()(string,string){return "ab","a"};func main(){fmt.Println(strings.TrimPrefix(pair()))}`, ""},
+		{"cut from a record that the same sum changes", `type box struct{name string};func (b *box) rename()string{b.name="b";return "c"};func main(){b:=&box{"ab"};fmt.Println(strings.TrimPrefix(b.name,"a")+b.rename())}`, ""},
 		{"text outside ASCII made small", `func main(){for _,s:=range []string{"Ab","\u0130"}{fmt.Println(strings.ToLower(s))}}`, ""},
 		{"any text made small", `func main(){fmt.Println(strings.ToLower(fmt.Sprint(1)))}`, ""},
 		{"a file's line replaced", `func main(){file,err:=os.Open("a");if err!=nil{return};defer file.Close();lines:=bufio.NewScanner(file);for lines.Scan(){fmt.Println(strings.ReplaceAll(lines.Text(),"a","b"))}}`, ""},

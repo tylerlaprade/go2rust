@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import sys
 import time
+from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
 from retry_mac_fixtures import (
@@ -15,6 +16,8 @@ from retry_mac_fixtures import (
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+WITHOUT_A_FULL_RESULT = timedelta(days=14)
 
 
 def sort_jobs(api: Callable, jobs: list[dict]) -> tuple[list, list]:
@@ -35,11 +38,26 @@ def verdict(failed: list[str], unchecked: list[str]) -> tuple[str, str]:
     return "success", "Every Mac check passed"
 
 
+def overdue(api: Callable, run: dict) -> str | None:
+    scheduled = f"actions/workflows/{run['workflow_id']}/runs?event=schedule&per_page=1"
+    if run["event"] != "schedule":
+        return None
+    started = datetime.fromisoformat(run["created_at"])
+    limit = started - WITHOUT_A_FULL_RESULT
+    before = api(f"{scheduled}&created=<{limit:%Y-%m-%dT%H:%M:%SZ}")["workflow_runs"]
+    since = f"{scheduled}&status=success&created=>={limit:%Y-%m-%dT%H:%M:%SZ}"
+    if not before or api(since)["workflow_runs"]:
+        return None
+    return f"No full result in {WITHOUT_A_FULL_RESULT.days} days"
+
+
 if __name__ == "__main__":
     run, attempt, context = sys.argv[1:]
     path = f"actions/runs/{run}"
     jobs = github(f"{path}/attempts/{attempt}/jobs?per_page=100")["jobs"]
     state, words = verdict(*sort_jobs(github, jobs))
+    if state == "pending" and (late := overdue(github, github(path))):
+        state, words = "failure", f"{late}. {words}"
     print(state, words)
     if os.environ["GITHUB_EVENT_NAME"] != "pull_request":
         github(

@@ -44,7 +44,7 @@ func (e *writer) proveResults() {
 			}
 			fn := e.TypesInfo.Defs[f.Name].(*types.Func)
 			sites := calls[fn]
-			if len(sites) == 0 || e.boxes.functions[fn] || !e.exclusiveReturns(f, fn.Signature()) {
+			if len(sites) == 0 || e.visible[fn] || e.boxes.functions[fn] || !e.exclusiveReturns(f, fn.Signature()) {
 				continue
 			}
 			branches := map[*ast.AssignStmt]errorBranch{}

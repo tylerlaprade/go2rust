@@ -60,3 +60,32 @@ func TestPathsMadeFromTextKeepTheirErrorsAsText(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestOnlyAPathFromTextMayHoldAZeroByte(t *testing.T) {
+	const shown = `if err!=nil{fmt.Println(err);return};defer file.Close()}`
+	for _, test := range []struct {
+		name, code string
+		zero       bool
+	}{
+		{"an argument", `func main(){file,err:=os.Open(os.Args[1]);` + shown, false},
+		{"fixed text", `func main(){file,err:=os.Open("a");` + shown, false},
+		{"a variable of the system", `func main(){file,err:=os.Open(os.Getenv("A"));` + shown, false},
+		{"a fixed zero byte", `func main(){file,err:=os.Open("a\x00");` + shown, true},
+		{"text", `func show(name string){file,err:=os.Open(name);` + shown + `;func main(){show("a")}`, true},
+		{"text beside an argument", `func show(name string){if err:=os.WriteFile(name,[]byte("a"),0600);err!=nil{fmt.Println(err)}};func main(){show("a");file,err:=os.Open(os.Args[1]);` + shown, true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := Emit(checked(t, `package main;import("fmt";"os");`+test.code))
+			if len(out.Refusals) > 0 {
+				t.Fatal(out.Refusals)
+			}
+			helpers := out.Helpers["helpers.rs"]
+			if !strings.Contains(helpers, "fn message(") {
+				t.Fatal(helpers)
+			}
+			if got := strings.Contains(helpers, `"invalid argument"`); got != test.zero {
+				t.Errorf("a zero byte is expected: %v, want %v\n%s", got, test.zero, helpers)
+			}
+		})
+	}
+}

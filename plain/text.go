@@ -39,7 +39,7 @@ func (e *writer) sum(x *ast.BinaryExpr) string {
 }
 
 func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
-	if !left.Pos().IsValid() || e.borrowed(left) != owned || e.TypesInfo.Types[left].Value != nil || e.fn == nil {
+	if !left.Pos().IsValid() || e.holding(left).lent() || e.fn == nil {
 		return false
 	}
 	set, ok := e.parents[sum].(*ast.AssignStmt)
@@ -57,7 +57,7 @@ func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
 		base = ast.Unparen(s.X)
 	}
 	v, ok := e.object(base).(*types.Var)
-	if !ok || e.owners[v] || e.borrows[v] != owned || v.Parent() == e.Package.Types.Scope() || e.captures(sum, v) {
+	if !ok || field != nil && len(e.ownLinks(v.Type())) > 0 || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() || e.captures(sum, v) {
 		return false
 	}
 	if v == e.fn.Sig.Recv() || slices.ContainsFunc(e.fn.Results, func(r *types.Var) bool { return r == v }) {
@@ -107,6 +107,9 @@ func (e *writer) emptyComparison(x *ast.BinaryExpr) string {
 	if x.Op == token.NEQ {
 		neg = "!"
 	}
+	if words, _ := e.wordsOf(other); words != "" {
+		return neg + words + ".is_empty()"
+	}
 	return neg + e.expr(other) + ".is_empty()"
 }
 
@@ -117,6 +120,10 @@ func (e *writer) infers(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.BinaryExpr:
 		return e.TypesInfo.Types[x].Value == nil
+	case *ast.UnaryExpr:
+		return v.Op == token.AND && e.infers(v.X)
+	case *ast.StarExpr:
+		return e.lentPointer(e.typ(v.X)) || e.sharedPointer(e.typ(v.X))
 	case *ast.CompositeLit:
 		_, ok := e.typ(x).Underlying().(*types.Struct)
 		return ok
@@ -126,38 +133,6 @@ func (e *writer) infers(x ast.Expr) bool {
 		return !e.TypesInfo.Types[v].IsNil() && e.TypesInfo.Types[v].Value == nil
 	}
 	return false
-}
-
-func (e *writer) fieldReadsOnly(t types.Type) bool {
-	if e.fn == nil {
-		return false
-	}
-	for n := range ast.Preorder(e.fn.Node) {
-		x, ok := n.(ast.Expr)
-		if !ok || e.typ(x) == nil || !types.Identical(t, e.typ(x)) {
-			continue
-		}
-		if e.TypesInfo.Types[x].IsType() {
-			if _, ok := e.parents[x].(*ast.CompositeLit); !ok {
-				return false
-			}
-			continue
-		}
-		if id, ok := x.(*ast.Ident); ok && e.TypesInfo.Defs[id] != nil {
-			continue
-		}
-		if _, ok := x.(*ast.CompositeLit); ok {
-			if _, ok := e.parents[x].(*ast.AssignStmt); !ok {
-				return false
-			}
-			continue
-		}
-		s, ok := e.parents[x].(*ast.SelectorExpr)
-		if !ok || s.X != x || e.TypesInfo.Selections[s] == nil || e.TypesInfo.Selections[s].Kind() != types.FieldVal {
-			return false
-		}
-	}
-	return true
 }
 
 func (e *writer) parts(x ast.Expr) []ast.Expr {
@@ -193,7 +168,7 @@ func (e *writer) numbered(parts []ast.Expr) bool {
 
 func (j *judge) callsFunction(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
-		if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "" && !j.TypesInfo.Types[c.Fun].IsType() && j.TypesInfo.Types[c].Value == nil {
+		if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "" && !j.TypesInfo.Types[c.Fun].IsType() && j.TypesInfo.Types[c].Value == nil && !j.used.reads[c] {
 			return true
 		}
 	}
@@ -209,7 +184,7 @@ func (e *writer) format(parts []ast.Expr) string {
 }
 
 func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
-	if op != token.ADD_ASSIGN && op != token.ASSIGN || !is(e.typ(x), types.IsString) || e.borrowed(x) != owned || e.byteValue(x) || e.byteValue(operand) {
+	if op != token.ADD_ASSIGN && op != token.ASSIGN || !is(e.typ(x), types.IsString) || e.holding(x).lent() || e.byteValue(x) || e.byteValue(operand) {
 		return ""
 	}
 	var field types.Object
@@ -225,6 +200,12 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 	}
 	v, ok := e.object(base).(*types.Var)
 	if !ok || e.owners[v] {
+		return ""
+	}
+	if name := e.kept(operand); name != "" {
+		if op == token.ADD_ASSIGN {
+			return e.expr(x) + " += &" + name + ";\n"
+		}
 		return ""
 	}
 	parts := e.parts(operand)

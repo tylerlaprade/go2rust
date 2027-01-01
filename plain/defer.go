@@ -40,7 +40,7 @@ func (j *judge) keepsForLater(x ast.Expr) bool {
 }
 
 func (e *writer) deferred(d *ast.DeferStmt) string {
-	if e.handles[d] {
+	if e.handles[d] || e.locks.covered[d] {
 		return ""
 	}
 	e.helpers["defer"] = deferCall
@@ -63,7 +63,7 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 		call = "drop(remove(" + name + "))"
 	} else {
 		for _, x := range d.Call.Args {
-			if e.TypesInfo.Types[x].Value == nil && is(e.typ(x), types.IsString) && e.borrowed(x) == owned {
+			if e.TypesInfo.Types[x].Value == nil && is(e.typ(x), types.IsString) && e.holding(x).form == itself {
 				kept = append(kept, "let "+e.expr(x)+" = "+e.value(x)+";\n")
 			}
 		}

@@ -122,7 +122,7 @@ type outputTree struct {
 	inGoModule bool
 	others     map[string]*packages.Package
 	built      map[string][]string
-	plain      *plainOutcome
+	plain      plainOutcome
 	formatter  formatterProgram
 	tests      *goTests
 }
@@ -340,7 +340,7 @@ func writeProgram(srcDir, outDir string, saved *savedCrates, named []string, for
 	if err != nil {
 		return err
 	}
-	if tree.plain != nil {
+	if tree.plain.files != nil {
 		if err := tree.finishPlain(tree.formatter); err != nil {
 			return err
 		}
@@ -365,7 +365,7 @@ func writeProgram(srcDir, outDir string, saved *savedCrates, named []string, for
 	if err := tree.reportNotBuilt(srcDir); err != nil {
 		return err
 	}
-	if tree.plain != nil {
+	if tree.plain.files != nil {
 		tree.reportPlain(shown)
 	} else {
 		tree.report(shown)
@@ -383,24 +383,16 @@ func translateInto(tree *outputTree, saved *savedCrates, srcDir string, named []
 		if err != nil {
 			return nil, formatter, err
 		}
-		var outcome plainOutcome
-		if saved == nil || len(tree.own) == 1 && len(tree.names) == 1 && tree.tests.none() {
-			outcome, err = plainProgram(made)
-		}
-		if err != nil {
-			return nil, formatter, err
-		}
-		if outcome.files != nil {
-			tree.plain, tree.formatter = &outcome, formatter
-			return made, formatter, nil
-		}
 		if saved == nil {
-			return nil, formatter, errors.New(outcome.reason)
-		}
-		if outcome.changed {
-			if made, formatter, err = planTree(srcDir, tree, targets); err != nil {
+			outcome, err := plainProgram(made)
+			if err != nil {
 				return nil, formatter, err
 			}
+			if outcome.files == nil {
+				return nil, formatter, errors.New(outcome.reason)
+			}
+			tree.plain, tree.formatter = outcome, formatter
+			return made, formatter, nil
 		}
 		if err := planTrimmed(made, targets); err != nil {
 			return nil, formatter, err

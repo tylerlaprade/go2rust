@@ -1,19 +1,5 @@
 // Translated from Go by go2rust.
 
-#![allow(
-    arithmetic_overflow,
-    clippy::all,
-    dead_code,
-    nonstandard_style,
-    unconditional_panic,
-    unreachable_code,
-    unused_braces,
-    unused_imports,
-    unused_mut,
-    unused_parens,
-    unused_variables
-)]
-
 use go_cmp as cmp;
 use go_slices as slices;
 use gort::fmt;

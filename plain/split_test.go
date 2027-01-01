@@ -30,7 +30,7 @@ func TestSplitAndJoin(t *testing.T) {
 		`l := []string{s, "b"}; fmt.Println(strings.Join(l, "-"))`:                        `println!("{}", l.join("-"));`,
 		`l := []string{s, "b", "c"}; n := len(s); fmt.Println(strings.Join(l[1:], s), n)`: `l[1..].join(&s)`,
 		`fmt.Println(strings.Join(strings.Split(s, ","), ";"))`:                           `s.split(",").map(String::from).collect::<Vec<_>>().join(";")`,
-		`t := strings.Join([]string{s, "b"}, ""); fmt.Println(t)`:                         `let t = [ s.clone(), "b".to_string(), ].join("");`,
+		`t := strings.Join([]string{s, "b"}, ""); fmt.Println(t)`:                         `let t = [ s, "b".to_string(), ].join("");`,
 		`fmt.Println(strings.Join([]string{}, s))`:                                        `println!("{}", Vec::<String>::new().join(&s));`,
 	} {
 		out := Emit(checked(t, splitter+code+" }"))

@@ -36,7 +36,6 @@ jobs:
       scope: ${{ steps.plan.outputs.scope }}
       parts: ${{ steps.select.outputs.parts }}
       reused: ${{ steps.select.outputs.reused }}
-      red: ${{ steps.red.outputs.runs }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -61,12 +60,11 @@ jobs:
       - id: select
         env:
           GH_TOKEN: ${{ github.token }}
-          SCOPE: ${{ steps.plan.outputs.scope }}
           BASE: ${{ github.event.before }}
-          PARTS: ${{ steps.plan.outputs.scope == 'judge' && '["tests","history0","history1","history2","history3","history4","history5","history6"]' || '["0","1","2","3","4","5","6","7","8","9","10","11"]' }}
+          PARTS: ${{ steps.plan.outputs.scope == 'docs' && '["checks"]' || steps.plan.outputs.scope == 'judge' && '["checks","tests","history0","history1","history2","history3","history4","history5","history6"]' || '["checks","0","1","2","3","4","5","6","7","8","9","10","11"]' }}
         run: |
           echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_EVENT_NAME" == push && "$SCOPE" != docs ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
+          if [[ "$GITHUB_EVENT_NAME" == push ]] && git diff --quiet HEAD "$COMMIT" -- .github/workflows/gate.yml; then
             repo="repos/$GITHUB_REPOSITORY"
             url=$(gh api "$repo/commits/$COMMIT/status" --jq '.statuses[] | select(.context=="gate" and .state=="success") | .target_url')
             id=${url##*/}
@@ -81,19 +79,9 @@ jobs:
             fi
           fi
 
-      - id: red
-        shell: bash
-        if: steps.plan.outputs.scope == 'code' && github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          runs=$(tools/gate/red.sh | paste -sd ' ' -)
-          echo "runs=$runs" >> "$GITHUB_OUTPUT"
-          [[ -z "$runs" ]] || echo "Master fails in $runs, so only its fix should land, with a yes from someone who did not write it" >> "$GITHUB_STEP_SUMMARY"
-
   check:
     needs: plan
-    if: needs.plan.outputs.scope != 'docs' && needs.plan.outputs.reused != 'true'
+    if: needs.plan.outputs.reused != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -106,7 +94,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ needs.plan.outputs.judge }}
+          ref: ${{ matrix.part == 'checks' && env.COMMIT || needs.plan.outputs.judge }}
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
@@ -126,9 +114,12 @@ jobs:
           git fetch -q --no-tags origin "$COMMIT"
           gate=(go run ./tools/gate -commit "$COMMIT" -against "$BEFORE")
           case "$PART" in
+            checks)
+              tools/gate/checks.sh
+              ;;
             tests)
               git switch --detach "$COMMIT"
-              go test ./tools/gate ./tools/program-size
+              go test ./tools/gate
               ;;
             history*)
               git fetch -q --no-tags --unshallow origin master
@@ -147,30 +138,22 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
+      actions: read
+      contents: read
       statuses: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/gate
       - name: Report the result on the commit examined
         env:
           GH_TOKEN: ${{ github.token }}
           POST: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.commit != '' }}
+          BEFORE: ${{ needs.plan.outputs.before }}
           PLAN: ${{ needs.plan.result }}
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
           REUSED: ${{ needs.plan.outputs.reused }}
-          APPROVAL: ${{ needs.plan.outputs.scope == 'judge' || needs.check.outputs.approval == 'true' || needs.plan.outputs.red != '' || (needs.plan.outputs.scope == 'code' && github.run_attempt > 1) }}
-        run: |
-          state=failure description="Refused"
-          if [[ "$PLAN" == success ]]; then
-            case "$SCOPE/$RESULT/$REUSED" in
-              docs/skipped/|code/success/|judge/success/|code/skipped/true|judge/skipped/true) state=success description="Passed" ;;
-            esac
-          fi
-          if [[ "$POST" == true && "$COMMIT" =~ ^[0-9a-f]{40}$ ]]; then
-            posted=$state
-            if [[ "$state/$APPROVAL" == success/true ]]; then
-              posted=pending description="Passed, and waits for a yes from someone who did not write it"
-            fi
-            gh api "repos/$GITHUB_REPOSITORY/statuses/$COMMIT" -f context=gate -f state="$posted" -f description="$description" \
-              -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          fi
-          [[ "$state" == success ]]
+          LARGER: ${{ needs.check.outputs.approval }}
+        run: tools/gate/verdict.sh "$COMMIT"

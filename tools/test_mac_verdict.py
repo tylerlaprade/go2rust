@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import Mock
 
-from mac_verdict import sort_jobs, verdict
+from mac_verdict import overdue, sort_jobs, verdict
 from test_retry_mac_fixtures import A_DAY, FAILURE, NO_MAC, PASSED, VERDICT
 
 
@@ -34,6 +34,30 @@ class MacVerdict(unittest.TestCase):
     def test_every_job_passing_is_a_pass(self) -> None:
         skipped = dict(PASSED, conclusion="skipped")
         self.assertEqual(state([PASSED, skipped, VERDICT], []), "success")
+
+    def test_two_weeks_without_a_full_result_fail(self) -> None:
+        run = {
+            "event": "schedule",
+            "workflow_id": 7,
+            "created_at": "2027-01-20T20:17:00Z",
+        }
+        for older, passes, event, late in (
+            ([{}], [], "schedule", True),
+            ([{}], [{}], "schedule", False),
+            ([], [], "schedule", False),
+            ([{}], [], "workflow_dispatch", False),
+        ):
+            with self.subTest(older=older, passes=passes, event=event):
+                api = Mock(
+                    side_effect=[{"workflow_runs": older}, {"workflow_runs": passes}]
+                )
+                self.assertEqual(overdue(api, run | {"event": event}) is not None, late)
+                paths = [call.args[0] for call in api.call_args_list]
+                for path, words in zip(
+                    paths, ("created=<", "status=success&created=>="), strict=False
+                ):
+                    self.assertTrue(path.startswith("actions/workflows/7/runs?"))
+                    self.assertTrue(path.endswith(f"{words}2027-01-06T20:17:00Z"))
 
 
 if __name__ == "__main__":

@@ -20,7 +20,6 @@ pub struct Package {
     tests: Tests,
 }
 
-#[allow(dead_code)]
 enum Tests {
     None,
     Program(&'static str),

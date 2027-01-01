@@ -30,9 +30,11 @@ func (j *judge) manages(c *ast.CallExpr, name string) {
 	stands := true
 	switch parent := j.parents[c].(type) {
 	case *ast.AssignStmt:
-		stands = name == "len" || name == "append" && j.grows(parent) || name == "make" && parent.Tok == token.DEFINE && j.makes(c)
+		stands = name == "len" || name == "append" && j.grows(parent) || name == "make" && (parent.Tok == token.DEFINE || j.replaces(parent)) && j.makes(c)
 	case *ast.ValueSpec:
 		stands = name == "len" || name == "make" && j.makes(c)
+	case *ast.KeyValueExpr, *ast.CompositeLit:
+		stands = name == "len" || name == "make" && j.fillsField(c) && j.makes(c)
 	case *ast.ExprStmt:
 		stands = name == "delete" && !j.loans[j.object(c.Args[0])]
 	default:
@@ -48,25 +50,53 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 		return false
 	}
 	c := s.Rhs[0].(*ast.CallExpr)
-	if to, ok := s.Lhs[0].(*ast.IndexExpr); ok {
-		from, ok := c.Args[0].(*ast.IndexExpr)
-		if !ok || j.object(to.X) == nil || j.object(to.X) != j.object(from.X) || j.isMap(to.X) || c.Ellipsis.IsValid() || len(c.Args) < 2 {
-			return false
-		}
-		for _, arg := range c.Args[1:] {
-			if j.inPlace(arg, j.object(to.X)) != 0 {
-				return false
-			}
-		}
-		if obj := j.object(to.Index); obj != nil {
-			return obj == j.object(from.Index)
-		}
-		a, b := j.TypesInfo.Types[to.Index].Value, j.TypesInfo.Types[from.Index].Value
-		return a != nil && b != nil && constant.Compare(a, token.EQL, b)
+	if j.heldList(s.Lhs[0]) {
+		return j.heldGrowth(s.Lhs[0], c)
 	}
 	to, named := s.Lhs[0].(*ast.Ident)
 	from, same := c.Args[0].(*ast.Ident)
 	return named && same && j.TypesInfo.Uses[to] == j.TypesInfo.Uses[from] && len(c.Args) > 1 && !c.Ellipsis.IsValid() && unnamed(j.TypesInfo.TypeOf(to))
+}
+
+func lastLeftOut(part *ast.SliceExpr) ast.Expr {
+	if part.Low != nil || part.High == nil || part.Slice3 {
+		return nil
+	}
+	high, ok := ast.Unparen(part.High).(*ast.BinaryExpr)
+	if !ok || high.Op != token.SUB {
+		return nil
+	}
+	length, ok := ast.Unparen(high.X).(*ast.CallExpr)
+	one, literal := ast.Unparen(high.Y).(*ast.BasicLit)
+	if !ok || len(length.Args) != 1 || !literal || one.Value != "1" {
+		return nil
+	}
+	return length
+}
+
+func (j *judge) shrinks(s *ast.AssignStmt) bool {
+	if s.Tok != token.ASSIGN || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		return false
+	}
+	to := s.Lhs[0]
+	part, ok := ast.Unparen(s.Rhs[0]).(*ast.SliceExpr)
+	if !ok || !j.samePart(to, part.X) || borrowedList(j.TypesInfo.TypeOf(to)) == nil || !j.many(j.TypesInfo.TypeOf(to)) {
+		return false
+	}
+	length := lastLeftOut(part)
+	if length == nil || j.builtin(length) != "len" || !j.samePart(to, length.(*ast.CallExpr).Args[0]) {
+		return false
+	}
+	if j.heldList(to) {
+		return !j.foundByReading(to, to)
+	}
+	id, ok := ast.Unparen(to).(*ast.Ident)
+	return ok && !j.loans[j.object(id)] && j.object(id).Parent() != j.Types.Scope() && unnamed(j.TypesInfo.TypeOf(id))
+}
+
+func (j *judge) leavesOutLast(part *ast.SliceExpr) bool {
+	s, ok := j.reader.parents[j.reader.outer(part)].(*ast.AssignStmt)
+	return ok && j.shrinks(s)
 }
 
 func (j *judge) renews(s *ast.AssignStmt) bool {
@@ -101,8 +131,8 @@ func (j *judge) makes(c *ast.CallExpr) bool {
 		return j.between(c.Args[1], 0, 0) && j.between(c.Args[2], 0, 1000)
 	}
 	n := j.TypesInfo.Types[c.Args[1]]
-	fits := n.Value == nil && types.Identical(n.Type, types.Typ[types.Int]) || j.between(c.Args[1], 0, 1000000)
-	return fits && j.TypesSizes.Sizeof(list.Elem()) > 0
+	fits := n.Value == nil && (types.Identical(n.Type, types.Typ[types.Int]) || is(n.Type, types.IsInteger) && j.TypesSizes.Sizeof(n.Type) < 8) || j.between(c.Args[1], 0, 1000000)
+	return fits && (open(list.Elem()) || j.size(list.Elem()) > 0)
 }
 
 func (j *judge) between(e ast.Expr, least, most int64) bool {
@@ -124,15 +154,26 @@ func unnamed(t types.Type) bool {
 
 func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	owner, ok := at.X.(*ast.Ident)
-	if !ok || !unnamed(j.TypesInfo.TypeOf(owner)) {
+	held := j.heldList(at.X) || j.lentWhole(at.X)
+	if !held && (!ok || !unnamed(j.TypesInfo.TypeOf(owner))) {
 		j.no(place, "a list or map is changed that no variable holds")
 		return
 	}
 	if borrowedList(j.TypesInfo.TypeOf(at)) != nil {
 		set, ok := j.parents[place].(*ast.AssignStmt)
-		if !ok || !j.grows(set) {
+		if !ok || !j.grows(set) && !j.shrinks(set) && !j.replaces(set) {
 			j.no(at, "a row is replaced by a list that could be shared")
 		}
+	}
+	if j.isMap(at.X) {
+		j.updatedAtKey(place, at)
+		if held {
+			return
+		}
+	}
+	if held {
+		j.heldElement(place, at)
+		return
 	}
 	if j.loans[j.TypesInfo.Uses[owner]] {
 		j.no(place, "a borrowed list is changed")
@@ -140,8 +181,14 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
 	}
-	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) {
+}
+
+func (j *judge) updatedAtKey(place ast.Expr, at *ast.IndexExpr) {
+	if set, ok := j.parents[place].(*ast.AssignStmt); !ok || set.Tok != token.ASSIGN {
 		for n := range ast.Preorder(at.Index) {
+			if c, ok := n.(*ast.CallExpr); ok && j.TypesInfo.Types[c.Fun].IsType() {
+				continue
+			}
 			switch n.(type) {
 			case *ast.IndexExpr, *ast.SelectorExpr, *ast.CallExpr:
 				j.no(place, "a map is updated at a key found by a call or another place")
@@ -166,26 +213,7 @@ func (j *judge) changesWhatItReads(loop *ast.RangeStmt, owner types.Object) bool
 	}
 	found := false
 	ast.Inspect(loop.Body, func(n ast.Node) bool {
-		var places []ast.Expr
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			places = n.Lhs
-		case *ast.IncDecStmt:
-			places = []ast.Expr{n.X}
-		case *ast.UnaryExpr:
-			if j.scanAddress(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.SliceExpr:
-			if j.fillsFromInput(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.CallExpr:
-			if j.builtin(n) == "delete" {
-				places = n.Args[:1]
-			}
-		}
-		found = found || slices.ContainsFunc(places, func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })
+		found = found || slices.ContainsFunc(j.changes(n), func(place ast.Expr) bool { return j.inPlace(place, owner) > 0 })
 		return true
 	})
 	return found

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import platform
+import re
 import subprocess
 import sys
 import tempfile
@@ -42,6 +43,30 @@ def tree() -> tuple[str, str]:
     return git("rev-parse", "HEAD"), changes
 
 
+def fixture_of(path: str) -> str:
+    folders = path.split("/")[1:]
+    return "/".join(folders[: 2 if folders[0] == "XFAIL" else 1])
+
+
+def fixtures(*, heavy: bool) -> list[str]:
+    stress = (REPO / "tools/mac-stress.txt").read_text(encoding="utf-8").strip()
+    skipped = (REPO / "tools/go-truth/skipped.txt").read_text(encoding="utf-8")
+    left_out = {line.split(":")[0] for line in skipped.splitlines()}
+    paths = set(git("ls-tree", "-r", "--name-only", "HEAD", "--", "tests").splitlines())
+    names = [
+        fixture_of(path)
+        for path in sorted(paths)
+        if re.fullmatch(r"tests/(XFAIL/)?[^/]+/main\.go", path)
+        and path.replace("main.go", "expected_output.txt") in paths
+    ]
+    return [
+        name
+        for name in names
+        if bool(re.search(stress, base := name.removeprefix("XFAIL/"))) == heavy
+        and base not in left_out
+    ]
+
+
 def record(commit: str, state: str, words: str) -> None:
     post = {"context": CONTEXT, "state": state, "description": words[:140]}
     github(f"statuses/{commit}", post=post)
@@ -58,15 +83,19 @@ def commands() -> list[tuple[str, Path, list[str]]]:
     ]
 
 
-def run() -> int:
+def committed() -> str:
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         sys.exit("These checks need a Mac with Apple silicon")
     os.environ.setdefault("GITHUB_REPOSITORY", REPOSITORY)
-    before = tree()
-    commit, changes = before
+    commit, changes = tree()
     if changes:
         sys.exit(f"Commit these first, so the result belongs to one commit:\n{changes}")
     github(f"commits/{commit}")
+    return commit
+
+
+def run() -> int:
+    commit = committed()
     record(commit, "pending", "Running on a Mac here")
     jobs = str(max(1, (os.cpu_count() or 2) // 2))
     work = Path(tempfile.gettempdir()) / f"go2rust-apple-silicon-{REPO.name}"
@@ -83,7 +112,7 @@ def run() -> int:
         print(f"== {name}", flush=True)
         if subprocess.run(command, cwd=folder, env=env, check=False).returncode:
             failed.append(name)
-    if tree() != before:
+    if tree() != (commit, ""):
         record(commit, "error", "The files changed while the checks ran")
         return 1
     if failed:
@@ -98,9 +127,11 @@ if __name__ == "__main__":
     match sys.argv[1:]:
         case ["list", ("dev" | "release") as kind]:
             print(*checks(kind), sep="\n")
+        case ["list", "heavy"]:
+            print(*fixtures(heavy=True), sep="\n")
         case ["run"]:
             sys.exit(run())
         case _:
             sys.exit(
-                "usage: tools/mac_checks.py list dev|release\n       tools/mac_checks.py run"
+                "usage: tools/mac_checks.py list dev|release|heavy\n       tools/mac_checks.py run"
             )

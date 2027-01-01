@@ -21,6 +21,13 @@ func identifier(name string) string {
 	return name
 }
 
+func reserved(name string) bool { return identifier(name) != name }
+
+func (j *judge) hiddenField(obj types.Object, name string) bool {
+	f, ok := obj.(*types.Var)
+	return ok && f.IsField() && j.cells[f.Origin()] && (slices.Contains(rustsOnValues, name) || slices.Contains(rustsOnShared, name))
+}
+
 func isTypeName(obj types.Object) bool {
 	_, ok := obj.(*types.TypeName)
 	return ok
@@ -44,7 +51,11 @@ func (j *judge) rustName(obj types.Object) string {
 	case isConstant(obj), packageVariable(obj):
 		spell = upperCase
 	}
-	return identifier(name[:len(name)-len(bare)]+spell(bare)+strings.Repeat("_", j.underscores[obj])) + nameMark
+	spelled := name[:len(name)-len(bare)] + spell(bare) + strings.Repeat("_", j.underscores[declared(obj)])
+	if j.hiddenField(obj, spelled) {
+		spelled += "_"
+	}
+	return identifier(spelled) + nameMark
 }
 
 func (e *writer) labelName(label string) string {
@@ -63,7 +74,7 @@ func (e *writer) labelName(label string) string {
 	if spelled == "" || strings.ContainsAny(spelled[len(spelled)-1:], "0123456789") || strings.HasPrefix(name, "_") {
 		return label
 	}
-	if slices.Contains(rustKeywords, spelled) {
+	if reserved(spelled) {
 		spelled += "_"
 	}
 	return "'" + spelled

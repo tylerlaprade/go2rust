@@ -20,6 +20,8 @@ func TestASmallProgramIsTidy(t *testing.T) {
 		{"one name for two variables", `let mut a: isize = 1isize; { let mut a: isize = 2isize; a += 1isize; f(a); } f(a);`, `let a: isize = 1isize; { let mut a: isize = 2isize; a += 1isize; f(a); } f(a);`},
 		{"a pair where one changes", `let (mut a, mut b): (isize, isize) = g(); a += 1isize; f(a + b);`, `let (mut a, b): (isize, isize) = g(); a += 1isize; f(a + b);`},
 		{"spare parentheses", `let mut a: isize = (b); if (a == 1isize) { f((a)); }`, `let a: isize = b; if a == 1 { f(a); }`},
+		{"parentheses around a lent record", `f(&(Step { n: 1 })); f(Some(&(a::Step { n: 1 })), 2);`, `f(&Step { n: 1 }); f(Some(&a::Step { n: 1 }), 2);`},
+		{"parentheses around a record before a block", `for a in &(Step { n: b }) { f(a); }`, `for a in &(Step { n: b }) { f(a); }`},
 		{"parentheses that group", `let mut a: bool = (b == c) == d; f(a);`, `let a: bool = (b == c) == d; f(a);`},
 		{"a counter nobody reads", `for (k1, v2) in l.into_iter().enumerate() { f(v2); }`, `for v2 in l.into_iter() { f(v2); }`},
 		{"a loop that only counts", `for (k1, v2) in l.into_iter().enumerate() { f(a); }`, `for _ in l.into_iter() { f(a); }`},
@@ -131,22 +133,6 @@ func TestOnlyWholeNumbersThatCanOverflowNeedTheSetting(t *testing.T) {
 	} {
 		if _, overflows, left := translatedFrom("fn main() { " + statement + " }"); overflows != needed || left != "" {
 			t.Errorf("%s: %v %s", statement, overflows, left)
-		}
-	}
-}
-
-func TestOnlyAConstantInAPatternDeniesUnreachablePatterns(t *testing.T) {
-	for from, want := range map[string]bool{
-		`match a { LIMIT => { f(); } _ => {} }`:              true,
-		`match a { 1 | N => { f(); } _ => {} }`:              true,
-		`match a { Err(b) => { f(b); } None => {} _ => {} }`: false,
-		`match a { b => { f(b); } }`:                         false,
-		`match a { 1 => { f(); } _ => {} }`:                  false,
-	} {
-		files := []File{{Main: true, start: fileStart, Rust: "fn main() { " + from + " }\n"}}
-		finish(files)
-		if got := strings.Contains(files[0].Rust, "#![deny(unreachable_patterns)]\n"); got != want {
-			t.Errorf("%s: %v", from, got)
 		}
 	}
 }

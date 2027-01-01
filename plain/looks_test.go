@@ -22,7 +22,7 @@ func TestWhatIsOnlyReadIsLent(t *testing.T) {
 		{"a record", `func show(p person){fmt.Println(p.name,p.age)}`, `p:=person{made("a"),1};show(p);show(person{"b",2});fmt.Println(p.age)`, `fn show(p: &Person)|show(&p)`, "clone"},
 		{"a record changed", `func older(p person)int{p.age++;return p.age}`, `p:=person{made("a"),1};fmt.Println(older(p),p.age)`, `older(p.clone())`, "p: &Person"},
 		{"a receiver", `func (p person) label()string{return p.name+"!"}`, `p:=person{made("a"),1};fmt.Println(p.label(),p.name)`, `fn label(&self)|p.label()`, "p.clone()"},
-		{"a receiver Rust would take whole", `func (p person) into()string{return p.name}`, `p:=person{made("a"),1};fmt.Println(p.into(),p.name)`, `fn into(self)|p.clone().into()`, "&self"},
+		{"a receiver Rust would take whole", `func (p person) into()string{return p.name}`, `p:=person{made("a"),1};fmt.Println(p.into(),p.name)`, `fn into(&self)|Person::into(&p)`, "p.clone()"},
 		{"a copy of a record with its own clone", `func (p person) clone()person{return person{p.name+"!",0}}`, `for _,p:=range []person{{made("a"),1}}{p.age++;fmt.Println(p.name,p.age)}`, `= Clone::clone(p);`, "p.clone()"},
 		{"a receiver changed", `func (p person) older()int{p.age++;return p.age}`, `p:=person{made("a"),1};fmt.Println(p.older(),p.age)`, `mut self|p.clone().older()`, "&self"},
 		{"numbers", `func (s spot) sum()int{return s.x+s.y};func far(s spot)bool{return s.x>9}`, `s:=spot{1,2};fmt.Println(s.sum(),far(s))`, `s: Spot|far(s)`, "&Spot"},
@@ -76,7 +76,8 @@ func TestFunctionsThatCallEachOther(t *testing.T) {
 					decls = append(decls, test.decls[i])
 				}
 				p := checked(t, lookedAt(strings.Join(decls, ";"), `one("a",3)`))
-				plan := planLooks([]*judge{inspect(p)})
+				plan := inspect(p)
+				plan.reader.lendValues([]*judge{plan})
 				var lent []string
 				for _, name := range []string{"one", "three", "two"} {
 					if plan.lent[p.Types.Scope().Lookup(name).(*types.Func).Signature().Params().At(0)] {

@@ -17,6 +17,23 @@ func (e *writer) draw(c *ast.CallExpr) string {
 	return "fastrand::" + below
 }
 
+func (e *writer) drawFraction(*ast.CallExpr) string {
+	e.random = true
+	e.helpers["random_f32"] = randomFraction
+	return "random_f32()"
+}
+
+const randomFraction = `
+pub(super) fn random_f32() -> f32 {
+    loop {
+        let fraction = (fastrand::u64(..1 << 63) as f64 / (1_u64 << 63) as f64) as f32;
+        if fraction < 1.0 {
+            return fraction;
+        }
+    }
+}
+`
+
 func (j *judge) drawnFrom(c *ast.CallExpr) ast.Expr {
 	if method, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.generators[j.object(method.X)] {
 		return method.X

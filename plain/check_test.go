@@ -47,7 +47,7 @@ func checkedWith(t *testing.T, conf types.Config, sources ...string) *packages.P
 	}
 	info := &types.Info{
 		Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
-		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}, Scopes: map[ast.Node]*types.Scope{}, FileVersions: map[*ast.File]string{},
+		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}, Scopes: map[ast.Node]*types.Scope{}, FileVersions: map[*ast.File]string{}, Instances: map[*ast.Ident]types.Instance{},
 	}
 	conf.Sizes = types.SizesFor("gc", "amd64")
 	pkg, err := conf.Check(syntax[0].Name.Name, fs, syntax, info)

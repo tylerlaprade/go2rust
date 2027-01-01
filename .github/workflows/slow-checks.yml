@@ -1,0 +1,102 @@
+name: Slow checks
+
+on:
+  schedule:
+    - cron: "37 1 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
+permissions:
+  contents: read
+
+jobs:
+  clashing-names:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Go declarations cannot capture generated Rust names
+        env:
+          CARGO_INCREMENTAL: "0"
+        timeout-minutes: 20
+        run: go run ./tools/clashing-names
+
+  evaluation-order:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Evaluation order and panics agree with Go
+        timeout-minutes: 8
+        run: python3 tools/rules_order.py
+
+  go-lines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Calls, returns and panics report the same lines as Go
+        timeout-minutes: 8
+        run: python3 tools/rules_lines.py --seed 1
+
+  shared-memory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: rt/tests/projections
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Miri
+        run: rustup toolchain install nightly --profile minimal --component miri,rust-src
+      - name: Goroutines share memory as Go lets them, under Stacked Borrows
+        env:
+          MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-many-seeds=0..32
+        timeout-minutes: 10
+        run: cargo +nightly miri test --lib
+      - name: Goroutines share memory as Go lets them, under Tree Borrows
+        if: ${{ !cancelled() }}
+        env:
+          MIRIFLAGS: -Zmiri-ignore-leaks -Zmiri-many-seeds=0..32 -Zmiri-tree-borrows
+        timeout-minutes: 10
+        run: cargo +nightly miri test --lib
+
+  skipped-on-windows:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Install nightly Rust, which prints full names
+        run: rustup toolchain install nightly --profile minimal --target x86_64-unknown-linux-gnu,x86_64-pc-windows-msvc,aarch64-pc-windows-msvc
+      - name: Every destructor that a recovery skips only on Windows is known
+        timeout-minutes: 8
+        run: python3 tools/windows_frames.py
+
+  report:
+    needs: [clashing-names, evaluation-order, go-lines, shared-memory, skipped-on-windows]
+    if: ${{ failure() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - name: What failed, and what landed since every slow check passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/slow_checks.py "$GITHUB_RUN_ID"
