@@ -191,9 +191,9 @@ func (e *writer) numbered(parts []ast.Expr) bool {
 	return len(parts) > 1 && numbers > 0 && !(calls && places)
 }
 
-func (e *writer) callsFunction(x ast.Expr) bool {
+func (j *judge) callsFunction(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
-		if c, ok := n.(*ast.CallExpr); ok && e.builtin(c) == "" && !e.TypesInfo.Types[c.Fun].IsType() && e.TypesInfo.Types[c].Value == nil {
+		if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "" && !j.TypesInfo.Types[c.Fun].IsType() && j.TypesInfo.Types[c].Value == nil {
 			return true
 		}
 	}

@@ -44,7 +44,7 @@ func (j *judge) passedAtOnce(c *ast.CallExpr) *types.Var {
 }
 
 func (j *judge) namesPath(err *types.Var, path ast.Expr) {
-	j.pathErrors[err] = j.pathErrors[err] || j.TypesInfo.Types[path].Value == nil
+	j.pathErrors[err] = j.pathErrors[err] || j.systemPath(path)
 }
 
 func (j *judge) passedAsText() {

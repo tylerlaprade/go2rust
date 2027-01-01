@@ -34,7 +34,6 @@ func (j *judge) textToWrite(x ast.Expr) ast.Expr {
 }
 
 func (j *judge) namedFile(c *ast.CallExpr) {
-	j.fixedPath(c.Args[0])
 	j.handles[c] = true
 	if name := j.functionName(c); name != "os.Lstat" {
 		mode := c.Args[len(c.Args)-1]
@@ -69,7 +68,7 @@ func (j *judge) namedFile(c *ast.CallExpr) {
 		j.no(c, "it uses the reason why a file can't be looked up")
 		return
 	}
-	if _, call := ast.Unparen(c.Args[0]).(*ast.CallExpr); call && j.functionName(c) == "os.Mkdir" {
+	if j.functionName(c) == "os.Mkdir" && j.worksOut(c.Args[0]) {
 		j.no(c, "the path is worked out again for its error")
 	}
 	j.namesPath(err, c.Args[0])

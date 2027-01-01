@@ -2,11 +2,9 @@ package plain
 
 import (
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
-	"strings"
 )
 
 type fileTest struct {
@@ -16,21 +14,20 @@ type fileTest struct {
 
 var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.Stat": true, "os.Mkdir": true, "os.MkdirAll": true, "os.WriteFile": true}
 
-func (j *judge) fixedPath(path ast.Expr) {
-	if j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath {
-		return
-	}
-	text := j.TypesInfo.Types[path].Value
-	if text == nil || strings.IndexByte(constant.StringVal(text), 0) >= 0 {
-		j.no(path, "the path may contain a zero byte")
-	}
+func (j *judge) systemPath(path ast.Expr) bool {
+	return j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath
+}
+
+func (j *judge) worksOut(path ast.Expr) bool {
+	_, sum := ast.Unparen(path).(*ast.BinaryExpr)
+	_, call := ast.Unparen(path).(*ast.CallExpr)
+	return j.TypesInfo.Types[path].Value == nil && (sum || call || !j.isArgIndex(path) && j.callsFunction(path))
 }
 
 func (j *judge) changesFile(c *ast.CallExpr) {
 	path := ast.Expr(nil)
 	if j.functionName(c) == "os.Remove" {
 		path = c.Args[0]
-		j.fixedPath(path)
 		j.handles[c] = true
 	} else {
 		file := j.object(c.Fun.(*ast.SelectorExpr).X)
@@ -48,7 +45,7 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 	}
 	if err := j.testsFailure(c); err != nil {
 		if j.functionName(c) == "os.Remove" {
-			if _, call := ast.Unparen(path).(*ast.CallExpr); call {
+			if j.worksOut(path) {
 				j.no(c, "the path is worked out again for its error")
 			}
 		} else {
@@ -187,8 +184,48 @@ func (j *judge) writtenFile(c *ast.CallExpr) types.Object {
 }
 
 func (j *judge) keepsPathOf(file types.Object) {
-	if _, call := ast.Unparen(j.filePaths[file]).(*ast.CallExpr); call {
+	path := j.filePaths[file]
+	if j.worksOut(path) || j.TypesInfo.Types[path].Value == nil && !j.systemPath(path) || j.namedTwice(path) {
 		j.keptPath[file] = "path"
+	}
+}
+
+func (j *judge) namedTwice(path ast.Expr) bool {
+	v := j.object(path)
+	if v == nil {
+		return false
+	}
+	for id, other := range j.TypesInfo.Defs {
+		if _, ok := other.(*types.Var); ok && other != v && id.Name == v.Name() && j.enclosing(id) == j.enclosing(path) {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) openedJustBefore(c *ast.CallExpr, file types.Object) bool {
+	set := j.parents[c].(*ast.AssignStmt)
+	block, ok := j.parents[set].(*ast.BlockStmt)
+	if !ok || j.worksOut(j.filePaths[file]) {
+		return false
+	}
+	i := slices.Index(block.List, ast.Stmt(set))
+	if i == 0 {
+		return false
+	}
+	closes, ok := block.List[i-1].(*ast.DeferStmt)
+	if !ok || j.functionName(closes.Call) != "os.Close" {
+		return false
+	}
+	return j.object(closes.Call.Fun.(*ast.SelectorExpr).X) == file
+}
+
+func (j *judge) keepScannedPaths() {
+	if len(j.keepsError) == 0 {
+		return
+	}
+	for _, file := range j.scannedLater {
+		j.keepsPathOf(file)
 	}
 }
 

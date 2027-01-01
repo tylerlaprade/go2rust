@@ -54,6 +54,7 @@ func TestFoldersAndWholeFiles(t *testing.T) {
 		{"a file", `if err:=os.WriteFile("a",[]byte("b"),0644);err!=nil{fmt.Println(err)}`, `if let Err(err) = write_file("a", b"b", 0o644) {`},
 		{"a file from a variable", dir + `err:=os.WriteFile(dir,[]byte(os.Getenv("B")),0600);if err!=nil{fmt.Println("none")}`, `if write_file(&dir, env::var_os("B").unwrap_or_default().as_encoded_bytes(), 0o600).is_err() {`},
 		{"a file from text", `for _,s:=range []string{"a"}{os.WriteFile("a",[]byte(s),0600)};fmt.Println()`, `let _ = write_file("a", s.as_bytes(), 0o600);`},
+		{"a zero byte", `os.WriteFile("a\x00",[]byte("a"),0600);fmt.Println()`, `write_file("a\u{0}", b"a", 0o600)`},
 		{"a mode with a name", `const mode=0600;os.WriteFile("a",[]byte("b"),mode);fmt.Println()`, `write_file("a", b"b", MODE as u32)`},
 
 		{"why nothing is there", `if _,err:=os.Lstat("a");err!=nil{fmt.Println(err)}`, ""},
@@ -61,7 +62,6 @@ func TestFoldersAndWholeFiles(t *testing.T) {
 		{"a mode that isn't a permission", `os.MkdirAll("a",os.ModeSticky|0755);fmt.Println()`, ""},
 		{"a mode that isn't fixed", `mode:=os.ModePerm;os.MkdirAll("a",mode);fmt.Println()`, ""},
 		{"bytes of its own", `text:=[]byte("a");os.WriteFile("a",text,0600);fmt.Println(len(text))`, ""},
-		{"a zero byte", `os.WriteFile("a\x00",[]byte("a"),0600);fmt.Println()`, ""},
 		{"an error kept", `err:=os.MkdirAll("a",0700);fmt.Println(err)`, ""},
 		{"a permission printed", `fmt.Println(os.ModePerm)`, ""},
 	} {

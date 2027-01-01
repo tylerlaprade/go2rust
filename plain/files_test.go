@@ -209,7 +209,6 @@ func TestCreatedFiles(t *testing.T) {
 		{"an else that reads the error", `if err:=os.Remove("out");err!=nil{fmt.Println()}else{fmt.Println(err)}`, ""},
 		{"a file that's never closed", `file,err:=os.Create("out");if err!=nil{return};file.WriteString("a");fmt.Println()`, ""},
 		{"a file that's opened", `file,err:=os.Open("in");if err!=nil{return};defer file.Close();file.WriteString("a");fmt.Println()`, ""},
-		{"a path with a zero byte", `os.Remove("a\x00b");fmt.Println()`, ""},
 		{"a file that's kept", made + `other:=file;other.WriteString("a")`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
