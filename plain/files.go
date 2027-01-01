@@ -27,6 +27,8 @@ type filePlan struct {
 	scannerCalls map[types.Object]*ast.CallExpr
 	keepsError   map[types.Object]bool
 	scanTests    map[*ast.IfStmt]scanTest
+
+	fileInfos map[types.Object]bool
 }
 
 func (j *judge) newLocal(x ast.Expr) *types.Var {
@@ -99,6 +101,12 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.changesFile(c)
 	case "os.Lstat", "os.MkdirAll", "os.WriteFile":
 		j.namedFile(c)
+	case "os.Stat":
+		j.asksAboutFile(c)
+	case "io/fs.Size", "io/fs.IsDir":
+		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
+			j.fileMethod(c)
+		}
 	case "bufio.NewScanner":
 		if j.isStandardInput(c.Args[0]) {
 			j.scansInput(c)
@@ -164,6 +172,8 @@ func (j *judge) planFiles() {
 		scannerCalls: map[types.Object]*ast.CallExpr{},
 		keepsError:   map[types.Object]bool{},
 		scanTests:    map[*ast.IfStmt]scanTest{},
+
+		fileInfos: map[types.Object]bool{},
 	}
 	j.generators = map[types.Object]bool{}
 	j.linePlan = linePlan{lineReaders: map[types.Object]bool{}, lineReads: map[*ast.AssignStmt]bool{}}
@@ -207,7 +217,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known || j.generators[obj] || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil {
+	if _, known := j.scanners[obj]; known || j.generators[obj] || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil || j.fileInfos[obj] {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]
