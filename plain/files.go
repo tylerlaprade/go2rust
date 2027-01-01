@@ -21,6 +21,7 @@ type filePlan struct {
 
 	pathErrors  map[types.Object]bool
 	byteText    map[types.Object]bool
+	lineLists   map[types.Object]bool
 	byteResults map[types.Object]bool
 
 	filePaths    map[types.Object]ast.Expr
@@ -174,6 +175,7 @@ func (j *judge) planFiles() {
 		pathArgs:    map[types.Object]bool{},
 		pathErrors:  map[types.Object]bool{},
 		byteText:    map[types.Object]bool{},
+		lineLists:   map[types.Object]bool{},
 		byteResults: map[types.Object]bool{},
 
 		filePaths:    map[types.Object]ast.Expr{},

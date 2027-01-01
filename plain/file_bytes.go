@@ -55,7 +55,7 @@ func (j *judge) planBytes() {
 					todo = append(todo, v)
 				}
 			case *ast.Ident:
-				if obj := j.TypesInfo.Uses[v]; obj != nil && types.Identical(obj.Type(), types.Typ[types.String]) {
+				if obj, ok := j.TypesInfo.Uses[v].(*types.Var); ok && (types.Identical(obj.Type(), types.Typ[types.String]) || lineList(obj.Type())) {
 					uses[obj] = append(uses[obj], v)
 				}
 			}
@@ -64,6 +64,10 @@ func (j *judge) planBytes() {
 	for len(todo) > 0 {
 		x := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
+		if j.lineLists[j.object(x)] {
+			todo = append(todo, j.lineListUse(x, uses)...)
+			continue
+		}
 		var target *types.Var
 		switch p := j.parents[x].(type) {
 		case *ast.ParenExpr:
@@ -101,11 +105,15 @@ func (j *judge) planBytes() {
 				continue
 			}
 		case *ast.CallExpr:
+			if j.builtin(p) == "append" && p.Args[0] != x && lineList(j.TypesInfo.TypeOf(p)) {
+				todo = append(todo, j.markLines(p.Args[0], uses)...)
+				continue
+			}
 			if j.functionName(p) == "strings.TrimSpace" {
 				todo = append(todo, p)
 				continue
 			}
-			if j.testsLineEnd(p) {
+			if j.functionName(p) == "net.ParseCIDR" || j.testsLineEnd(p) {
 				continue
 			}
 			if j.textToWrite(p) != nil || j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
@@ -123,6 +131,7 @@ func (j *judge) planBytes() {
 		}
 	}
 	j.checkLineWrites()
+	j.checkLineLists()
 }
 
 func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {

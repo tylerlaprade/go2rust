@@ -47,6 +47,10 @@ func (j *judge) planReader(f *ast.File) {
 			continue
 		}
 		switch j.functionName(c) {
+		case "net.ParseCIDR":
+			j.parseNetwork(c)
+		case "net.Contains", "net.String":
+			j.networkMethod(c)
 		case "os.ReadFile":
 			s, b := j.checkedFirst(c)
 			test, value := j.readInHeader(c)

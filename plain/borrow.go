@@ -118,7 +118,7 @@ func (j *judge) rangeTail(v *ast.SliceExpr) bool {
 func listResults(results *types.Tuple) bool {
 	for result := range results.Variables() {
 		list := borrowedList(result.Type())
-		if result.Name() != "" || list == nil || !sharesNothing(list.Elem()) {
+		if result.Name() != "" || list == nil || !sharesNothing(list.Elem()) && !network(list.Elem()) {
 			return false
 		}
 	}

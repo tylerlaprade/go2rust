@@ -360,7 +360,7 @@ func (j *judge) many(t types.Type) bool {
 		if inner := borrowedList(t.Elem()); inner != nil {
 			return j.simple(inner.Elem()) && !long(inner.Elem())
 		}
-		return (j.simple(t.Elem()) || j.sharedPointer(t.Elem())) && !long(t.Elem())
+		return (network(t.Elem()) || j.simple(t.Elem()) || j.sharedPointer(t.Elem())) && !long(t.Elem())
 	case *types.Map:
 		key, unnamed := t.Key().(*types.Basic)
 		_, one := t.Elem().Underlying().(*types.Basic)
@@ -647,7 +647,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.namesStderr(id) {
 			return
 		}
-		if j.fileUse(id) || j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
+		if j.networkValue(id) || j.fileUse(id) || j.data[j.TypesInfo.Defs[id]] || j.readerUse(id) {
 			return
 		}
 		if v := j.TypesInfo.Defs[id]; j.owners[v] {
@@ -704,6 +704,20 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "a number is turned into its letter")
 		}
 		return
+	}
+	if tv.IsType() && network(tv.Type) {
+		if star, ok := e.(*ast.StarExpr); ok {
+			if sel, ok := star.X.(*ast.SelectorExpr); ok {
+				j.handles[sel], j.handles[sel.Sel] = true, true
+				return
+			}
+		}
+	}
+	if tv.Type != nil && networkList(tv.Type) {
+		switch e.(type) {
+		case *ast.CompositeLit, *ast.IndexExpr, *ast.SelectorExpr:
+			j.no(e, "a network list must contain only checked networks")
+		}
 	}
 	if sel, ok := e.(*ast.SelectorExpr); ok && j.methodOfShared(sel) {
 		j.no(e, "a shared record's method is named without a record")
@@ -1004,6 +1018,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		j.manages(c, name)
 		return
 	}
+	j.checkNetworkArguments(c)
 	j.checkLending(c)
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
@@ -1023,7 +1038,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		}
 	}
 	switch j.functionName(c) {
-	case "os.Open", "os.Create", "os.Remove", "bufio.NewReader", "bufio.NewScanner", "bufio.NewWriter", "os.ReadFile":
+	case "net.ParseCIDR", "os.Open", "os.Create", "os.Remove", "bufio.NewReader", "bufio.NewScanner", "bufio.NewWriter", "os.ReadFile":
 		return
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {

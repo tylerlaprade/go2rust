@@ -784,10 +784,10 @@ func main() {
 }
 
 func TestPlainRefusalLeavesNoOutput(t *testing.T) {
-	src := writeModule(t, map[string]string{"go.mod": "module example.org/unsupported\n\ngo 1.27\n", "main.go": "package main\nimport \"net\"\nfunc main(){\n net.ParseIP(\"\")\n net.ParseIP(\"bad\")\n}\n"})
+	src := writeModule(t, map[string]string{"go.mod": "module example.org/unsupported\n\ngo 1.27\n", "main.go": "package main\nimport \"regexp\"\nfunc main(){\n regexp.QuoteMeta(\"\")\n regexp.QuoteMeta(\"bad\")\n}\n"})
 	out := filepath.Join(t.TempDir(), "out")
 	err := writeProgram(src, out, nil, []string{"linux/amd64"}, false)
-	if err == nil || err.Error() != "main.go:2,4,5: no rules for net" {
+	if err == nil || err.Error() != "main.go:2,4,5: no rules for regexp" {
 		t.Fatalf("want both calls in %v", err)
 	}
 	if _, err := os.Stat(out); !errors.Is(err, fs.ErrNotExist) {
@@ -799,19 +799,19 @@ func TestPlainRefusalsGroupUsesWithoutLosingOtherCauses(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod": "module example.org/unsupported\n\ngo 1.27\n",
 		"extra.go": `package main
-import addr "net"
-func extra(ip addr.IP) { addr.ParseIP(""); addr.ParseIP("") }
+import addr "regexp"
+func extra(ip addr.Regexp) { addr.QuoteMeta(""); addr.QuoteMeta("") }
 `,
 		"main.go": `package main
-import ("net"; "strings")
+import ("regexp"; "strings")
 func main(){
-    net.ParseIP("");net.ParseIP("bad");strings.Title("a");strings.Title("b")
+    regexp.QuoteMeta("");regexp.QuoteMeta("bad");strings.Title("a");strings.Title("b")
     strings.Title("c")
 }
 `})
 	out := filepath.Join(t.TempDir(), "out")
 	err := writeProgram(src, out, nil, []string{"linux/amd64"}, false)
-	const want = "extra.go:2,3, main.go:2,4: no rules for net\nmain.go:4,5: it uses strings.Title"
+	const want = "extra.go:2,3, main.go:2,4: no rules for regexp\nmain.go:4,5: it uses strings.Title"
 	if err == nil || err.Error() != want {
 		t.Fatalf("want %s, got %v", want, err)
 	}
@@ -852,8 +852,8 @@ func TestPlainLocalRefusals(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod": "module example.org/example\n\ngo 1.27\n",
 		"main.go": `package main
-import ("net";"example.org/example/helper")
-func main(){net.ParseIP(""); helper.Run()}
+import ("regexp";"example.org/example/helper")
+func main(){regexp.QuoteMeta(""); helper.Run()}
 `,
 		"helper/command.go": `package helper
 import "net/url"
@@ -865,7 +865,7 @@ func Run(){url.Parse("")}
 	if err == nil {
 		t.Fatal("unsupported packages were written")
 	}
-	for _, want := range []string{"main.go:2,3: no rules for net", "helper/command.go:2,5: no rules for net/url", "a package variable", "or is init"} {
+	for _, want := range []string{"main.go:2,3: no rules for regexp", "helper/command.go:2,5: no rules for net/url", "a package variable", "or is init"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("missing %q in %v", want, err)
 		}

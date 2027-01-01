@@ -209,6 +209,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	if e.helpers["message"] != "" && e.namesFilesByText() {
 		e.helpers["message"] = errorMessageOfText
 	}
+	e.finishNetwork()
 	if len(e.helpers) > 0 {
 		name := "helpers"
 		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
@@ -234,7 +235,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			switch key {
 			case "failure":
 				first.helperItems = append(first.helperItems, "Failure")
-			case "LineReader":
+			case "LineReader", "Network":
 				first.helperItems = append(first.helperItems, key)
 			case "slice":
 				first.helperItems = append(first.helperItems, sliceName, "Element")
@@ -391,6 +392,10 @@ func (e *writer) library(module string) string {
 }
 
 func (e *writer) rust(t types.Type) string {
+	if network(t) {
+		e.helpers["Network"] = networkType
+		return "Network"
+	}
 	if duration(t) {
 		if e.durations {
 			e.waits = true
@@ -446,7 +451,7 @@ func (e *writer) rust(t types.Type) string {
 func (e *writer) clone(t types.Type) bool { return e.record(t) || e.needsClone(t) }
 
 func (j *judge) needsClone(t types.Type) bool {
-	if j.copies(t) {
+	if j.copies(t) || network(t) {
 		return false
 	}
 	switch v := declaredType(t).Underlying().(type) {

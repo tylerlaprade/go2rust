@@ -33,8 +33,8 @@ func TestPlainSource(t *testing.T) {
 
 func TestRefusalReturnsNoPartialFiles(t *testing.T) {
 	p := checked(t, `package main
-import "net"
-func main(){net.ParseIP("a");net.ParseIP("b")}`)
+import "regexp"
+func main(){regexp.QuoteMeta("a");regexp.QuoteMeta("b")}`)
 	result := Emit(p)
 	if len(result.Files) != 0 || len(result.Refusals) != 3 || result.Refusals[1].Position.Column >= result.Refusals[2].Position.Column {
 		t.Fatalf("%+v", result)

@@ -35,12 +35,12 @@ func (j *judge) handlesLines(obj types.Object) bool {
 		return false
 	}
 	for v := range fn.Signature().Params().Variables() {
-		if j.byteText[v] {
+		if j.byteText[v] || j.lineLists[v] {
 			return true
 		}
 	}
 	for v := range fn.Signature().Results().Variables() {
-		if j.byteResults[v] {
+		if j.byteResults[v] || j.lineLists[v] {
 			return true
 		}
 	}
@@ -91,7 +91,7 @@ func (j *judge) linesReturned(result *types.Var, r *ast.ReturnStmt, uses map[typ
 		case *ast.ExprStmt:
 			continue
 		case *ast.ReturnStmt:
-			if outer := j.handedOn(p); outer != nil {
+			if outer := j.handedOn(p); outer != nil && !j.lineLists[result] {
 				if !j.byteResults[outer.At(at)] {
 					j.byteResults[outer.At(at)] = true
 					found = append(found, j.linesReturned(outer.At(at), p, uses)...)
@@ -101,6 +101,10 @@ func (j *judge) linesReturned(result *types.Var, r *ast.ReturnStmt, uses map[typ
 		case *ast.AssignStmt:
 			to, ok := p.Lhs[at].(*ast.Ident)
 			if ok && to.Name == "_" {
+				continue
+			}
+			if j.lineLists[result] && ok && j.TypesInfo.Defs[to] != nil {
+				found = append(found, j.markLines(to, uses)...)
 				continue
 			}
 			if v := j.holdsLine(p.Lhs[at]); ok && v != nil {
@@ -180,6 +184,9 @@ func (j *judge) checkLineWrites() {
 					}
 				}
 			case *ast.RangeStmt:
+				if j.lineLists[j.object(s.X)] && s.Tok == token.DEFINE {
+					continue
+				}
 				for _, x := range []ast.Expr{s.Key, s.Value} {
 					if x != nil && j.byteText[j.object(x)] {
 						j.no(x, "no rule covers this change to text from a file")

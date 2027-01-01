@@ -11,6 +11,14 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `grown_capacity` | 18 | `slice_helpers.go` follows Go's `runtime.nextslicecap` and allocator size classes. A later `cap`, reslice or append can reveal how much room an append left. |
 | `random_f32` | 8 | `draw.go` follows the rounding and retry in Go's `math/rand.Rand.Float32`. A fraction that rounds up to 1 must be drawn again. |
 
+## IP networks
+
+| Source | Function | Lines | What the Go program can observe |
+| --- | --- | ---: | --- |
+| `network.go` | `Network::parse` | 16 | A prefix selects the network bits. A zone or a sign in the prefix is invalid. Leading zeros are valid in a prefix and invalid in an IPv4 octet. |
+| `network.go` | `Network::contains`, `Network::fmt` | 9, 6 | An IPv4 address mapped into IPv6 can match an IPv4 network. The masked address determines which prefix length to print. |
+| `network.go` | `Network::mask_hex` | 6 | A mask keeps all its bytes, even when the network prints as IPv4. |
+
 ## Files and input
 
 | Source | Function | Lines | What the Go program can observe |

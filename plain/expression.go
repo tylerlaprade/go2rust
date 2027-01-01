@@ -660,6 +660,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
 		if e.handles[c] {
+			if obj.Pkg().Path() == "net" {
+				return e.networkCall(c)
+			}
 			return e.libraryCall(e.functionName(c), c)
 		}
 		if sel := e.TypesInfo.Selections[f]; sel != nil {

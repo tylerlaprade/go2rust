@@ -97,11 +97,18 @@ func (e *writer) exclusiveReturns(f *ast.FuncDecl, sig *types.Signature) bool {
 func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 	var none errorBranch
 	s, ok := e.parents[c].(*ast.AssignStmt)
-	if !ok || s.Tok != token.DEFINE || len(s.Lhs) != 2 || len(s.Rhs) != 1 {
+	if !ok || s.Tok != token.DEFINE || len(s.Rhs) != 1 {
 		return nil, none
 	}
-	v, _ := e.TypesInfo.Defs[s.Lhs[0].(*ast.Ident)].(*types.Var)
-	err, _ := e.TypesInfo.Defs[s.Lhs[1].(*ast.Ident)].(*types.Var)
+	left := s.Lhs
+	if len(left) == 3 && isBlank(left[0]) {
+		left = left[1:]
+	}
+	if len(left) != 2 {
+		return nil, none
+	}
+	v, _ := e.TypesInfo.Defs[left[0].(*ast.Ident)].(*types.Var)
+	err, _ := e.TypesInfo.Defs[left[1].(*ast.Ident)].(*types.Var)
 	if v == nil || err == nil || v.Name() == "_" || err.Name() == "_" {
 		return nil, none
 	}

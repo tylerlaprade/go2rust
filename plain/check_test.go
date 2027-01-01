@@ -59,10 +59,10 @@ func checkedWith(t *testing.T, conf types.Config, sources ...string) *packages.P
 
 func TestReportsEveryPlaceInSourceOrder(t *testing.T) {
 	p := checked(t, `package main
-import "net"
+import "regexp"
 func f() { f() }
 func main() {
- net.ParseIP(""); net.ParseIP("bad")
+ regexp.QuoteMeta(""); regexp.QuoteMeta("bad")
  if true {
   f()
   f()
@@ -76,12 +76,12 @@ func main() {
 			t.Fatalf("out of order: %v", reasons)
 		}
 	}
-	for _, want := range []string{"example.go:2: it imports net", "example.go:3: f can call itself", "example.go:10: it starts a goroutine"} {
+	for _, want := range []string{"example.go:2: it imports regexp", "example.go:3: f can call itself", "example.go:10: it starts a goroutine"} {
 		if !strings.Contains(strings.Join(reasons, "\n"), want) {
 			t.Errorf("missing %q in %q", want, reasons)
 		}
 	}
-	if strings.Count(strings.Join(reasons, "\n"), "it uses net.ParseIP") != 2 {
+	if strings.Count(strings.Join(reasons, "\n"), "it uses regexp.QuoteMeta") != 2 {
 		t.Errorf("lost a call in %q", reasons)
 	}
 }

@@ -122,3 +122,28 @@ func TestLinesBetweenPackagesAreRefused(t *testing.T) {
 		}
 	}
 }
+
+func TestListsOfLinesKeepBytes(t *testing.T) {
+	out := Emit(checked(t, readingLines(`func split(a []string)([]string, []string){var b,c []string; for _,x:=range a {b=append(b,x)}; return b,c}`, `var a []string; a=append(a,lines.Text());b,c:=split(a);for _,x:=range b{fmt.Println(x,len(c))}`)))
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	for _, wanted := range []string{"&[Vec<u8>]", "Vec<Vec<u8>>", "write_bytes("} {
+		if !strings.Contains(rendered(out), wanted) {
+			t.Errorf("missing %s: %s", wanted, rendered(out))
+		}
+	}
+}
+
+func TestLineListsCannotMixRepresentations(t *testing.T) {
+	for _, c := range []struct{ decls, body string }{
+		{`func rows()([]string,[]string){var a,b []string;return a,b}`, `a,b:=rows();a=append(a,lines.Text());fmt.Println(len(a),len(b))`},
+		{`func show(a []string){fmt.Println(len(a))}`, `var a []string;a=append(a,lines.Text());show(a);show([]string{"s"})`},
+		{"", `var a []string;a=append(a,lines.Text());for _,x:=range a{x="p";fmt.Println(x)}`},
+		{"", `var a []string;a=append(a,lines.Text());fmt.Println(strings.Join(a," "))`},
+	} {
+		if out := Emit(checked(t, readingLines(c.decls, c.body))); len(out.Refusals) == 0 {
+			t.Errorf("accepted %s", c.body)
+		}
+	}
+}

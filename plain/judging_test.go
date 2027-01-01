@@ -82,7 +82,7 @@ func outdated(j *judge) []string {
 
 func programs(t *testing.T) map[string]string {
 	all := map[string]string{"a generator": "package main\nimport (\"fmt\";\"math/rand\";\"time\")\nfunc main(){r:=rand.New(rand.NewSource(time.Now().Unix()));l:=[]int{2};fmt.Println(l[0],r.Intn(l[0]))}"}
-	for _, kind := range strings.Fields("accepted collections console environment files goroutines input log paths pointers records values") {
+	for _, kind := range strings.Fields("accepted collections console environment files goroutines input log networks paths pointers records values") {
 		folders, err := filepath.Glob(filepath.Join("..", "cmd", "go2rust", "testdata", "plain", kind, "*", "main.go"))
 		if err != nil || len(folders) == 0 {
 			t.Fatalf("no programs in %s: %v", kind, err)

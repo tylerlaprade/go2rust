@@ -175,7 +175,14 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		return e.bind(s.Lhs, s.Rhs)
 	}
 	if len(s.Rhs) == 1 && e.builtin(s.Rhs[0]) == "append" {
-		items := e.values(s.Rhs[0].(*ast.CallExpr).Args[1:])
+		var items []string
+		for _, item := range s.Rhs[0].(*ast.CallExpr).Args[1:] {
+			if e.lineLists[e.object(s.Lhs[0])] {
+				items = append(items, e.ownLine(item))
+			} else {
+				items = append(items, e.value(item))
+			}
+		}
 		base := e.expr(s.Lhs[0])
 		if e.view(s.Lhs[0]) {
 			e.methods.append = true

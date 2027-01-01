@@ -570,6 +570,9 @@ func (e *writer) comparePointers(v *ast.BinaryExpr) string {
 }
 
 func (e *writer) held(v *types.Var) string {
+	if e.lineLists[v] {
+		return "Vec<Vec<u8>>"
+	}
 	t := v.Type()
 	list := borrowedList(t)
 	pointer := t

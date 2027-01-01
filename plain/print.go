@@ -15,6 +15,7 @@ type libraryRule func(*writer, *ast.CallExpr) string
 
 func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
+		"net.ParseCIDR":      (*writer).parseCIDR,
 		"time.Sleep":         (*writer).sleep,
 		"math/rand.Intn":     (*writer).draw,
 		"math/rand.Float32":  (*writer).drawFraction,

@@ -64,7 +64,11 @@ func (e *writer) statements(list []ast.Stmt) string {
 					i++
 					continue
 				}
-				bind := "let Ok(mut " + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				success := "Ok"
+				if network(read.value.Type()) {
+					success = "Some"
+				}
+				bind := "let " + success + "(mut " + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
 				continue

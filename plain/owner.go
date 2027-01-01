@@ -54,6 +54,13 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 		return false
 	}
 	c := s.Rhs[0].(*ast.CallExpr)
+	if networkList(j.TypesInfo.TypeOf(c)) {
+		for _, x := range c.Args[1:] {
+			if j.object(x) == nil || !network(j.TypesInfo.TypeOf(x)) {
+				return false
+			}
+		}
+	}
 	if j.heldList(s.Lhs[0]) {
 		return j.heldGrowth(s.Lhs[0], c)
 	}
@@ -121,7 +128,7 @@ func (j *judge) renews(s *ast.AssignStmt) bool {
 
 func (j *judge) makes(c *ast.CallExpr) bool {
 	t := j.TypesInfo.TypeOf(c)
-	if !unnamed(t) || !j.many(t) {
+	if !unnamed(t) || !j.many(t) || networkList(t) {
 		return false
 	}
 	list, ok := t.Underlying().(*types.Slice)
