@@ -73,6 +73,10 @@ jobs:
         shell: bash
         run: go run ./tools/program-size -build -against "$BEFORE" | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Random programs made of the uses that plain Rust covers print what Go prints
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go test -timeout 60m -run '^TestPlainUsesOfWhatIsHeld$' ./cmd/go2rust -random-uses 5000
+
   skipped-drops:
     uses: ./.github/workflows/fixtures.yml
     with:

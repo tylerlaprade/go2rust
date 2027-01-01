@@ -61,6 +61,7 @@ var recordParts = map[string]string{
 	"look":    "func look(b *badge) int { return b.count + 1 }",
 	"grow":    "func grow(b *badge) int { b.count += 7; b.name += \"+\"; return b.count }",
 	"shout":   "func shout(b *badge) int { s := b.name + \"!\"; return len(s) }",
+	"spread":  "func spread(b badge, s string, n int) string { b.name += s; if n > 0 { b.name += \"n\" }; return b.name + s }",
 	"both":    "func both(b badge, c *badge) int { c.count += 5; return b.count }",
 	"words":   "func words(s string, b *badge) string { b.name = \"new\"; return s }",
 	"give":    "func give(b badge) badge { return b }",
@@ -178,6 +179,16 @@ var recordUses = []heldUse{
 	{"pass trimmed text beside the pointer", `fmt.Println(words(strings.TrimSpace(FIELD.name), POINTER))`},
 	{"pass a field beside the pointer", `fmt.Println(words(FIELD.name, POINTER))`},
 	{"add a change to a field read first", `n := FIELD.count + FIELD.bump(); fmt.Println(n)`},
+	{"switch on the value", `c := badge{"a", 1}; switch VALUE { case c: fmt.Println("same"); default: fmt.Println("other") }`},
+	{"switch on the pointer", `c := &badge{"a", 1}; switch POINTER { case c: fmt.Println("same"); default: fmt.Println("other") }`},
+	{"switch on the pointer, which is a case", `c := &badge{"a", 1}; switch c { case POINTER: fmt.Println("same"); case c: fmt.Println("itself") }`},
+	{"switch on the pointer for nil", `switch POINTER { case nil: fmt.Println("nil"); default: fmt.Println("set") }`},
+	{"case of a field's text", `want := "a"; switch want { case FIELD.name: fmt.Println("found"); default: fmt.Println("none") }`},
+	{"case of a field's number", `switch 1 { case FIELD.count: fmt.Println("one"); default: fmt.Println("more") }`},
+	{"set a field's text in an if's header", `if x := FIELD.name; x != "" { fmt.Println(x + "!", FIELD.bump(), x) }`},
+	{"set the value in an if's header", `if x := VALUE; x.count > 0 { x.count += 3; fmt.Println(x.name, x.count) }`},
+	{"set the pointer in an if's header", `if x := POINTER; x != nil { x.count += 3; fmt.Println(x.name, x.count) }`},
+	{"pass the value and its text", `fmt.Println(spread(VALUE, FIELD.name, FIELD.count))`},
 	{"test a field, then change it", `if FIELD.count > 0 && FIELD.bump() > 1 { fmt.Println(FIELD.name) }`},
 }
 
@@ -207,6 +218,8 @@ func textHolders() []holder {
 			holder{from.name + " field", "func main() {\n\tb := bag{" + v + ", 1}\n\tBODY\n\tfmt.Println(b.k.text())\n}", "", "b.k", ""},
 			holder{from.name + " field of a shared record", "func main() {\n\tb := &bag{" + v + ", 1}\n\tother := b\n\tother.k = \"blue\"\n\tBODY\n\tfmt.Println(b.k.text())\n}", "", "b.k", ""},
 			holder{from.name + " list item", "func main() {\n\tall := []kind{" + v + ", \"blue\"}\n\tBODY\n\tfmt.Println(all[0].text())\n}", "", "all[0]", ""},
+			holder{from.name + " array item", "func main() {\n\tall := [2]kind{" + v + ", \"blue\"}\n\tBODY\n\tfmt.Println(all[0].text())\n}", "", "all[0]", ""},
+			holder{from.name + " in an if's header", "func main() {\n\tall := []kind{" + v + ", \"blue\"}\n\tif k := all[0]; k != \"\" {\n\t\tBODY\n\t}\n\tfmt.Println(all[0].text())\n}", "", "k", ""},
 			holder{from.name + " loop value", "func main() {\n\tall := []kind{" + v + ", \"blue\"}\n\tfor _, k := range all {\n\t\tBODY\n\t}\n\tfmt.Println(all[0].text())\n}", "", "k", ""},
 			holder{from.name + " item of a record's list", "func main() {\n\ts := sack{[]kind{" + v + "}}\n\tBODY\n\tfmt.Println(s.kinds[0].text())\n}", "", "s.kinds[0]", ""},
 			holder{from.name + " map value", "func main() {\n\tall := map[string]kind{\"a\": " + v + "}\n\tBODY\n\tfmt.Println(all[\"a\"].text(), all[\"z\"].text())\n}", "", "all[\"a\"]", ""},
@@ -237,6 +250,10 @@ var textUses = []heldUse{
 	{"set a map at it", `m := map[string]int{}; m[string(VALUE)]++; fmt.Println(m["red"])`},
 	{"put in a list", `l := []kind{VALUE, "x"}; l[1] = VALUE; fmt.Println(l[1].text())`},
 	{"fill a made list", `l := make([]kind, 2); l[1] = VALUE; fmt.Println(l[0].text(), l[1].text())`},
+	{"switch against a variable", `want := made("re"); switch VALUE { case want: fmt.Println(1); default: fmt.Println(2) }`},
+	{"case of a switch", `want := made("re"); switch want { case VALUE: fmt.Println(1); default: fmt.Println(2) }`},
+	{"compare arrays that hold it", `a := [2]kind{VALUE, "y"}; b := a; fmt.Println(a == b)`},
+	{"compare arrays of records that hold it", `a := [2]bag{{VALUE, 1}}; b := a; b[1].n = 2; fmt.Println(a == b)`},
 	{"compare records that hold it", `fmt.Println(bag{VALUE, 1} == bag{"red", 1})`},
 }
 
@@ -337,6 +354,8 @@ var mapUses = []heldUse{
 }
 
 var listUses = []heldUse{
+	{"case of a loop's switch", `want := "b"; for _, x := range VALUE { switch want { case x: fmt.Println("found", x) } }`},
+	{"switch of a loop", `want := "b"; for _, x := range VALUE { switch x { case want: fmt.Println("found", x); default: fmt.Println("none") } }`},
 	{"loop over", `for i, x := range VALUE { fmt.Println(i, x) }`},
 	{"loop over and change the item", `for _, x := range VALUE { x += "!"; fmt.Println(x) }`},
 	{"loop over and change the list", `for i, x := range VALUE { VALUE[1] = "n"; fmt.Println(i, x) }`},
@@ -453,6 +472,13 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"a switch on an error for nil":           "import \"strconv\"\n\nfunc main() {\n\tfor _, s := range []string{\"1\", \"x\"} {\n\t\t_, err := strconv.Atoi(s)\n\t\tswitch err {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tdefault:\n\t\t\tfmt.Println(\"bad\")\n\t\t}\n\t}\n}",
+	"a switch on the program's own error":    "type failure string\n\nfunc (f failure) Error() string { return string(f) }\n\nconst far = failure(\"far\")\n\nfunc try(n int) error {\n\tif n > 1 {\n\t\treturn far\n\t}\n\treturn nil\n}\n\nfunc main() {\n\tfor n := range 3 {\n\t\tswitch try(n) {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tcase far:\n\t\t\tfmt.Println(\"far\")\n\t\t}\n\t}\n}",
+	"a switch on records with pointers":      "type badge struct{ count int }\ntype link struct {\n\tb *badge\n\tn int\n}\n\nfunc main() {\n\tp := &badge{1}\n\ta, b := link{p, 1}, link{p, 1}\n\tswitch a {\n\tcase b:\n\t\tfmt.Println(\"equal\")\n\t}\n}",
+	"a pointer field named crate":            "type badge struct{ count int }\ntype wagon struct{ crate *badge }\n\nfunc main() {\n\tp := &badge{1}\n\tw := wagon{p}\n\tp.count++\n\tif w.crate != nil {\n\t\tfmt.Println(w.crate.count)\n\t}\n}",
+	"a type named Crate that links":          "type Crate struct {\n\tn    int\n\tnext *Crate\n}\n\nfunc main() {\n\tc := &Crate{n: 1}\n\tc = &Crate{2, c}\n\tfmt.Println(c.next.n)\n}",
+	"a number field named drop":              "type foe struct{ drop, clone int }\n\nfunc main() {\n\ta := &foe{1, 2}\n\tb := a\n\tb.drop = 5\n\tb.clone++\n\tfmt.Println(a.drop, a.clone)\n}",
+	"a case that is fallen into, both ways":  "type badge struct {\n\tname  string\n\tcount int\n}\n\nfunc (b *badge) bump() int { b.count++; b.name += \"!\"; return b.count }\n\nfunc main() {\n\tfor n := range 4 {\n\t\tb := badge{\"a\", 1}\n\t\tm := map[string]int{}\n\t\tswitch n {\n\t\tcase 1:\n\t\t\tfmt.Println(\"one\")\n\t\t\tfallthrough\n\t\tcase 2:\n\t\t\tm[b.name] = b.bump()\n\t\t\tfallthrough\n\t\tdefault:\n\t\t\tm[b.name] += b.bump()\n\t\t}\n\t\tfmt.Println(n, m[\"a\"], m[\"a!\"], m[\"a!!\"])\n\t}\n}",
 	"zero records in an array literal":       "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := [3]holder{{p}}\n\tfmt.Println(hs[1].b == hs[2].b, hs[0].b.count)\n}",
 	"zero records in a keyed list":           "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := []holder{2: {p}}\n\tfmt.Println(hs[0].b == hs[1].b, hs[2].b.count)\n}",
 	"a zero pointer in an array is used":     "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := [3]holder{{p}}\n\tfmt.Println(hs[1].b.count)\n}",
@@ -475,62 +501,57 @@ var toldPrograms = map[string]string{
 	"an array at an index the call moves":    "type ring struct {\n\tfixed [3]int\n\tat    int\n}\n\nfunc (r *ring) step() int { r.at++; return r.at }\n\nfunc turn(r *ring) { (*r).fixed[(*r).at] = r.step() }\n\nfunc main() {\n\tr := ring{}\n\tturn(&r)\n\tfmt.Println(r.fixed[0], r.fixed[1], r.fixed[2])\n}",
 }
 
-func heldCases() []heldCase {
-	var all []heldCase
-	add := func(name, use, program string, parts map[string]string) {
-		used := map[string]bool{}
-		text := program
-		for grown := true; grown; {
-			grown = false
-			for _, word := range usesWord.FindAllString(text, -1) {
-				part := parts[word]
-				if part != "" && !used[part] {
-					used[part], grown = true, true
-					text += "\n\n" + part
-				}
+func written(program string, parts map[string]string) string {
+	used := map[string]bool{}
+	text := program
+	for grown := true; grown; {
+		grown = false
+		for _, word := range usesWord.FindAllString(text, -1) {
+			part := parts[word]
+			if part != "" && !used[part] {
+				used[part], grown = true, true
+				text += "\n\n" + part
 			}
 		}
-		imports := "import \"fmt\"\n"
-		if strings.Contains(text, "strings.") {
-			imports = "import (\n\t\"fmt\"\n\t\"strings\"\n)\n"
-		}
-		all = append(all, heldCase{name, use, "package main\n\n" + imports + "\n" + text + "\n"})
 	}
-	fill := func(h holder, use heldUse) string {
-		body := strings.NewReplacer("FIELD", h.field, "VALUE", h.value, "POINTER", h.pointer).Replace(use.body)
-		body = strings.ReplaceAll(body, "(*b).", "b.")
-		return strings.Replace(h.program, "BODY", body, 1)
+	imports := "import \"fmt\"\n"
+	if strings.Contains(text, "strings.") {
+		imports = "import (\n\t\"fmt\"\n\t\"strings\"\n)\n"
 	}
-	for _, h := range recordHolders {
-		for _, use := range recordUses {
-			program := fill(h, use)
-			add(h.name, use.name, program, recordParts)
-			add(h.name+", others shared", use.name, strings.Replace(program, "func main() {\n", "func main() {\n\tstir()\n", 1), recordParts)
-		}
-	}
-	for _, h := range textHolders() {
-		for _, use := range textUses {
-			add(h.name, "text: "+use.name, fill(h, use), textParts)
-		}
-	}
-	for _, h := range listHolders {
-		for _, use := range listUses {
-			add(h.name, "list: "+use.name, fill(h, use), listParts)
-		}
-	}
-	for _, h := range mapHolders {
-		for _, use := range mapUses {
-			add(h.name, "map: "+use.name, fill(h, use), mapParts)
+	return "package main\n\n" + imports + "\n" + text + "\n"
+}
+
+func filled(h holder, body string) string {
+	body = strings.NewReplacer("FIELD", h.field, "VALUE", h.value, "POINTER", h.pointer).Replace(body)
+	body = strings.ReplaceAll(body, "(*b).", "b.")
+	return strings.Replace(h.program, "BODY", body, 1)
+}
+
+func heldCases() []heldCase {
+	var all []heldCase
+	for _, from := range families() {
+		for _, h := range from.holders {
+			for _, use := range from.uses {
+				program := filled(h, use.body)
+				all = append(all, heldCase{h.name, from.prefix + use.name, written(program, from.parts)})
+				if from.prefix == "" {
+					shared := strings.Replace(program, "func main() {\n", "func main() {\n\tstir()\n", 1)
+					all = append(all, heldCase{h.name + ", others shared", use.name, written(shared, from.parts)})
+				}
+				for _, s := range surroundings {
+					all = append(all, heldCase{h.name + ", " + s.name, from.prefix + use.name, written(filled(h, s.around(use.body)), from.parts)})
+				}
+			}
 		}
 	}
 	for _, f := range fillings {
 		for _, use := range genericUses {
 			body := strings.NewReplacer("ARG", f.made, "ONE", f.one, "TWO", f.two, "SHOW", f.show).Replace(use.body)
-			add(f.name, "generic: "+use.name, "func main() {\n\t"+body+"\n}", genericParts)
+			all = append(all, heldCase{f.name, "generic: " + use.name, written("func main() {\n\t"+body+"\n}", genericParts)})
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(toldPrograms)) {
-		add(name, "told", toldPrograms[name], nil)
+		all = append(all, heldCase{name, "told", written(toldPrograms[name], nil)})
 	}
 	return all
 }
@@ -557,6 +578,34 @@ func runsEveryCase(t *testing.T, path string) map[string]ending {
 
 func TestPlainUsesOfWhatIsHeld(t *testing.T) {
 	cases := heldCases()
+	results := ranCases(t, cases)
+	translated := map[[2]string]bool{}
+	for i, one := range cases {
+		translated[[2]string{one.name, one.use}] = results[i] == caseResult{}
+	}
+	mixed := randomCases(func(holder, use string) bool { return translated[[2]string{holder, use}] })
+	mixedResults := ranCases(t, mixed)
+	refused := 0
+	for _, r := range mixedResults {
+		if r.refused != "" {
+			refused++
+		}
+	}
+	t.Logf("%d of %d random programs are translated", len(mixed)-refused, len(mixed))
+	reportWrong(t, append(slices.Clone(cases), mixed...), append(slices.Clone(results), mixedResults...))
+	if got := refusedUses(cases, results); got != refusedBefore(t) {
+		if *updateUses {
+			if err := os.WriteFile(refusedUsesFile, []byte(got), 0600); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		t.Errorf("the refused uses changed. Read them, then run this test with -update-uses:\n%s", got)
+	}
+}
+
+func ranCases(t *testing.T, cases []heldCase) []caseResult {
+	t.Helper()
 	results := make([]caseResult, len(cases))
 	ids := make([]string, len(cases))
 	files := map[string]string{"go.mod": "module held\n\ngo 1.27\n"}
@@ -588,7 +637,11 @@ func TestPlainUsesOfWhatIsHeld(t *testing.T) {
 		accepted[i] = results[i].refused == "" && results[i].wrong == ""
 	}
 	compareHeld(t, rust, files, ids, accepted, results)
+	return results
+}
 
+func reportWrong(t *testing.T, cases []heldCase, results []caseResult) {
+	t.Helper()
 	type fault struct{ use, summary string }
 	wrong := map[fault][]int{}
 	var faults []fault
@@ -610,15 +663,6 @@ func TestPlainUsesOfWhatIsHeld(t *testing.T) {
 		}
 		i := wrong[one][0]
 		t.Errorf("%s goes wrong for %d: %s\n%s\n%s", one.use, len(holders), strings.Join(holders, "; "), cases[i].source, results[i].wrong)
-	}
-	if got := refusedUses(cases, results); got != refusedBefore(t) {
-		if *updateUses {
-			if err := os.WriteFile(refusedUsesFile, []byte(got), 0600); err != nil {
-				t.Fatal(err)
-			}
-			return
-		}
-		t.Errorf("the refused uses changed. Read them, then run this test with -update-uses:\n%s", got)
 	}
 }
 
