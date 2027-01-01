@@ -53,3 +53,16 @@ func TestStepUsesTheLoopsOwnVariable(t *testing.T) {
 		}
 	}
 }
+
+func TestReassignedRangeIndex(t *testing.T) {
+	for _, code := range []string{
+		`a:=[]int{3,7};for i:=range a{i=0;fmt.Println(a[i])}`,
+		`a:=[]string{"a","b"};for i:=range a{i=1;fmt.Println(a[i])}`,
+	} {
+		writes(t, "func main(){"+code+"}", "for mut i in 0..a.len()")
+	}
+}
+
+func TestLoopTextIsNotAnIterator(t *testing.T) {
+	writes(t, `func main(){for i,s:=range []string{".iter()","b"}{if i==0{fmt.Println(s)}}}`, `[".iter()", "b"].into_iter().enumerate()`)
+}

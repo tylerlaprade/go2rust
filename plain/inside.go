@@ -292,15 +292,15 @@ func (e *writer) lendsList(x ast.Expr) bool {
 	return v != nil && e.leadsToInside(v)
 }
 
-func (e *writer) eachReference(loop *ast.RangeStmt, s string) string {
+func (e *writer) eachReference(loop *ast.RangeStmt, s string) (string, bool) {
 	if _, call := ast.Unparen(loop.X).(*ast.CallExpr); call {
-		return s
+		return s, false
 	}
 	v := e.variable(loop.X)
 	if v != nil && !isParameter(v) && len(e.reader.uses[v]) == 1 && e.declaredBeside(v, loop) {
-		return s
+		return s, false
 	}
-	return s + ".iter().copied()"
+	return s + ".iter().copied()", true
 }
 
 func (e *writer) declaredBeside(v *types.Var, s ast.Stmt) bool {

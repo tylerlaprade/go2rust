@@ -485,8 +485,9 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			break
 		}
 		over = e.value(v.X)
-		if _, ok := t.(*types.Slice); ok {
-			over = e.sliceLoop(v, s, t.(*types.Slice))
+		iterator := false
+		if list, ok := t.(*types.Slice); ok {
+			over, iterator = e.sliceLoop(v, s, list)
 			obj := e.object(v.Value)
 			if mode := e.borrows[obj]; mode != owned {
 				a = unchanging(a)
@@ -512,7 +513,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 					over = strings.TrimPrefix(over[1:], "*") + ".iter()"
 				} else if (e.loans[e.object(v.X)] || e.lentWhole(v.X)) && over == s {
 					over += ".iter()"
-				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") && !e.splits(v.X) {
+				} else if !iterator {
 					over += ".into_iter()"
 				}
 				over += ".enumerate()"
@@ -746,23 +747,23 @@ const (
 	textLiteral
 )
 
-func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string {
+func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) (string, bool) {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
 	if e.raw[obj] {
 		e.borrows[obj] = byRef
-		return s
+		return s, true
 	}
 	if e.splits(loop.X) {
-		return e.splitLoop(loop)
+		return e.splitLoop(loop), true
 	}
 	if e.view(loop.X) {
-		return s + ".iter().map(std::cell::Cell::get)"
+		return s + ".iter().map(std::cell::Cell::get)", true
 	}
 	if e.lendsList(loop.X) {
 		return e.eachReference(loop, s)
 	}
 	if !e.needsClone(t.Elem()) {
-		return s + ".iter().copied()"
+		return s + ".iter().copied()", true
 	}
 
 	if list, ok := loop.X.(*ast.CompositeLit); ok && is(t.Elem(), types.IsString) && len(list.Elts) > 0 {
@@ -776,13 +777,13 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		if len(values) == len(list.Elts) {
 			e.borrows[obj] = textLiteral
 			if len(values) == 1 {
-				return "std::iter::once(" + values[0] + ")"
+				return "std::iter::once(" + values[0] + ")", true
 			}
-			return "[" + strings.Join(values, ", ") + "]"
+			return "[" + strings.Join(values, ", ") + "]", false
 		}
 	}
 	e.borrows[obj] = byRef
-	return e.contents(loop.X, s)
+	return e.contents(loop.X, s), true
 }
 
 func (e *writer) contents(x ast.Expr, text string) string {

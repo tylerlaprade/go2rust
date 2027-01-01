@@ -34,7 +34,7 @@ func (e *writer) countLoops(body *ast.BlockStmt) {
 				switch e.typ(v.X).Underlying().(type) {
 				case *types.Array, *types.Slice:
 					e.unsigned[obj] = true
-					if v.Value == nil {
+					if v.Value == nil && !e.changesVariable(v.Body, obj) {
 						e.scan(v, v.Body, v.X, obj, nil)
 					}
 				}
