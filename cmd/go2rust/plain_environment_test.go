@@ -23,7 +23,7 @@ func TestPlainProgramReadsItsEnvironment(t *testing.T) {
 	} else {
 		targets = append(targets, "x\xff/y/z", "\xfe", `a\b/c`, "a:b/c", "/dev/null", "/dev/null/x", "é\xff/ü")
 	}
-	for _, name := range []string{"saves", "folders", "names"} {
+	for _, name := range []string{"saves", "folders", "names", "logged"} {
 		inGo, inRust := bothPrograms(t, "environment", name)
 		for _, target := range targets {
 			for _, text := range []string{"", "plain", "é\n"} {
