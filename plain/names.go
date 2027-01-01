@@ -26,6 +26,11 @@ func isTypeName(obj types.Object) bool {
 	return ok
 }
 
+func isConstant(obj types.Object) bool {
+	_, ok := obj.(*types.Const)
+	return ok
+}
+
 func (j *judge) rustName(obj types.Object) string {
 	name := obj.Name()
 	bare := strings.TrimLeft(name, "_")
@@ -33,10 +38,10 @@ func (j *judge) rustName(obj types.Object) string {
 		return name
 	}
 	spell := snakeCase
-	switch obj.(type) {
-	case *types.TypeName:
+	switch {
+	case isTypeName(obj):
 		spell = camelCase
-	case *types.Const:
+	case isConstant(obj), packageVariable(obj):
 		spell = upperCase
 	}
 	return identifier(name[:len(name)-len(bare)]+spell(bare)+strings.Repeat("_", j.underscores[obj])) + nameMark

@@ -129,6 +129,13 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
+		for _, other := range judges {
+			for _, name := range other.Types.Scope().Names() {
+				if v := other.Types.Scope().Lookup(name); packageVariable(v) && plainText(v.Type()) {
+					e.borrows[v] = textLiteral
+				}
+			}
+		}
 		e.proveResults()
 		e.countParameters()
 		e.planSets()
@@ -192,6 +199,9 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		imports = append(imports, "use std::collections::HashSet;")
 	case e.maps:
 		imports = append(imports, "use std::collections::HashMap;")
+	}
+	if e.late {
+		imports = append(imports, "use std::sync::LazyLock;")
 	}
 	if e.sleeps {
 		imports = append(imports, "use std::thread::sleep;")
@@ -331,6 +341,7 @@ type writer struct {
 	durations     bool
 	waits         bool
 	sleeps        bool
+	late          bool
 	clock         bool
 	characters    map[types.Object]bool
 	goInput       bool
@@ -565,6 +576,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 				if e.fn == nil && e.sentinel(v) {
 					arg := v.Values[0].(*ast.CallExpr).Args[0]
 					out.WriteString(e.visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+				} else if d.Tok == token.VAR && e.fn == nil {
+					out.WriteString(e.staticItems(v))
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {

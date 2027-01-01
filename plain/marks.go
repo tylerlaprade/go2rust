@@ -19,6 +19,7 @@ var libraryPaths = map[string]string{
 	"Duration":   "std::time::Duration",
 	"HashMap":    "std::collections::HashMap",
 	"HashSet":    "std::collections::HashSet",
+	"LazyLock":   "std::sync::LazyLock",
 	"OsString":   "std::ffi::OsString",
 	"Option":     "std::option::Option",
 	"PartialEq":  "std::cmp::PartialEq",
