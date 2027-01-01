@@ -437,9 +437,12 @@ func (e *writer) boundName(at *present) string {
 func (e *writer) namePresent(at *present) {
 	if at.fresh {
 		var named string
-		if at.field != nil {
+		switch {
+		case at.field != nil:
 			named = at.field.Name()
-		} else {
+		case pointedParameter(at.root.Type()) != nil:
+			named = "value"
+		default:
 			named = pointedRecord(at.root.Type()).Obj().Name()
 		}
 		at.name = e.unused(named)
@@ -678,7 +681,7 @@ func (e *writer) everyField(t types.Type, given []string) []string {
 		}
 		value := e.zero(f.Type())
 		if e.cells[f.Origin()] {
-			value = e.cellKind(f.Type()) + "::new(" + value + ")"
+			value = e.cellKind(f.Origin().Type()) + "::new(" + value + ")"
 		}
 		all = append(all, name+value)
 	}

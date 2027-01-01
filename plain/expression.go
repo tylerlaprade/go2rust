@@ -488,7 +488,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 			} else if e.record(t) {
 				val = e.cell(field, val)
 			} else if e.cells[field.Origin()] {
-				val = e.cellKind(field.Type()) + "::new(" + val + ")"
+				val = e.cellKind(field.Origin().Type()) + "::new(" + val + ")"
 			}
 			items = append(items, e.name(field)+": "+val)
 		}

@@ -13,6 +13,8 @@ import (
 type lending struct {
 	borrowing, mutable, kept map[*types.Var]bool
 	lent                     map[*types.Var]bool
+	pointed                  map[*types.TypeParam]bool
+	standing                 map[*types.Named]bool
 	owning, fixed            map[*types.Func]bool
 	whole                    typeutil.Map
 	locks                    *locking
@@ -44,7 +46,7 @@ type pointerUse struct {
 
 func planLending(pkgs []*packages.Package) *lender {
 	l := &lender{
-		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, locks: planLocks(pkgs)},
+		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, pointed: map[*types.TypeParam]bool{}, standing: map[*types.Named]bool{}, locks: planLocks(pkgs)},
 		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
 		uses: map[*types.Var][]*ast.Ident{}, returns: map[*types.Func][]*ast.ReturnStmt{}, starts: map[*types.Var]ast.Expr{}, within: map[*ast.ReturnStmt]*types.Func{},
 	}
@@ -57,6 +59,7 @@ func planLending(pkgs []*packages.Package) *lender {
 		}
 	}
 	l.settle()
+	l.planPointed(pkgs)
 	l.judgeTypes(pkgs)
 	return l
 }
@@ -134,7 +137,7 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 				l.borrowing[recv] = true
 			}
 			for param := range sig.Params().Variables() {
-				if (l.recordPointer(param.Type()) || pointedCollection(param.Type()) != nil) && !sig.Variadic() {
+				if (l.recordPointer(param.Type()) || pointedParameter(param.Type()) != nil || pointedCollection(param.Type()) != nil) && !sig.Variadic() {
 					l.borrowing[param] = true
 				}
 			}
@@ -371,6 +374,9 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 				see(tv.Type, l.covered(p.Types, x))
 			}
 		}
+	}
+	for n := range l.standing {
+		shared.Set(n, true)
 	}
 	shared.Iterate(func(t types.Type, _ any) { l.whole.Delete(t) })
 }

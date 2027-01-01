@@ -558,11 +558,18 @@ func (j *judge) changed(e ast.Expr) {
 			if isSentinel(j.TypesInfo.ObjectOf(x)) {
 				j.no(x, "a shared error is reassigned")
 			}
+			if j.owners[j.TypesInfo.Uses[x]] && isTypeParameter(j.TypesInfo.TypeOf(x)) {
+				j.no(x, "a value of any type is replaced while a pointer leads to it")
+			}
 			return
 		case *ast.StarExpr:
 			if j.lentPointer(j.TypesInfo.TypeOf(x.X)) {
 				e = x.X
 				continue
+			}
+			if pointedParameter(j.TypesInfo.TypeOf(x.X)) != nil {
+				j.no(x, "a value is replaced through a pointer to a type parameter")
+				return
 			}
 			if j.pointer(j.TypesInfo.TypeOf(x.X)) {
 				return

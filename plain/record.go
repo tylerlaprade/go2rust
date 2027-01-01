@@ -68,7 +68,7 @@ func (j *judge) findRecords(projected bool) {
 				continue
 			}
 			rec, ok := typ.Underlying().(*types.Struct)
-			if !ok || rec.NumFields() == 0 || j.lentPointer(types.NewPointer(typ)) {
+			if !ok || rec.NumFields() == 0 || j.lentPointer(types.NewPointer(typ)) || j.standing[typ.Origin()] {
 				continue
 			}
 			scalar := true

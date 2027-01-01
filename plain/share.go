@@ -123,7 +123,7 @@ func (s *sharer) points(t types.Type) bool {
 	if !ok {
 		return false
 	}
-	if _, open := types.Unalias(p.Elem()).(*types.TypeParam); open {
+	if pointedParameter(p) != nil {
 		return true
 	}
 	return s.recordPointer(p) && !s.lentPointer(p)

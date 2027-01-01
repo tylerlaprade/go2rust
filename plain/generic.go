@@ -6,6 +6,8 @@ import (
 	"go/types"
 	"slices"
 	"strings"
+
+	"golang.org/x/tools/go/packages"
 )
 
 func declared(obj types.Object) types.Object {
@@ -28,6 +30,80 @@ func declaredType(t types.Type) types.Type {
 func isTypeParameter(t types.Type) bool {
 	_, ok := types.Unalias(t).(*types.TypeParam)
 	return ok
+}
+
+func pointedParameter(t types.Type) *types.TypeParam {
+	p, ok := types.Unalias(t).(*types.Pointer)
+	if !ok {
+		return nil
+	}
+	to, _ := types.Unalias(p.Elem()).(*types.TypeParam)
+	return to
+}
+
+func choosesType(fn *types.Func, to *types.Var) bool {
+	param := pointedParameter(to.Type())
+	for own := range fn.Signature().TypeParams().TypeParams() {
+		if own == param {
+			return true
+		}
+	}
+	return false
+}
+
+func filledIn(info *types.Info, see func(at *ast.Ident, param *types.TypeParam, t types.Type)) {
+	for id, made := range info.Instances {
+		params := typeParameters(info.Uses[id])
+		for i := range made.TypeArgs.Len() {
+			see(id, params.At(i), made.TypeArgs.At(i))
+		}
+	}
+}
+
+func (l *lender) planPointed(pkgs []*packages.Package) {
+	of := map[*types.TypeParam]*types.TypeParam{}
+	for _, p := range pkgs {
+		for _, tv := range p.TypesInfo.Types {
+			if to := pointedParameter(tv.Type); to != nil {
+				l.pointed[to] = true
+			}
+		}
+		for _, obj := range p.TypesInfo.Defs {
+			fn, ok := obj.(*types.Func)
+			if !ok || fn.Signature().RecvTypeParams().Len() == 0 {
+				continue
+			}
+			record := declaredType(receiverType(fn)).(*types.Named)
+			for i := range record.TypeParams().Len() {
+				of[fn.Signature().RecvTypeParams().At(i)] = record.TypeParams().At(i)
+			}
+		}
+	}
+	for changed := true; changed; {
+		changed = false
+		mark := func(from, to *types.TypeParam) {
+			if l.pointed[from] && !l.pointed[to] {
+				l.pointed[to], changed = true, true
+			}
+		}
+		for own, declared := range of {
+			mark(own, declared)
+		}
+		for _, p := range pkgs {
+			filledIn(p.TypesInfo, func(_ *ast.Ident, param *types.TypeParam, t types.Type) {
+				if to, ok := types.Unalias(t).(*types.TypeParam); ok {
+					mark(param, to)
+				}
+			})
+		}
+	}
+	for _, p := range pkgs {
+		filledIn(p.TypesInfo, func(_ *ast.Ident, param *types.TypeParam, t types.Type) {
+			if n, ok := declaredType(t).(*types.Named); ok && l.pointed[param] {
+				l.standing[n] = true
+			}
+		})
+	}
 }
 
 func calledName(c *ast.CallExpr) ast.Expr {
@@ -66,18 +142,16 @@ func (j *judge) typeParameters(list *ast.FieldList) {
 }
 
 func (j *judge) checkInstances() {
-	for id, made := range j.TypesInfo.Instances {
-		params := typeParameters(j.TypesInfo.Uses[id])
-		for i := range made.TypeArgs.Len() {
-			t := made.TypeArgs.At(i)
-			switch {
-			case !j.fillsIn(t):
-				j.no(id, "no rule covers "+t.String()+" in place of a type parameter")
-			case comparesValues(params.At(i)) && j.holdsCounted(t):
-				j.no(id, "two records that hold pointers are compared")
-			}
+	filledIn(j.TypesInfo, func(id *ast.Ident, param *types.TypeParam, t types.Type) {
+		switch {
+		case !j.fillsIn(t):
+			j.no(id, "no rule covers "+t.String()+" in place of a type parameter")
+		case comparesValues(param) && j.holdsCounted(t):
+			j.no(id, "two records that hold pointers are compared")
+		case j.pointed[param] && !isTypeParameter(t) && !j.sharedPointer(types.NewPointer(t)):
+			j.no(id, "no rule covers a pointer to "+t.String()+" in place of one to a type parameter")
 		}
-	}
+	})
 }
 
 func typeParameters(obj types.Object) *types.TypeParamList {
@@ -159,7 +233,7 @@ func (e *writer) chosenTypes(c *ast.CallExpr) string {
 		id = sel.Sel
 	}
 	made, ok := e.TypesInfo.Instances[id]
-	if !ok || calledName(c) == ast.Unparen(c.Fun) && !slices.ContainsFunc(c.Args, e.writesNumber) {
+	if !ok || calledName(c) == ast.Unparen(c.Fun) && !slices.ContainsFunc(c.Args, func(x ast.Expr) bool { return e.writesNumber(x) || e.writesNothing(x) }) {
 		return ""
 	}
 	return "::" + e.filledIn(made.TypeArgs)
@@ -169,6 +243,17 @@ func (e *writer) writesNumber(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
 		if part, ok := n.(ast.Expr); ok {
 			if v := e.TypesInfo.Types[part].Value; v != nil && v.Kind() != constant.String && v.Kind() != constant.Bool {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (e *writer) writesNothing(x ast.Expr) bool {
+	for n := range ast.Preorder(x) {
+		if list, ok := n.(*ast.CompositeLit); ok && len(list.Elts) == 0 {
+			if _, record := e.typ(list).Underlying().(*types.Struct); !record {
 				return true
 			}
 		}

@@ -22,7 +22,7 @@ func newCellUse() *cellUse {
 }
 
 func (j *judge) sharedPointer(t types.Type) bool {
-	return t != nil && j.reader.recordPointer(t) && !j.lentPointer(t) && !j.records[pointedRecord(t)]
+	return pointedParameter(t) != nil || t != nil && j.reader.recordPointer(t) && !j.lentPointer(t) && !j.records[pointedRecord(t)]
 }
 
 func (j *judge) lendsShared(to *types.Var) bool {
@@ -294,7 +294,7 @@ func (j *judge) marksReplaced(x ast.Expr) {
 	_, star := x.(*ast.StarExpr)
 	if star && j.sharedPointer(j.TypesInfo.TypeOf(x.(*ast.StarExpr).X)) || j.owners[j.object(x)] {
 		if n, ok := types.Unalias(j.TypesInfo.TypeOf(x)).(*types.Named); ok {
-			j.used.replaced[n] = true
+			j.used.replaced[n.Origin()] = true
 		}
 	}
 }
@@ -350,22 +350,21 @@ func (e *writer) cellRead(sel *ast.SelectorExpr) string {
 	if at := e.bound[sel]; at != nil {
 		return e.boundName(at)
 	}
-	if e.plainCell(e.typ(sel)) {
+	if e.plainCell(e.cellField(sel).Type()) {
 		return e.expr(sel) + ".get()"
 	}
 	return e.expr(sel) + "()"
 }
 
 func (e *writer) cellWrite(x *ast.SelectorExpr, field *types.Var, op token.Token, right string, operand ast.Expr) string {
-	t := field.Type()
-	if op != token.ASSIGN {
+	if t := e.typ(x); op != token.ASSIGN {
 		if is(t, types.IsString) {
 			right = e.ref(operand)
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, e.cellRead(x), right, e.TypesInfo.Types[operand].Value)
 	}
 	method := ".replace("
-	if e.plainCell(t) {
+	if e.plainCell(field.Type()) {
 		method = ".set("
 	}
 	return e.expr(x) + method + right + ");\n"
@@ -399,14 +398,32 @@ func (e *writer) lendPointer(x ast.Expr) string {
 	return "&" + text
 }
 
-func (e *writer) lendTo(x ast.Expr, to *types.Var) string {
+func (e *writer) lendRecordItself(x ast.Expr) string {
+	text, held := e.pointed(x)
+	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && address.Op == token.AND {
+		place := pointee(address.X)
+		if !e.shared(e.object(place)) && !e.sharedPointer(e.typ(place)) {
+			return "&" + text
+		}
+	}
+	if held.form == reference {
+		return text
+	}
+	return "&" + held.stars() + text
+}
+
+func (e *writer) lendTo(c *ast.CallExpr, x ast.Expr, to *types.Var) string {
+	lend := e.lendPointer
+	if choosesType(e.callee(c), to) {
+		lend = e.lendRecordItself
+	}
 	switch {
 	case e.TypesInfo.Types[x].IsNil():
 		return "None"
 	case !e.mayBeNil(to):
-		return e.lendPointer(x)
+		return lend(x)
 	case !e.optional(x):
-		return "Some(" + e.lendPointer(x) + ")"
+		return "Some(" + lend(x) + ")"
 	case e.refers(x):
 		return e.expr(x)
 	}
