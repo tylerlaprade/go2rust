@@ -33,7 +33,10 @@ func (j *judge) pathKind(x ast.Expr) pathKind {
 	case *ast.CallExpr:
 		switch j.functionName(v) {
 		case pathDir, pathJoin:
-			return folderPath
+			if len(v.Args) > 0 && j.pathKind(v.Args[0]) != notPath {
+				return folderPath
+			}
+			return notPath
 		}
 		return j.pathFunctions[j.callee(v)]
 	}
@@ -79,12 +82,7 @@ func (j *judge) planPaths() {
 		}
 	}
 	for _, c := range calls {
-		switch j.functionName(c) {
-		case pathDir:
-			if j.pathKind(c.Args[0]) == notPath {
-				j.no(c, "the path doesn't come from the program's own")
-			}
-		case pathJoin:
+		if j.functionName(c) == pathJoin {
 			j.joinsNames(c)
 		}
 	}
@@ -137,7 +135,14 @@ func (j *judge) returnedPath(d *ast.FuncDecl) pathKind {
 }
 
 func (j *judge) joinsNames(c *ast.CallExpr) {
-	if c.Ellipsis.IsValid() || len(c.Args) < 2 || j.pathKind(c.Args[0]) != folderPath {
+	if c.Ellipsis.IsValid() || len(c.Args) == 0 {
+		j.no(c, "it joins a list, or nothing")
+		return
+	}
+	if j.pathKind(c.Args[0]) == notPath {
+		return
+	}
+	if len(c.Args) < 2 || j.pathKind(c.Args[0]) != folderPath {
 		j.no(c, "the first part isn't a folder found from the program's own path")
 		return
 	}
@@ -162,7 +167,7 @@ func (j *judge) keepsPath(x ast.Expr) bool {
 		return ok && j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath
 	case *ast.CallExpr:
 		name := j.functionName(p)
-		return takesPath[name] || name == pathDir || name == pathJoin || j.printsText(p)
+		return takesPath[name] || (name == pathDir || name == pathJoin) && p.Args[0] == x || j.printsText(p)
 	}
 	return false
 }
@@ -183,16 +188,35 @@ func (e *writer) ownPath(*ast.CallExpr) string {
 }
 
 func (e *writer) folderOf(c *ast.CallExpr) string {
+	if e.pathKind(c.Args[0]) == notPath {
+		e.tidies()
+		e.helpers["folder"] = textFolder
+		return "folder(" + e.lend(c, c.Args[0]) + ")"
+	}
 	e.helpers["dir"] = folderOf
 	return "dir(" + e.pathRef(c.Args[0]) + ")"
 }
 
 func (e *writer) joinPath(c *ast.CallExpr) string {
+	if e.pathKind(c.Args[0]) == notPath {
+		e.tidies()
+		e.helpers["join"] = textJoin
+		var parts []string
+		for _, part := range c.Args {
+			parts = append(parts, e.lend(c, part))
+		}
+		return "join(&[" + strings.Join(parts, ", ") + "])"
+	}
 	code := e.expr(c.Args[0])
 	for _, name := range c.Args[1:] {
 		code += ".join(" + e.expr(name) + ")"
 	}
 	return code
+}
+
+func (e *writer) tidies() {
+	e.helpers["clean"] = tidyPath
+	e.helpers["volume"] = pathVolume
 }
 
 const folderOf = `
