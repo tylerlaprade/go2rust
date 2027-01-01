@@ -928,6 +928,18 @@ func Run(){url.Parse("")}
 	}
 }
 
+func TestTextFromAnotherPackageIsNotTakenForASCII(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":         "module example.org/example\n\ngo 1.27\n",
+		"main.go":        "package main\n\nimport \"example.org/example/voice\"\n\nfunc main() {\n\tvoice.Shout(\"\u00e9\")\n\tvoice.Greet()\n}\n",
+		"voice/voice.go": "package voice\n\nimport (\n\t\"fmt\"\n\t\"strings\"\n)\n\nfunc Shout(s string) { fmt.Println(strings.ToUpper(s)) }\n\nfunc Greet() { Shout(\"hello\") }\n",
+	})
+	err := writeProgram(src, filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+	if want := "voice/voice.go:8: strings.ToUpper can receive text outside ASCII"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("missing %q in %v", want, err)
+	}
+}
+
 func TestPackagesThatStartInAnUnknownOrderAreRefused(t *testing.T) {
 	started := "import \"fmt\"\nfunc say(s string)string{fmt.Println(s);return s}\nvar Name = say(\"a\")\n"
 	src := writeModule(t, map[string]string{
