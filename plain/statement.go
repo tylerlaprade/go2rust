@@ -261,6 +261,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if label := e.leaves[v]; label != "" {
 			return "break " + label + ";\n"
 		}
+		if lines := e.returnedLines(v); lines != "" {
+			return lines
+		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
 				return "return Ok(" + e.value(v.Results[0]) + ");\n"
@@ -643,7 +646,7 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
 		return byRef
 	}
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" || e.givesFixedText(e.looks, x) {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
 		return textLiteral
 	}
 	if id, ok := ast.Unparen(x).(*ast.Ident); ok {

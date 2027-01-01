@@ -22,7 +22,7 @@ func (j *judge) fileText(x ast.Expr) bool {
 		obj := j.object(v)
 		return j.byteText[obj] || j.pathErrors[obj] || j.raw[obj]
 	case *ast.CallExpr:
-		return j.handles[v] && j.functionName(v) == "bufio.Text"
+		return j.handles[v] && j.functionName(v) == "bufio.Text" || j.functionName(v) == "strings.TrimSpace" && j.fileText(v.Args[0]) || j.givesLine(v)
 	case *ast.SliceExpr:
 		return j.fileText(v.X)
 	case *ast.BinaryExpr:
@@ -82,9 +82,29 @@ func (j *judge) planBytes() {
 			if j.comparesFileText(p) {
 				continue
 			}
+		case *ast.ExprStmt:
+			continue
 		case *ast.AssignStmt:
-			target = j.newLocal(x)
+			if slices.Contains(p.Lhs, x) {
+				continue
+			}
+			target = j.lineVariable(p, x)
+		case *ast.ReturnStmt:
+			if result := j.lineResult(p, x); result != nil {
+				if !j.byteResults[result] {
+					j.byteResults[result] = true
+					todo = append(todo, j.linesReturned(result, p, uses)...)
+				}
+				continue
+			}
 		case *ast.CallExpr:
+			if j.functionName(p) == "strings.TrimSpace" {
+				todo = append(todo, p)
+				continue
+			}
+			if j.testsLineEnd(p) {
+				continue
+			}
 			if j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
 				continue
 			}
@@ -99,6 +119,7 @@ func (j *judge) planBytes() {
 			todo = append(todo, uses[target]...)
 		}
 	}
+	j.checkLineWrites()
 }
 
 func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {
@@ -119,7 +140,7 @@ func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && e.functionName(c) == "bufio.Text"
+	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Text" || e.givesLine(c))
 }
 
 func (e *writer) byteParts(x ast.Expr, borrow string) []string {

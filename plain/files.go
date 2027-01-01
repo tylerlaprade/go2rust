@@ -11,15 +11,16 @@ import (
 )
 
 type filePlan struct {
-	files      map[types.Object]bool
-	created    map[types.Object]bool
-	fileTests  map[*ast.IfStmt]fileTest
-	testedNext map[*ast.AssignStmt]bool
-	scanners   map[types.Object]*ast.ForStmt
-	handles    map[ast.Node]bool
-	pathArgs   map[types.Object]bool
-	pathErrors map[types.Object]bool
-	byteText   map[types.Object]bool
+	files       map[types.Object]bool
+	created     map[types.Object]bool
+	fileTests   map[*ast.IfStmt]fileTest
+	testedNext  map[*ast.AssignStmt]bool
+	scanners    map[types.Object]*ast.ForStmt
+	handles     map[ast.Node]bool
+	pathArgs    map[types.Object]bool
+	pathErrors  map[types.Object]bool
+	byteText    map[types.Object]bool
+	byteResults map[types.Object]bool
 
 	filePaths    map[types.Object]ast.Expr
 	scannedPaths map[types.Object]ast.Expr
@@ -146,15 +147,16 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 
 func (j *judge) planFiles() {
 	j.filePlan = filePlan{
-		files:      map[types.Object]bool{},
-		created:    map[types.Object]bool{},
-		fileTests:  map[*ast.IfStmt]fileTest{},
-		testedNext: map[*ast.AssignStmt]bool{},
-		scanners:   map[types.Object]*ast.ForStmt{},
-		handles:    map[ast.Node]bool{},
-		pathArgs:   map[types.Object]bool{},
-		pathErrors: map[types.Object]bool{},
-		byteText:   map[types.Object]bool{},
+		files:       map[types.Object]bool{},
+		created:     map[types.Object]bool{},
+		fileTests:   map[*ast.IfStmt]fileTest{},
+		testedNext:  map[*ast.AssignStmt]bool{},
+		scanners:    map[types.Object]*ast.ForStmt{},
+		handles:     map[ast.Node]bool{},
+		pathArgs:    map[types.Object]bool{},
+		pathErrors:  map[types.Object]bool{},
+		byteText:    map[types.Object]bool{},
+		byteResults: map[types.Object]bool{},
 
 		filePaths:    map[types.Object]ast.Expr{},
 		scannedPaths: map[types.Object]ast.Expr{},
@@ -383,8 +385,11 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 		if first, ok := list[0].(*ast.AssignStmt); ok && first.Rhs[0] == reads[0] {
 			line := e.newLocal(reads[0])
 			e.ownedBytes[line] = true
+			if e.assigns(loop.Body, line) {
+				head = "mut "
+			}
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
-			return "for " + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+			return "for " + head + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
 		}
 	}
 	line := "_"

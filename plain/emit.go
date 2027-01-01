@@ -631,6 +631,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	for v := range sig.Results().Variables() {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
+		} else if e.byteResults[v] {
+			results = append(results, "Vec<u8>")
 		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
 			results = append(results, e.pathType())
 		} else {
