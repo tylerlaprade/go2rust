@@ -149,6 +149,7 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 		s += ".as_encoded_bytes()"
 	case e.pathKind(x) != notPath:
 		s += ".as_os_str().as_encoded_bytes()"
+	case e.scannersError(e.object(x)):
 	case e.ownsBytes(x):
 		s = fmt.Sprintf(borrow, s)
 	case e.byteValue(x):
