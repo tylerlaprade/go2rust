@@ -305,6 +305,9 @@ func (e *writer) expr(x ast.Expr) string {
 			return "(!" + a + ")"
 		}
 	case *ast.BinaryExpr:
+		if e.comparesFileText(v) {
+			return e.comparedBytes(v)
+		}
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
 		}
@@ -542,6 +545,8 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}
+		case "panic":
+			return e.panic(c)
 		case "print", "println":
 			return e.errorWords(c.Args, name == "println")
 		case "delete":

@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -90,4 +91,10 @@ func rendered(out Translation) string {
 		s += "\n" + text
 	}
 	return s
+}
+
+var mark = regexp.MustCompile(`/\*\x01\w+(:\w+)?\*/`)
+
+func onOneLine(rust string) string {
+	return strings.Join(strings.Fields(mark.ReplaceAllString(rust, " ")), " ")
 }

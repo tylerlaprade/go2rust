@@ -25,12 +25,12 @@ func main() {
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	for _, want := range []string{"args_os()", "let s = scan_lines(&file);", "for line in s {", "open ", "read_until"} {
+	for _, want := range []string{"args_os()", "for line in scan_lines(&file) {", "open ", "read_until"} {
 		if !strings.Contains(rendered(out), want) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	for _, avoid := range []string{"MESSAGES", "share_mode", "copy_within", "let line", "while"} {
+	for _, avoid := range []string{"MESSAGES", "copy_within", "let line", "while"} {
 		if strings.Contains(rendered(out), avoid) {
 			t.Errorf("unneeded %s", avoid)
 		}
@@ -39,9 +39,9 @@ func main() {
 
 func TestLinesReadMoreThanOnce(t *testing.T) {
 	for _, tc := range []struct{ body, loop string }{
-		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in s {"},
-		{"line:=1;fmt.Println(line,s.Text())", "for line1 in s {"},
-		{"fmt.Println(1)", "for _ in s {"},
+		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in scan_lines(&file) {"},
+		{"line:=1;fmt.Println(line,s.Text())", "for line1 in scan_lines(&file) {"},
+		{"fmt.Println(1)", "for _ in scan_lines(&file) {"},
 	} {
 		out := Emit(checked(t, `package main
 import ("bufio";"os";"fmt")
@@ -192,5 +192,58 @@ func main(){
 	rust := out.Files[0].Rust
 	if strings.Contains(rust, ".concat()") || strings.Contains(rust, `" ".as_bytes()`) {
 		t.Fatal(rust)
+	}
+}
+
+func TestCreatedFiles(t *testing.T) {
+	made := `file,err:=os.Create("out");if err!=nil{fmt.Println(err);return};defer file.Close();`
+	for _, test := range []struct{ name, body, want string }{
+		{"a result nobody reads", made + `file.WriteString("a\n")`, `let _ = file.write_all(b"a\n");`},
+		{"a test without the error", made + `if _,err:=file.WriteString("a");err!=nil{fmt.Println("bad")}`, `if file.write_all(b"a").is_err() {`},
+		{"a printed error", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println(failed)}`, `if let Err(failed) = file`},
+		{"a removal nobody checks", `os.Remove("out");fmt.Println()`, `let _ = remove("out");`},
+		{"a removal", `if err:=os.Remove("out");err!=nil{fmt.Println(err)}`, `remove("out").map_err(|error| file_error("remove", "out", &error))`},
+		{"an error kept", made + `_,failed:=file.WriteString("a");fmt.Println();if failed!=nil{fmt.Println(failed)}`, ""},
+		{"an error read later", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println()};fmt.Println(failed)`, ""},
+		{"a count", made + `n,failed:=file.WriteString("a");if failed!=nil{fmt.Println(n)}`, ""},
+		{"an else that reads the error", `if err:=os.Remove("out");err!=nil{fmt.Println()}else{fmt.Println(err)}`, ""},
+		{"a file that's never closed", `file,err:=os.Create("out");if err!=nil{return};file.WriteString("a");fmt.Println()`, ""},
+		{"a file that's opened", `file,err:=os.Open("in");if err!=nil{return};defer file.Close();file.WriteString("a");fmt.Println()`, ""},
+		{"a path with a zero byte", `os.Remove("a\x00b");fmt.Println()`, ""},
+		{"a file that's kept", made + `other:=file;other.WriteString("a")`, ""},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := Emit(checked(t, "package main\nimport(\"fmt\";\"os\")\nfunc main(){"+test.body+"}"))
+			if test.want == "" {
+				if len(out.Refusals) == 0 {
+					t.Fatal("it isn't refused")
+				}
+				return
+			}
+			if len(out.Refusals) > 0 {
+				t.Fatal(out.Refusals)
+			}
+			if text := out.Files[0].Rust; !strings.Contains(text, test.want) {
+				t.Errorf("%s isn't in\n%s", test.want, text)
+			}
+		})
+	}
+}
+
+func TestFileTextComparedWithNothing(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{
+		{`line==""`, "if line.is_empty() {"},
+		{`line!=""`, "if !line.is_empty() {"},
+		{`line[:1]==""`, "if line[..1].is_empty() {"},
+		{`line[:1]!=""`, "if !line[..1].is_empty() {"},
+		{`line+"a"!=""`, `if ![line.as_slice(), b"a"].concat().is_empty() {`},
+	} {
+		out := Emit(checked(t, `package main;import("bufio";"fmt";"os");func main(){file,err:=os.Open("a");if err!=nil{return};defer file.Close();s:=bufio.NewScanner(file);for s.Scan(){line:=s.Text();if `+tc.code+`{fmt.Println(line)}}}`))
+		if len(out.Refusals) > 0 {
+			t.Fatal(tc.code, out.Refusals)
+		}
+		if text := onOneLine(out.Files[0].Rust); !strings.Contains(text, tc.want) {
+			t.Errorf("%s isn't in\n%s", tc.want, text)
+		}
 	}
 }

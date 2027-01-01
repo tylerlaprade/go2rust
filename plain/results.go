@@ -137,7 +137,7 @@ func (e *judge) checkedFirst(c *ast.CallExpr) (*ast.AssignStmt, errorBranch) {
 	switch last := test.Body.List[len(test.Body.List)-1].(type) {
 	case *ast.ReturnStmt:
 	case *ast.ExprStmt:
-		if e.functionName(last.X) != "os.Exit" {
+		if e.functionName(last.X) != "os.Exit" && e.builtin(last.X) != "panic" {
 			return nil, none
 		}
 	case *ast.BranchStmt:

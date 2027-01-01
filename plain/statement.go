@@ -21,13 +21,14 @@ func (e *writer) statements(list []ast.Stmt) string {
 	var b strings.Builder
 	for i := 0; i < len(list); i++ {
 		s := list[i]
-		if test, ok := s.(*ast.IfStmt); ok && e.scanTests[test] {
-			continue
-		}
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
 			if i+1 < len(list) {
 				if loop, ok := list[i+1].(*ast.ForStmt); ok {
+					if e.scansOnly(assign, loop) {
+						b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
+						continue
+					}
 					if rows := e.repeatedRows(assign, loop); rows != "" {
 						b.WriteString(rows + rules.TrailingMark(assign.Pos(), assign.End()) + rules.TrailingMark(loop.Pos(), loop.End()))
 						i++
@@ -43,7 +44,12 @@ func (e *writer) statements(list []ast.Stmt) string {
 					}
 				}
 			}
+			if e.testedNext[assign] {
+				b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()))
+				continue
+			}
 			if read, ok := e.reads[assign]; ok {
+				b.WriteString(e.keepPath(read.value))
 				if read.used {
 					b.WriteString(e.resultBranch(assign, read))
 					i++
@@ -223,8 +229,10 @@ func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
 
 func (e *writer) stmt(s ast.Stmt) string {
 	switch v := s.(type) {
-	case nil, *ast.EmptyStmt, *ast.DeferStmt:
+	case nil, *ast.EmptyStmt:
 		return ""
+	case *ast.DeferStmt:
+		return e.deferred(v)
 	case *ast.LabeledStmt:
 		return e.stmt(v.Stmt)
 	case *ast.DeclStmt:
@@ -241,12 +249,18 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return e.store(v.X, op, "1", nil)
 	case *ast.ExprStmt:
+		if c, ok := v.X.(*ast.CallExpr); ok && e.calledAtOnce(c.Fun) {
+			return e.once(c.Fun.(*ast.FuncLit))
+		}
 		value := e.expr(v.X)
 		if value == "" {
 			return ""
 		}
 		return value + ";\n"
 	case *ast.ReturnStmt:
+		if label := e.leaves[v]; label != "" {
+			return "break " + label + ";\n"
+		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
 				return "return Ok(" + e.value(v.Results[0]) + ");\n"
@@ -299,6 +313,20 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if e.guards[v] != nil {
 			return e.guard(v)
 		}
+		_, scanned := e.scanTests[v]
+		_, changed := e.fileTests[v]
+		if scanned || changed {
+			code := ""
+			if scanned {
+				code = e.scanFailure(v)
+			} else {
+				code = e.fileFailure(v)
+			}
+			if v.Else != nil {
+				code += "else " + e.stmt(v.Else)
+			}
+			return code
+		}
 		defer e.forgetPresent(v.Cond)
 		if found := e.foundFirst(v); found != "" {
 			return found
@@ -332,16 +360,16 @@ func (e *writer) stmt(s ast.Stmt) string {
 				head = "while " + value
 			}
 		}
-		var failed, body string
+		var body string
 		if scanner := e.scannerOf(v); scanner != nil {
-			head, failed, body = e.lineLoop(v, scanner)
+			head, body = e.lineLoop(v, scanner)
 		} else {
 			body = e.body(v.Body)
 		}
 		if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
 			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 		}
-		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+failed+body+e.stmt(v.Post)+"}\n")
+		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")
 	case *ast.RangeStmt:
 		return e.loop(v)
 	case *ast.BranchStmt:

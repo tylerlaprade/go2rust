@@ -1,6 +1,8 @@
 package plain
 
 import (
+	"go/importer"
+	"go/types"
 	"strings"
 	"testing"
 )
@@ -64,9 +66,9 @@ func TestTheSharedNumbersSeededFromTheClock(t *testing.T) {
 		{"go1.24", "time.Now().UnixNano()", "", "does nothing from Go 1.24 on"},
 		{"", "time.Now().UnixNano()", "", "does nothing from Go 1.24 on"},
 	} {
-		out := Emit(checkedAs(t, tc.version, strings.Replace(program, "SEED", tc.seed, 1)))
+		out := Emit(checkedWith(t, types.Config{Importer: importer.Default(), GoVersion: tc.version}, strings.Replace(program, "SEED", tc.seed, 1)))
 		if tc.why != "" {
-			if !strings.Contains(strings.Join(Check(checkedAs(t, tc.version, strings.Replace(program, "SEED", tc.seed, 1))), "\n"), tc.why) {
+			if !strings.Contains(strings.Join(Check(checkedWith(t, types.Config{Importer: importer.Default(), GoVersion: tc.version}, strings.Replace(program, "SEED", tc.seed, 1))), "\n"), tc.why) {
 				t.Errorf("%s %s: %v", tc.version, tc.seed, out.Refusals)
 			}
 			continue

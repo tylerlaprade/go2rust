@@ -113,12 +113,14 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 			}
 			l.owning[fn] = sig.Results().Len() == 1 && l.recordPointer(sig.Results().At(0).Type()) && sig.Results().At(0).Name() == ""
 			l.returns[fn] = nil
-			for inner := range ast.Preorder(v.Body) {
+			ast.Inspect(v.Body, func(inner ast.Node) bool {
 				if back, ok := inner.(*ast.ReturnStmt); ok {
 					l.returns[fn] = append(l.returns[fn], back)
 					l.within[back] = fn
 				}
-			}
+				_, literal := inner.(*ast.FuncLit)
+				return !literal
+			})
 		case *ast.AssignStmt:
 			if v.Tok != token.DEFINE || len(v.Lhs) != len(v.Rhs) {
 				continue

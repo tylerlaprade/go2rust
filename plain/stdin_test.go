@@ -41,3 +41,24 @@ func TestStandardInputNeedsItsOwnArray(t *testing.T) {
 		}
 	}
 }
+
+func TestStandardInputIsScanned(t *testing.T) {
+	const scan = `s:=bufio.NewScanner(os.Stdin);for s.Scan(){fmt.Println(s.Text())}`
+	for _, tc := range []struct{ decls, body, why string }{
+		{"", scan, ""},
+		{"func f(){" + scan + "}", "f()", ""},
+		{"func f(){" + scan + "}", "f();f()", "more than once"},
+		{"func f(){" + scan + "}", "for range 2{f()}", "more than once"},
+		{"func f(){" + scan + "}", "g:=f;g()", "more than once"},
+		{"", "for range 2{" + scan + "}", "more than once"},
+		{"", scan + ";{" + scan + "}", "in more than one place"},
+		{"", scan + ";var n int;fmt.Scan(&n)", "in more than one place"},
+		{"", scan + ";var b [2]byte;os.Stdin.Read(b[:1])", "in more than one place"},
+		{"", scan + ";fmt.Println(os.Stdin!=nil)", "in more than one place"},
+	} {
+		whys := strings.Join(Check(checked(t, "package main\nimport (\"bufio\";\"fmt\";\"os\")\n"+tc.decls+"\nfunc main(){"+tc.body+"}")), "\n")
+		if tc.why == "" && strings.Contains(whys, "standard input is read") || !strings.Contains(whys, tc.why) {
+			t.Errorf("%s %s: %s", tc.decls, tc.body, whys)
+		}
+	}
+}

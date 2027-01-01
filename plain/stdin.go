@@ -5,6 +5,9 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"strings"
+
+	"golang.org/x/tools/go/packages"
 )
 
 func (j *judge) inputRead(c *ast.CallExpr) {
@@ -72,7 +75,10 @@ func (j *judge) isStandardInput(x ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	obj := j.TypesInfo.Uses[s.Sel]
+	return isStdin(j.TypesInfo.Uses[s.Sel])
+}
+
+func isStdin(obj types.Object) bool {
 	return obj != nil && obj.Pkg() != nil && obj.Pkg().Path() == "os" && obj.Parent() == obj.Pkg().Scope() && obj.Name() == "Stdin"
 }
 
@@ -83,6 +89,7 @@ func (j *judge) fillsFromInput(part *ast.SliceExpr) bool {
 
 func (e *writer) readInput(c *ast.CallExpr) string {
 	e.helpers["read_byte"] = readByte
+	e.helpers["standard_input"] = standardInput
 	part := c.Args[0].(*ast.SliceExpr)
 	at := "0"
 	if part.Low != nil {
@@ -93,8 +100,15 @@ func (e *writer) readInput(c *ast.CallExpr) string {
 
 const readByte = `
 pub(super) fn read_byte(byte: &mut u8) {
+    use std::io::Read;
+    let _ = standard_input().read_exact(std::slice::from_mut(byte));
+}
+`
+
+const standardInput = `
+pub(super) fn standard_input() -> impl std::io::Read {
     use std::fs::File;
-    use std::io::{ErrorKind, IsTerminal, Read, stdin};
+    use std::io::{ErrorKind, IsTerminal, Read, Result, stdin};
     use std::sync::LazyLock;
     use std::thread::sleep;
     use std::time::Duration;
@@ -108,17 +122,86 @@ pub(super) fn read_byte(byte: &mut u8) {
         input.expect("no standard input").into()
     });
 
-    let buffer = std::slice::from_mut(byte);
-    if cfg!(windows) && INPUT.is_terminal() {
-        let _ = stdin().read(buffer);
-        return;
-    }
-    while let Err(error) = (&*INPUT).read(buffer) {
-        match error.kind() {
-            ErrorKind::Interrupted => {}
-            ErrorKind::WouldBlock => sleep(Duration::from_millis(1)),
-            _ => return,
+    struct Input;
+
+    impl Read for Input {
+        fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
+            if cfg!(windows) && INPUT.is_terminal() {
+                return stdin().read(buffer);
+            }
+            loop {
+                match (&*INPUT).read(buffer) {
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        sleep(Duration::from_millis(1))
+                    }
+                    read => return read,
+                }
+            }
         }
     }
+
+    Input
 }
 `
+
+func (j *judge) scansInput(c *ast.CallExpr) {
+	scanner := j.newLocal(c)
+	if scanner == nil {
+		j.no(c, "a scanner needs its own open file and a local binding")
+		return
+	}
+	if j.Types.Name() != "main" || j.inputReads() != 1 || !j.runsOnce(c, map[types.Object]bool{}) {
+		j.no(c, "standard input is read in more than one place or more than once")
+		return
+	}
+	from := c.Args[0].(*ast.SelectorExpr)
+	j.handles[from], j.handles[from.X], j.handles[from.Sel] = true, true, true
+	j.scanners[scanner] = nil
+	j.scannedPaths[scanner] = from
+}
+
+func (j *judge) inputReads() int {
+	n := 0
+	packages.Visit([]*packages.Package{j.Package}, func(p *packages.Package) bool {
+		return p == j.Package || j.local[p.PkgPath] != ""
+	}, func(p *packages.Package) {
+		if p != j.Package && j.local[p.PkgPath] == "" {
+			return
+		}
+		for _, obj := range p.TypesInfo.Uses {
+			if isStdin(obj) || obj.Pkg() != nil && obj.Pkg().Path() == "fmt" && strings.HasPrefix(obj.Name(), "Scan") {
+				n++
+			}
+		}
+	})
+	return n
+}
+
+func (j *judge) runsOnce(at ast.Node, seen map[types.Object]bool) bool {
+	for ; at != nil; at = j.parents[at] {
+		switch d := at.(type) {
+		case *ast.ForStmt, *ast.RangeStmt, *ast.FuncLit:
+			return false
+		case *ast.FuncDecl:
+			fn := j.TypesInfo.Defs[d.Name]
+			var uses []*ast.Ident
+			for id, obj := range j.TypesInfo.Uses {
+				if obj == fn {
+					uses = append(uses, id)
+				}
+			}
+			if d.Recv == nil && d.Name.Name == "main" {
+				return len(uses) == 0
+			}
+			if len(uses) != 1 || seen[fn] {
+				return false
+			}
+			if c, ok := j.parents[uses[0]].(*ast.CallExpr); !ok || c.Fun != uses[0] {
+				return false
+			}
+			seen[fn] = true
+			return j.runsOnce(uses[0], seen)
+		}
+	}
+	return false
+}
