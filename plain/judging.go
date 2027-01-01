@@ -19,9 +19,14 @@ type judging struct {
 	underscores map[types.Object]int
 }
 
-func (g judging) settle() (string, []Refusal) {
+type programPlans struct {
+	logPrefix string
+	starts    startPlan
+}
+
+func (g judging) settle() (programPlans, []Refusal) {
 	if _, reasons := g.run(); len(reasons) > 0 {
-		return "", reasons
+		return programPlans{}, reasons
 	}
 	g.order()
 	return g.run()
@@ -35,7 +40,7 @@ func (g judging) order() {
 	}
 }
 
-func (g judging) run() (string, []Refusal) {
+func (g judging) run() (programPlans, []Refusal) {
 	for i, p := range g.pkgs {
 		g.judges[i] = openProgram(p, g.local, g.underscores, g.judges[i])
 	}
@@ -54,15 +59,19 @@ func (g judging) run() (string, []Refusal) {
 	}
 	forbidScanComparisons(g.judges)
 	forbidReadersBesideScans(g.judges)
-	logPrefix := planLog(g.judges)
+	plans := programPlans{logPrefix: planLog(g.judges), starts: planStarts(g.judges)}
 	var reasons []Refusal
 	for _, j := range g.judges {
 		reasons = append(reasons, j.whys...)
 		for id, obj := range j.TypesInfo.Uses {
-			if slices.ContainsFunc(g.judges, func(other *judge) bool { return other.Types != j.Types && other.pathFunctions[obj] != notPath }) {
+			if slices.ContainsFunc(g.judges, func(other *judge) bool {
+				return other.Types != j.Types && (other.pathFunctions[obj] != notPath || packageVariable(obj) && other.pathValues[obj] != notPath)
+			}) {
 				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
 			}
-			if slices.ContainsFunc(g.judges, func(other *judge) bool { return other.Types != j.Types && other.handlesLines(obj) }) {
+			if slices.ContainsFunc(g.judges, func(other *judge) bool {
+				return other.Types != j.Types && other.handlesLines(obj)
+			}) {
 				reasons = append(reasons, Refusal{j.Fset.PositionFor(id.Pos(), false), "another package's function takes or returns file text, which may contain bytes outside UTF-8"})
 			}
 		}
@@ -70,7 +79,7 @@ func (g judging) run() (string, []Refusal) {
 	if len(g.pkgs) > 0 && !slices.Contains(g.names, "main") {
 		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
 	}
-	return logPrefix, inOrder(reasons)
+	return plans, inOrder(reasons)
 }
 
 func restorePackage(p *packages.Package) func() {

@@ -186,8 +186,10 @@ func (e *writer) measured(x ast.Expr) string {
 	return e.expr(x)
 }
 
+func bytesOfText(rust string) bool { return strings.HasPrefix(rust, "b") && isText(rust[1:]) }
+
 func joinedBytes(parts []string) string {
-	if len(parts) > 1 && strings.HasPrefix(parts[0], `b"`) && strings.HasPrefix(parts[1], `b"`) {
+	if len(parts) > 1 && bytesOfText(parts[0]) && bytesOfText(parts[1]) {
 		parts[0] += ".as_slice()"
 	}
 	return "[" + strings.Join(parts, ", ") + "].concat()"
@@ -221,7 +223,7 @@ func (e *writer) asBytes(x ast.Expr, borrow string) string {
 	case e.byteValue(x):
 		return s
 	case is(e.typ(x), types.IsString):
-		if strings.HasPrefix(s, `"`) {
+		if isText(s) {
 			return textBytes(s)
 		}
 		return s + ".as_bytes()"

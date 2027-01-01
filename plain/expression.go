@@ -62,6 +62,9 @@ func (e *writer) ref(x ast.Expr) string {
 }
 
 func (e *writer) numberInContext(x ast.Expr) bool {
+	if e.startsStatic(x) {
+		return true
+	}
 	switch p := e.parents[x].(type) {
 	case *ast.BinaryExpr:
 		if isComparison(p.Op.String()) || p.Op == token.SHL || p.Op == token.SHR || p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
@@ -151,6 +154,9 @@ func (e *writer) constantName(x ast.Expr) string {
 }
 
 func (e *writer) expr(x ast.Expr) string {
+	if name := e.early[x]; name != "" {
+		return name
+	}
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
 		if e.durations && duration(tv.Type) {
@@ -170,7 +176,14 @@ func (e *writer) expr(x ast.Expr) string {
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
 		}
-		return literal(tv.Value, tv.Type)
+		if tv.Value.Kind() == constant.String && writtenOnLines(x) {
+			return linesLiteral(constant.StringVal(tv.Value))
+		}
+		text := literal(tv.Value, tv.Type)
+		if is(tv.Type, types.IsFloat) && e.startsStatic(x) {
+			return strings.TrimSuffix(withoutParens(text), e.rust(types.Default(tv.Type)))
+		}
+		return text
 	}
 	switch v := x.(type) {
 	case *ast.Ident:
@@ -181,7 +194,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return "Some(" + e.name(obj) + "())"
 		}
 		obj := e.TypesInfo.ObjectOf(v)
-		if e.shared(obj) {
+		if e.shared(obj) || e.startUp.late[obj] {
 			return "(*" + e.name(obj) + ")"
 		}
 		return e.name(obj)
@@ -217,6 +230,12 @@ func (e *writer) expr(x ast.Expr) string {
 				return "Some(" + e.name(obj) + "())"
 			}
 			return "Some(" + e.parseCause(obj.Name()) + ")"
+		}
+		if obj := e.variable(v); obj != nil {
+			if e.startUp.late[obj] {
+				return "(*" + e.name(obj) + ")"
+			}
+			return e.name(obj)
 		}
 		if e.projectedField(v) != nil {
 			return e.recordPlace(v) + ".get()"
@@ -395,6 +414,9 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 		return "HashMap::from([" + strings.Join(items, ", ") + "])"
 	case *types.Array:
 		if len(x.Elts) == 0 {
+			if e.startsStatic(x) && !needsClone(t) {
+				return e.fixedZero(t)
+			}
 			if !long(t) {
 				return "<" + e.rust(t) + ">::default()"
 			}
@@ -419,7 +441,7 @@ func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) st
 			expr = kv.Value
 		}
 		s := e.value(expr)
-		if keyed && e.TypesInfo.Types[expr].Value == nil {
+		if keyed && e.TypesInfo.Types[expr].Value == nil && !e.startsStatic(expr) {
 			name := e.temp("element")
 			fmt.Fprintf(&pre, "let %s = %s;\n", name, s)
 			s = name
@@ -429,7 +451,11 @@ func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) st
 	}
 	for i, v := range items {
 		if v == "" {
-			items[i] = e.zero(elem) + ", "
+			zero := e.zero(elem)
+			if e.startsStatic(x) {
+				zero = e.fixedZero(elem)
+			}
+			items[i] = zero + ", "
 		}
 	}
 	array := "[" + strings.Join(items, "") + "]"
@@ -528,7 +554,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			op = token.LEQ
 		}
 	}
-	if e.builtin(x) != "len" || e.TypesInfo.Types[x].Value != nil {
+	if e.builtin(x) != "len" || e.early[x] != "" || e.TypesInfo.Types[x].Value != nil {
 		return ""
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
@@ -537,12 +563,12 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		}
 		return ""
 	}
-	list := e.measured(x.(*ast.CallExpr).Args[0])
+	list, length := e.measured(x.(*ast.CallExpr).Args[0]), e.lengthOf(x.(*ast.CallExpr).Args[0])
 	if e.builtin(y) == "len" && e.TypesInfo.Types[y].Value == nil {
 		if e.isArgList(y.(*ast.CallExpr).Args[0]) {
 			return ""
 		}
-		return "(" + list + ".len() " + op.String() + " " + e.measured(y.(*ast.CallExpr).Args[0]) + ".len())"
+		return "(" + length + " " + op.String() + " " + e.lengthOf(y.(*ast.CallExpr).Args[0]) + ")"
 	}
 	k := e.TypesInfo.Types[y].Value
 	if k == nil || constant.Sign(k) < 0 {
@@ -565,7 +591,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			return "!" + list + ".is_empty()"
 		}
 	}
-	return "(" + list + ".len() " + op.String() + " " + n + ")"
+	return "(" + length + " " + op.String() + " " + n + ")"
 }
 
 func (e *writer) nilValue(x ast.Expr) string {

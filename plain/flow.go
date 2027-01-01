@@ -135,12 +135,17 @@ func (j *judge) traceText() {
 	j.text = map[types.Object]*textSources{}
 	for _, file := range j.Syntax {
 		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body == nil {
-				continue
+			results := &types.Tuple{}
+			if fn, ok := decl.(*ast.FuncDecl); ok {
+				sig := j.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
+				results = sig.Results()
+				if j.Name != "main" && fn.Name.IsExported() {
+					for p := range sig.Params().Variables() {
+						j.source(p).unknown = true
+					}
+				}
 			}
-			sig := j.TypesInfo.Defs[fn.Name].(*types.Func).Signature()
-			for n := range ast.Preorder(fn.Body) {
+			for n := range ast.Preorder(decl) {
 				switch v := n.(type) {
 				case *ast.UnaryExpr:
 					if v.Op == token.AND && is(j.TypesInfo.TypeOf(v.X), types.IsString) {
@@ -164,13 +169,20 @@ func (j *judge) traceText() {
 							j.stringsOf(dst.X).unknown = true
 						}
 					}
+				case *ast.FuncLit:
+					for p := range j.TypesInfo.TypeOf(v).(*types.Signature).Params().Variables() {
+						j.source(p).unknown = true
+					}
 				case *ast.RangeStmt:
+					if key := j.object(v.Key); key != nil && is(key.Type(), types.IsString) {
+						j.source(key).unknown = true
+					}
 					if id, ok := v.Value.(*ast.Ident); ok && id.Name != "_" && is(j.TypesInfo.TypeOf(id), types.IsString) {
 						j.flow(j.source(j.TypesInfo.ObjectOf(id)), v.X, 0)
 					}
 				case *ast.ReturnStmt:
-					for i := range sig.Results().Len() {
-						r := sig.Results().At(i)
+					for i := range results.Len() {
+						r := results.At(i)
 						j.feeds(r, v.Results, i)
 					}
 				case *ast.CallExpr:

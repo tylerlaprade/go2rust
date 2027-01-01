@@ -53,7 +53,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		names = append(names, name)
 	}
 	g := judging{pkgs: pkgs, judges: judges, names: names, local: local, underscores: map[types.Object]int{}}
-	logPrefix, reasons := g.settle()
+	plans, reasons := g.settle()
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
@@ -68,19 +68,26 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			if tv.Type == nil || tv.IsType() {
 				continue
 			}
-			t := types.Unalias(tv.Type)
-			if p, ok := t.(*types.Pointer); ok {
-				t = types.Unalias(p.Elem())
-			}
-			if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg() != pkg.Types && local[named.Obj().Pkg().Path()] != "" {
+			for named := range namedTypes(tv.Type) {
+				if named.Obj().Pkg() == nil || named.Obj().Pkg() == pkg.Types || local[named.Obj().Pkg().Path()] == "" {
+					continue
+				}
 				visible[named.Obj()] = true
-				if _, ok := expr.(*ast.CompositeLit); ok {
+				if _, ok := expr.(*ast.CompositeLit); ok && isStruct(pointee(tv.Type)) {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
 							visible[field] = true
 						}
 					}
 				}
+			}
+		}
+	}
+	for _, v := range plans.starts.first {
+		if v.Pkg().Name() != "main" {
+			visible[v] = true
+			for named := range namedTypes(v.Type()) {
+				visible[named.Obj()] = true
 			}
 		}
 	}
@@ -92,9 +99,16 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	durations := durationsAreRusts(judges)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, onlyRead: map[*ast.CallExpr]bool{}}
+		e := writer{judge: j, looks: plan, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, onlyRead: map[*ast.CallExpr]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
+		}
+		for _, other := range judges {
+			for _, name := range other.Types.Scope().Names() {
+				if v := other.Types.Scope().Lookup(name); packageVariable(v) && plainText(v.Type()) && !plans.starts.worked[v] {
+					e.borrows[v] = textLiteral
+				}
+			}
 		}
 		e.proveResults()
 		e.countParameters()
@@ -102,6 +116,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		e.declared = map[*types.Const]string{}
+		e.early = map[ast.Expr]string{}
 		start := len(files)
 		taken := e.itemNames()
 		for k, f := range p.Syntax {
@@ -118,12 +133,12 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 				}
 			}
 			for i, d := range f.Decls {
-				b.WriteString(e.declaration(d))
+				b.WriteString(e.opensMethods(f.Decls, i) + e.declaration(d) + e.closesMethods(f.Decls, i))
 				if i+1 < len(f.Decls) && !(e.constantGroup(d) && e.constantGroup(f.Decls[i+1]) && e.line(d.End())+1 == e.line(f.Decls[i+1].Pos())) {
 					b.WriteString("\n")
 				}
 			}
-			file.Rust = b.String()
+			file.Rust = e.withoutStars(b.String())
 			files = append(files, file)
 		}
 		e.finishConstants(files[start:])
@@ -159,6 +174,9 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		imports = append(imports, "use std::collections::HashSet;")
 	case e.maps:
 		imports = append(imports, "use std::collections::HashMap;")
+	}
+	if e.late {
+		imports = append(imports, "use std::sync::LazyLock;")
 	}
 	if e.sleeps {
 		imports = append(imports, "use std::thread::sleep;")
@@ -298,12 +316,15 @@ type writer struct {
 	durations     bool
 	waits         bool
 	sleeps        bool
+	late          bool
+	startUp       startPlan
 	clock         bool
 	characters    map[types.Object]bool
 	goInput       bool
 	constants     map[*types.Const]bool
 	declared      map[*types.Const]string
 	constantDecls []constantDecl
+	early         map[ast.Expr]string
 	helpers       map[string]string
 	libraries     map[string]bool
 	borrows       map[types.Object]borrow
@@ -323,6 +344,9 @@ func (e *writer) temp(prefix string) string {
 }
 
 func (e *writer) taken(name string) bool {
+	if e.fn == nil {
+		return false
+	}
 	for used := range e.fn.Names {
 		if snakeCase(used) == name || used == name {
 			return true
@@ -536,6 +560,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 				if e.fn == nil && e.sentinel(v) {
 					arg := v.Values[0].(*ast.CallExpr).Args[0]
 					out.WriteString(e.visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+				} else if d.Tok == token.VAR && e.fn == nil {
+					out.WriteString(e.staticItems(v))
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
@@ -568,12 +594,42 @@ func representable(c *types.Const) bool {
 	return true
 }
 
+func (e *writer) receiver(list []ast.Decl, i int) types.Type {
+	if i < 0 || i == len(list) {
+		return nil
+	}
+	d, ok := list[i].(*ast.FuncDecl)
+	if !ok || d.Recv == nil {
+		return nil
+	}
+	return e.Funcs[d].Sig.Recv().Type()
+}
+
+func (e *writer) opensMethods(list []ast.Decl, i int) string {
+	t := e.receiver(list, i)
+	if t == nil || types.Identical(t, e.receiver(list, i-1)) {
+		return ""
+	}
+	start, doc := list[i].Pos(), list[i].(*ast.FuncDecl).Doc
+	if doc != nil {
+		start = doc.Pos()
+	}
+	return rules.CommentMark(start) + "impl " + e.rust(t) + " {\n"
+}
+
+func (e *writer) closesMethods(list []ast.Decl, i int) string {
+	t := e.receiver(list, i)
+	if t == nil || types.Identical(t, e.receiver(list, i+1)) {
+		return ""
+	}
+	return "}\n"
+}
+
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
 	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
-		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		if e.lent[sig.Recv()] {
 			args = append(args, "&self")
 		} else {
@@ -630,8 +686,8 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		head += " -> " + tuple(results)
 	}
 	body := strings.Join(locals, "") + e.body(d.Body)
-	if sig.Recv() != nil {
-		body += "}\n"
+	if e.name(e.TypesInfo.Defs[d.Name]) == "main" && sig.Recv() == nil {
+		body = e.startFirst() + body
 	}
 	return head + " {\n" + body + "}\n"
 }

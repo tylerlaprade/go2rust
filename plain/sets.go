@@ -29,7 +29,7 @@ func (e *writer) planSet(left, right []ast.Expr) {
 		return
 	}
 	v := e.object(left[0])
-	if v == nil {
+	if v == nil || packageVariable(v) {
 		return
 	}
 	table, ok := types.Unalias(v.Type()).(*types.Map)

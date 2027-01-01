@@ -327,8 +327,12 @@ func is(t types.Type, info types.BasicInfo) bool {
 func (j *judge) statement(n ast.Node) {
 	switch n := n.(type) {
 	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
-		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
+		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.SwitchStmt:
+		for _, test := range caseTests(n) {
+			j.compareErrors(test)
+		}
 	case *ast.DeferStmt:
 		j.defers(n)
 	case *ast.GoStmt:
@@ -358,8 +362,8 @@ func (j *judge) statement(n ast.Node) {
 			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && len(n.Values) == 0 {
 				j.no(name, "a pointer starts out nil")
 			}
-			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() && !j.sentinel(n) {
-				j.no(name, "it has a package variable")
+			if _, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.outsideFunctions(n) && !j.sentinel(n) && !j.static(n, name) {
+				j.no(name, "a package variable starts in a way no rule covers")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
 				if _, unnamed := c.Type().(*types.Basic); !unnamed {
@@ -504,6 +508,7 @@ func (j *judge) expression(e ast.Expr) {
 			}
 		}
 		j.name(id)
+		j.keepsStatic(id)
 	}
 	tv := j.TypesInfo.Types[e]
 	if tv.Type != nil && !tv.IsNil() && !failure(tv.Type) && !tv.IsType() && j.errorDestination(e) {
@@ -542,7 +547,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.fillsFromInput(e) {
 			return
 		}
-		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
+		if (!j.byteValue(e.X) && !j.view(e.X) && !j.tail(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
@@ -627,7 +632,7 @@ func (j *judge) isMap(e ast.Expr) bool {
 
 func (j *judge) oneOwner(e ast.Expr) bool {
 	if view, ok := e.(*ast.SliceExpr); ok {
-		if j.rangeTail(view) {
+		if j.tail(view) {
 			return true
 		}
 		switch j.parents[e].(type) {
@@ -641,9 +646,9 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	case *ast.CompositeLit:
 		return literal && borrowedList(j.TypesInfo.TypeOf(e)) != nil
 	case *ast.SliceExpr:
-		return p.X == e && j.rangeTail(p)
+		return p.X == e && j.tail(p)
 	case *ast.ReturnStmt:
-		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
+		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)] && !packageVariable(j.object(e)))
 	case *ast.Field:
 		if len(p.Names) == 0 && borrowedList(j.TypesInfo.TypeOf(e)) != nil {
 			fields, ok := j.parents[p].(*ast.FieldList)
@@ -662,11 +667,13 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		if j.builtin(p) == "append" && p.Args[0] != e {
 			return literal
 		}
-		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
+		return j.lends(p, e) || j.joinsList(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
 		return j.grows(p) && p.Lhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+	case *ast.SelectorExpr:
+		return packageVariable(j.variable(p)) && j.oneOwner(p)
 	case *ast.ValueSpec:
-		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
+		return literal || packageVariable(j.object(e)) || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
 	return false
 }

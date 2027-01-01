@@ -59,8 +59,10 @@ func planLooks(judges []*judge) looks {
 	return plan
 }
 
+var hiddenMethods = []string{"into", "try_into"}
+
 func (j *judge) hiddenWhenLent(fn *types.Func) bool {
-	return slices.Contains([]string{"into", "try_into"}, unmarked(j.rustName(fn)))
+	return slices.Contains(hiddenMethods, unmarked(j.rustName(fn)))
 }
 
 func plainText(t types.Type) bool {
@@ -147,7 +149,7 @@ func (j *judge) onlyLooks(plan looks, id *ast.Ident) bool {
 		if v := j.parameter(p, x); v != nil {
 			return plan.lent[v]
 		}
-		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
+		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strings.Split", "strings.Join", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
 	}
 	return part
 }
@@ -218,6 +220,9 @@ func (e *writer) lentType(v *types.Var) string {
 func (e *writer) lend(c *ast.CallExpr, x ast.Expr) string {
 	if e.changesDuring(c, x) {
 		return "&" + e.value(x)
+	}
+	if v := e.variable(x); e.startUp.late[v] && !plainText(v.Type()) {
+		return "&" + e.name(v)
 	}
 	return e.ref(x)
 }

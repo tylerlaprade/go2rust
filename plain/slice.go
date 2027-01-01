@@ -200,7 +200,7 @@ func (e *writer) sliced(v *ast.SliceExpr) string {
 		part, _ := e.bytePlace(v)
 		return "&" + part
 	}
-	if e.rangeTail(v) {
+	if e.tail(v) {
 		low := ""
 		if v.Low != nil {
 			low = e.index(v.Low)

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/types"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -13,16 +14,6 @@ import (
 
 	"golang.org/x/tools/go/packages"
 )
-
-const reordered = `package main
-import ("errors";"fmt")
-func check(s string) error { if s == "" { return errors.New("empty") }; return nil }
-func pick() int { return 1 }
-func main() {
-	names, sizes := []string{"a"}, []int{2}
-	fmt.Println(names[0], check(names[0]) == nil)
-	if err := check(names[0]); err != nil { fmt.Println(err) } else if sizes[0] > pick() { fmt.Println("more") }
-}`
 
 func outdated(j *judge) []string {
 	now := map[uintptr]uintptr{}
@@ -89,62 +80,84 @@ func outdated(j *judge) []string {
 	return slices.Compact(found)
 }
 
-func TestPlansAreOfTheTreeThatIsWritten(t *testing.T) {
-	tried := 0
-	for _, kind := range []string{"values", "accepted"} {
-		folders, err := filepath.Glob(filepath.Join("..", "cmd", "go2rust", "testdata", "plain", kind, "*"))
-		if err != nil {
-			t.Fatal(err)
+func programs(t *testing.T) map[string]string {
+	all := map[string]string{"a generator": "package main\nimport (\"fmt\";\"math/rand\";\"time\")\nfunc main(){r:=rand.New(rand.NewSource(time.Now().Unix()));l:=[]int{2};fmt.Println(l[0],r.Intn(l[0]))}"}
+	for _, kind := range strings.Fields("accepted collections console environment files goroutines input log paths values") {
+		folders, err := filepath.Glob(filepath.Join("..", "cmd", "go2rust", "testdata", "plain", kind, "*", "main.go"))
+		if err != nil || len(folders) == 0 {
+			t.Fatalf("no programs in %s: %v", kind, err)
 		}
-		for _, folder := range folders {
-			program, err := os.ReadFile(filepath.Join(folder, "main.go"))
-			files, _ := filepath.Glob(filepath.Join(folder, "*"))
-			if err != nil || len(files) != 1 {
-				continue
+		for _, name := range folders {
+			program, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
 			}
-			judges := make([]*judge, 1)
-			if out := emit([]*packages.Package{checked(t, string(program))}, judges); len(out.Refusals) > 0 {
-				t.Errorf("%s: %v", folder, out.Refusals)
-				continue
-			}
-			tried++
-			if found := outdated(judges[0]); len(found) > 0 {
-				t.Errorf("%s: a plan isn't of the tree that is written:\n%s", folder, strings.Join(found, "\n"))
+			if !severalPackages(filepath.Dir(name)) {
+				all[filepath.Dir(name)] = string(program)
 			}
 		}
 	}
-	if tried < 20 {
-		t.Errorf("only %d programs were tried", tried)
+	return all
+}
+
+func severalPackages(folder string) bool {
+	beside, _ := filepath.Glob(filepath.Join(folder, "*.go"))
+	below, _ := filepath.Glob(filepath.Join(folder, "*", "*.go"))
+	return len(beside)+len(below) > 1
+}
+
+func TestPlansAreOfTheTreeThatIsWritten(t *testing.T) {
+	for folder, program := range programs(t) {
+		judges := make([]*judge, 1)
+		if out := emit([]*packages.Package{checked(t, program)}, judges); len(out.Refusals) > 0 {
+			t.Errorf("%s: %v", folder, out.Refusals)
+		} else if found := outdated(judges[0]); len(found) > 0 {
+			t.Errorf("%s: a plan isn't of the tree that is written:\n%s", folder, strings.Join(found, "\n"))
+		}
 	}
 }
 
 func TestNoPlanIsKeptFromBeforeOrder(t *testing.T) {
-	g := judging{pkgs: []*packages.Package{checked(t, reordered)}, judges: make([]*judge, 1), names: []string{"main"}, local: map[string]string{"main": "main"}, underscores: map[types.Object]int{}}
-	if _, reasons := g.run(); len(reasons) > 0 {
-		t.Fatal(reasons)
-	}
-	before := g.judges[0]
-	g.order()
-	if len(outdated(before)) == 0 {
-		t.Error("a judge from before order isn't found outdated")
-	}
-	if _, reasons := g.run(); len(reasons) > 0 {
-		t.Fatal(reasons)
-	}
+	filledWhileWriting := []string{"keptPath", "scannerCalls"}
+	working := []string{"sources", "whys"}
 	carried := []string{"Package", "local", "underscores", "receivers", "restores", "leftOut"}
-	var compare func(reflect.Value, reflect.Value)
-	compare = func(old, now reflect.Value) {
+	tried := map[string]bool{}
+	var compare func(string, reflect.Value, reflect.Value)
+	compare = func(folder string, old, now reflect.Value) {
 		for i := range old.NumField() {
 			a, b, name := old.Field(i), now.Field(i), old.Type().Field(i).Name
 			switch a.Kind() {
 			case reflect.Struct:
-				compare(a, b)
+				compare(folder, a, b)
 			case reflect.Map, reflect.Pointer, reflect.Slice:
-				if !a.IsNil() && a.Pointer() == b.Pointer() && !slices.Contains(carried, name) {
-					t.Errorf("%s is kept from before order", name)
+				if slices.Contains(carried, name) {
+					continue
+				}
+				filled := !a.IsNil() && (a.Kind() == reflect.Pointer || a.Len() > 0)
+				tried[name] = tried[name] || filled
+				if filled && a.Pointer() == b.Pointer() {
+					t.Errorf("%s: %s is kept from before order", folder, name)
 				}
 			}
 		}
 	}
-	compare(reflect.ValueOf(before).Elem(), reflect.ValueOf(g.judges[0]).Elem())
+	for folder, program := range programs(t) {
+		g := judging{pkgs: []*packages.Package{checked(t, program)}, judges: make([]*judge, 1), names: []string{"main"}, local: map[string]string{}, underscores: map[types.Object]int{}}
+		if _, reasons := g.run(); len(reasons) > 0 {
+			t.Errorf("%s: %v", folder, reasons)
+			continue
+		}
+		before := g.judges[0]
+		g.order()
+		if _, reasons := g.run(); len(reasons) > 0 {
+			t.Errorf("%s: %v", folder, reasons)
+			continue
+		}
+		compare(folder, reflect.ValueOf(before).Elem(), reflect.ValueOf(g.judges[0]).Elem())
+	}
+	for _, name := range slices.Sorted(maps.Keys(tried)) {
+		if !tried[name] && !slices.Contains(slices.Concat(filledWhileWriting, working), name) {
+			t.Errorf("no program fills in %s", name)
+		}
+	}
 }

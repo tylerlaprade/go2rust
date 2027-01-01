@@ -198,6 +198,9 @@ func (e *writer) lengthOf(x ast.Expr) string {
 	if e.isArgList(x) {
 		return e.library("env") + "::args_os().count()"
 	}
+	if c, ok := x.(*ast.CallExpr); ok && e.splits(c) {
+		return e.pieces(c, e.expr(c.Args[0])) + ".count()"
+	}
 	return e.measured(x) + ".len()"
 }
 
@@ -301,7 +304,10 @@ func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object
 		list += "[.." + e.index(scan.saved) + "]"
 	}
 	over := list
-	if !e.loans[e.object(scan.list)] {
+	switch {
+	case packageVariable(e.object(scan.list)):
+		over = list + ".iter()"
+	case !e.loans[e.object(scan.list)]:
 		over = "&" + list
 	}
 	if scan.index {

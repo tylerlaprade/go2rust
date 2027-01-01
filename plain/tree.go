@@ -28,7 +28,10 @@ func parse(rust string) ([]*node, string) {
 			space += gap
 			continue
 		}
-		t := lexeme.FindString(rust)
+		t := rawText(rust)
+		if t == "" {
+			t = lexeme.FindString(rust)
+		}
 		rust = rust[len(t):]
 		if (t == "<" || t == ">" && in.text != "<") && space != "" && strings.HasPrefix(rust, t+" ") {
 			rust = rust[1:]
