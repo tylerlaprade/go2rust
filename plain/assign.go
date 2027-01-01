@@ -145,6 +145,9 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		if scan := e.scanBinding(s); scan != "" {
 			return scan
 		}
+		if cursor := e.startsCursor(s); cursor != "" {
+			return cursor
+		}
 		return e.bind(s.Lhs, s.Rhs)
 	}
 	if len(s.Rhs) == 1 && e.builtin(s.Rhs[0]) == "append" {
@@ -204,12 +207,17 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 		}
 		place := pointee(v.X)
 		base := e.expr(place)
-		if !e.locked(place) {
+		if at := e.slotAt(place); at != nil {
+			base = e.slotMut(at)
+		} else if !e.locked(place) {
 			base, _ = e.destination(place, pre)
 		}
 		sel := e.TypesInfo.Selections[v]
 		return e.fields(base, sel.Recv(), sel.Index()), ""
 	case *ast.StarExpr:
+		if at := e.slotAt(v.X); at != nil {
+			return "*" + e.slotMut(at), ""
+		}
 		place := e.whole(v.X)
 		if e.lentWhole(v) && e.holding(v).form == reference {
 			return "*" + place, ""
@@ -245,7 +253,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 		return "let _ = " + right + ";\n"
 	}
-	if e.valueFirst(x, op, operand) {
+	if slot := e.slotAt(x); (slot == nil || e.throughMap(slot.X) || len(e.changesWithin(operand)) > 0) && e.valueFirst(x, op, operand) {
 		name := e.temp("value")
 		defer e.keep(operand, name)()
 		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
@@ -258,6 +266,12 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.kept(operand) != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)
+	}
+	if slot := e.slotAt(x); slot != nil && !e.throughMap(slot.X) && len(e.changesWithin(operand)) == 0 {
+		return put(e.expr(slot.X), e.value(slot.Index), right)
+	}
+	if grown := e.extendSlot(x, op, operand); grown != "" {
+		return grown
 	}
 	if grown := e.extend(x, op, operand); grown != "" {
 		return grown
@@ -283,6 +297,9 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 			return place + " " + op.String() + " " + right + ";\n"
 		}
 		old := place
+		if key == "" && e.inSlot(x) != nil {
+			old = e.expr(x)
+		}
 		if key != "" {
 			copy := "copied"
 			if e.needsClone(t) {

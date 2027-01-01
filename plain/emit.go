@@ -68,13 +68,17 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			if tv.Type == nil || tv.IsType() {
 				continue
 			}
-			t := types.Unalias(tv.Type)
-			if p, ok := t.(*types.Pointer); ok {
-				t = types.Unalias(p.Elem())
+			own := types.Unalias(tv.Type)
+			if p, ok := own.(*types.Pointer); ok {
+				own = types.Unalias(p.Elem())
 			}
-			if named, ok := t.(*types.Named); ok && named.Obj().Pkg() != nil && named.Obj().Pkg() != pkg.Types && local[named.Obj().Pkg().Path()] != "" {
+			_, literal := expr.(*ast.CompositeLit)
+			for _, named := range namedWithin(tv.Type) {
+				if named.Obj().Pkg() == nil || named.Obj().Pkg() == pkg.Types || local[named.Obj().Pkg().Path()] == "" {
+					continue
+				}
 				visible[named.Obj()] = true
-				if _, ok := expr.(*ast.CompositeLit); ok {
+				if literal && own == types.Type(named) {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
 							visible[field], made[field] = true, true
@@ -507,6 +511,18 @@ func bareNumber(v constant.Value, t types.Type) string {
 	}
 	text := strings.TrimSuffix(strings.TrimPrefix(literal(v, t), "("), ")")
 	return strings.TrimSuffix(strings.TrimSuffix(text, "f64"), "f32")
+}
+
+func namedWithin(t types.Type) []*types.Named {
+	switch v := types.Unalias(t).(type) {
+	case *types.Named:
+		return []*types.Named{v}
+	case *types.Map:
+		return append(namedWithin(v.Key()), namedWithin(v.Elem())...)
+	case interface{ Elem() types.Type }:
+		return namedWithin(v.Elem())
+	}
+	return nil
 }
 
 func (e *writer) visibility(obj types.Object) string {

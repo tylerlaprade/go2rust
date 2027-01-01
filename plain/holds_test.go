@@ -61,7 +61,7 @@ func TestListsThatCouldBeShared(t *testing.T) {
 		`func (t *tally) use() { t.seen = append(t.seen, fmt.Sprintf("%d", t.add("x"))) }`:               "no rule covers this append",
 		`func (t *tally) use() { p := &t.rows[0][0]; *p = 1 }`:                                           "it uses &",
 		`func (t *tally) use() { all := map[string][]int{}; all["a"] = append(all["a"], 1) }`:            "no rule covers",
-		`type kept struct { all map[string]int }; func (t *tally) use() { k := kept{}; k.all["a"] = 1 }`: "no rule covers",
+		`type kept struct { all map[string]int }; func (t *tally) use() { k := kept{}; k.all["a"] = 1 }`: "made without its map",
 	} {
 		out := Emit(checked(t, tally+source))
 		found := false

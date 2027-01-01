@@ -123,6 +123,7 @@ func (j *judge) checkLending(c *ast.CallExpr) {
 			}
 		}
 	}
+	j.lendsSlots(c, all)
 	j.lendsLists(c)
 	if !slices.Contains(j.heldFirst(c), true) {
 		return
@@ -237,6 +238,12 @@ func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	place := pointee(x)
 	if e.holding(place).form == reference || e.loans[e.object(place)] {
 		return e.expr(place)
+	}
+	if at := e.slotAt(place); at != nil && e.mutable[to] {
+		return e.slotMut(at)
+	}
+	if e.mutable[to] && e.throughMap(place) {
+		return e.reference(to) + e.changedPlace(place)
 	}
 	return e.reference(to) + e.expr(place)
 }

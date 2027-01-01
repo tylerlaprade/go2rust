@@ -254,6 +254,9 @@ func (e *writer) expr(x ast.Expr) string {
 		if e.view(v.X) {
 			return e.expr(v.X) + "[" + e.index(v.Index) + "].get()"
 		}
+		if e.slotAt(v) != nil {
+			return e.expr(v.X) + "[" + e.ref(v.Index) + "]"
+		}
 		if m, ok := e.typ(v.X).Underlying().(*types.Map); ok {
 			copy := "copied"
 			if e.needsClone(m.Elem()) {
@@ -344,6 +347,12 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		if tested := e.provenChain(v); tested != "" {
 			return tested
+		}
+		if at := e.slotAt(besideNil(e.TypesInfo, v)); at != nil {
+			if v.Op == token.EQL {
+				return "(!" + e.membership(at) + ")"
+			}
+			return e.membership(at)
 		}
 		if e.sharedPointer(e.typ(v.X)) || e.sharedPointer(e.typ(v.Y)) {
 			return e.comparePointers(v)
@@ -495,7 +504,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 			}
 			items = append(items, e.name(field)+": "+val)
 		}
-		if len(items) < left && len(e.ownLinks(t)) > 0 {
+		if len(items) < left && len(e.ownLinks(t))+len(e.ownBranches(t)) > 0 {
 			items = e.everyField(t, items)
 		}
 		if len(items) < left {

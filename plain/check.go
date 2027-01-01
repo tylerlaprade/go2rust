@@ -129,6 +129,7 @@ func (j *judge) plan() {
 	j.planPresence()
 	j.checkSharing()
 	j.planLoans()
+	j.checkOwnedMaps()
 	j.planSlices()
 	if j.Name == "main" && j.Types.Scope().Lookup("main") == nil {
 		j.no(j.Syntax[0], "the program has no main function")
@@ -330,7 +331,7 @@ func (j *judge) many(t types.Type) bool {
 	case *types.Map:
 		key, unnamed := t.Key().(*types.Basic)
 		_, one := t.Elem().Underlying().(*types.Basic)
-		return unnamed && one && j.simple(t.Elem()) && key.Info()&(types.IsString|types.IsInteger|types.IsBoolean) != 0 && key.Kind() != types.Uintptr
+		return unnamed && (one && j.simple(t.Elem()) || j.ownsRecords(t)) && key.Info()&(types.IsString|types.IsInteger|types.IsBoolean) != 0 && key.Kind() != types.Uintptr
 	}
 	return false
 }
@@ -734,6 +735,9 @@ func (j *judge) expression(e ast.Expr) {
 	default:
 		j.no(e, fmt.Sprintf("no rule covers %T", e))
 	}
+	if list, ok := e.(*ast.CompositeLit); ok && j.leftNil(list) {
+		j.no(e, "a record is made without its map, which stays nil")
+	}
 	t := tv.Type
 	if index, ok := e.(*ast.IndexExpr); ok && j.isMap(index.X) {
 		t = j.TypesInfo.TypeOf(index.X).Underlying().(*types.Map).Elem()
@@ -804,9 +808,9 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
 	case *ast.CompositeLit:
-		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) && j.fillsField(e))
+		return (borrowedList(j.TypesInfo.TypeOf(e)) != nil || j.fillsField(e)) && (literal || j.returnsList(e) && j.fillsField(e))
 	case *ast.KeyValueExpr:
-		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && j.freshList(e) && j.fillsField(e)
+		return j.freshList(e) && j.fillsField(e)
 	case *ast.SliceExpr:
 		return p.X == e && (j.rangeTail(p) || j.leavesOutLast(p))
 	case *ast.UnaryExpr:

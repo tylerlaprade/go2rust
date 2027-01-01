@@ -24,6 +24,14 @@ func (e *writer) statements(list []ast.Stmt) string {
 		s := list[i]
 		b.WriteString(rules.CommentMark(s.Pos()))
 		if assign, ok := s.(*ast.AssignStmt); ok {
+			if k := e.lookups[assign]; k != nil {
+				b.WriteString(e.lookupStatement(k) + rules.TrailingMark(assign.Pos(), assign.End()))
+				if k.test != nil {
+					b.WriteString(rules.TrailingMark(k.test.Pos(), k.test.End()))
+					i++
+				}
+				continue
+			}
 			if i+1 < len(list) {
 				if loop, ok := list[i+1].(*ast.ForStmt); ok {
 					if e.scansOnly(assign, loop) {
@@ -341,6 +349,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if e.guards[v] != nil {
 			return e.guard(v)
 		}
+		if k := e.lookups[v]; k != nil {
+			return e.lookupStatement(k)
+		}
 		_, scanned := e.scanTests[v]
 		_, changed := e.fileTests[v]
 		if scanned || changed {
@@ -502,11 +513,16 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			}
 		}
 	case *types.Map:
+		changes := false
 		bind := func(x ast.Expr, part string, typ types.Type) string {
 			if part == "_" {
 				return part
 			}
 			name := unchanging(part)
+			if item := e.variable(x); e.found[item] != nil {
+				changes = e.mutable[item]
+				return name
+			}
 			if !e.needsClone(typ) {
 				if e.changesPart(v.Body, e.object(x)) {
 					initial += "let " + surelyMut + name + " = *" + name + ";\n"
@@ -524,7 +540,16 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		key, value := bind(v.Key, k, t.Key()), bind(v.Value, a, t.Elem())
 		pattern = tuple([]string{key, value})
 		over = e.contents(v.X, s)
+		if changes {
+			s = e.changedMap(v.X)
+			over = "&mut " + s
+		}
 		switch {
+		case changes && e.picksEntry(v):
+			e.no(v, "a loop that can stop early changes the records of its map")
+		case changes && k == "_":
+			pattern = value
+			over = s + ".values_mut()"
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
 			e.random = true
