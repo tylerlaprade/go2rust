@@ -1,0 +1,835 @@
+4462 of 5640 programs are translated. The others are refused:
+
+compare pointers
+	a pointer leads into something no rule follows
+		address in a list
+	it uses &
+		local; value parameter; value receiver; list item; item at a loop's index; loop value; array item; row item; field; field of a shared record; field of a receiver; field of a list item; embedded; embedded in a shared record
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+test for nil
+	a method tests whether its receiver is nil
+		pointer receiver
+	a pointer leads into something no rule follows
+		address in a list
+	it uses &
+		local; value parameter; value receiver; list item; item at a loop's index; loop value; array item; row item; field; field of a shared record; field of a receiver; field of a list item; embedded; embedded in a shared record
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+put the value in a map
+	a pointer leads into something no rule follows; no rule covers the type map[string]badge
+		address in a list
+	no rule covers the type map[string]badge
+		local; made pointer; returned pointer; shared pointer; address of a local; pointer parameter; value parameter; pointer receiver; value receiver; list item; item of a list of pointers; item at a loop's index; pointer at a loop's index; loop value; loop pointer; loop pointer tested for nil; loop pointer that can be nil; array item; row item; map value; field; pointer field; field of a shared record; pointer field of a shared record; field of a receiver; pointer field of a receiver; field of a list item; embedded; embedded in a shared record; tested for nil; left when nil; may be nil; nil; field tested for nil; field of a receiver tested for nil; address in a field; returned value; pointer from a call
+
+loop over a field's text
+	a loop goes through text kept inside something else
+		local; made pointer; returned pointer; shared pointer; address of a local; pointer parameter; value parameter; pointer receiver; value receiver; list item; item of a list of pointers; item at a loop's index; pointer at a loop's index; loop value; loop pointer; loop pointer tested for nil; loop pointer that can be nil; array item; row item; field; pointer field; field of a shared record; pointer field of a shared record; field of a receiver; pointer field of a receiver; field of a list item; embedded; embedded in a shared record; tested for nil; left when nil; may be nil; nil; field tested for nil; field of a receiver tested for nil; address in a field; returned value; pointer from a call
+	a loop goes through text kept inside something else; a pointer leads into something no rule follows
+		address in a list
+	a loop goes through text kept inside something else; no rule covers the type map[string]badge
+		map value
+
+join a call that changes it
+	a list is changed by a call that its own assignment waits for; one part of this reads a record that another part changes
+		row item (only when nothing is shared)
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call; one part of this reads a record that another part changes
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method loud on badge
+		map value; returned value
+	one part of this reads a record that another part changes
+		local (only when nothing is shared); made pointer (only when nothing is shared); returned pointer (only when nothing is shared); pointer parameter (only when nothing is shared); value parameter (only when nothing is shared); pointer receiver (only when nothing is shared); value receiver (only when nothing is shared); list item (only when nothing is shared); item at a loop's index (only when nothing is shared); loop value (only when nothing is shared); array item (only when nothing is shared); field (only when nothing is shared); field of a receiver (only when nothing is shared); field of a list item (only when nothing is shared); embedded (only when nothing is shared)
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+add to a map at a field that the call changes
+	a map is updated at a key found by a call or another place
+		local; made pointer; returned pointer; shared pointer; address of a local; pointer parameter; value parameter; pointer receiver; value receiver; list item; item of a list of pointers; item at a loop's index; pointer at a loop's index; loop value; loop pointer; loop pointer tested for nil; loop pointer that can be nil; array item; row item; field; pointer field; field of a shared record (only when others are shared); pointer field of a shared record; field of a receiver; pointer field of a receiver; field of a list item; embedded; embedded in a shared record (only when others are shared); tested for nil; left when nil; field tested for nil; field of a receiver tested for nil; address in a field; pointer from a call
+	a map is updated at a key found by a call or another place; a method is called on a pointer that may be nil
+		may be nil; nil
+	a map is updated at a key found by a call or another place; a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a map is updated at a key found by a call or another place; a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+compare with a call that changes it
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call; one part of this reads a record that another part changes
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+	one part of this reads a record that another part changes
+		local (only when nothing is shared); made pointer (only when nothing is shared); returned pointer (only when nothing is shared); pointer parameter (only when nothing is shared); value parameter (only when nothing is shared); pointer receiver (only when nothing is shared); value receiver (only when nothing is shared); list item (only when nothing is shared); item at a loop's index (only when nothing is shared); loop value (only when nothing is shared); array item (only when nothing is shared); row item (only when nothing is shared); field (only when nothing is shared); field of a receiver (only when nothing is shared); field of a list item (only when nothing is shared); embedded (only when nothing is shared)
+
+set two fields together
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a method is called on a pointer that may be nil; a parallel assignment can write through a saved address
+		may be nil; nil
+	a parallel assignment can write through a saved address
+		local (only when others are shared); made pointer (only when others are shared); returned pointer (only when others are shared); shared pointer; address of a local; pointer parameter (only when others are shared); value parameter (only when others are shared); pointer receiver (only when others are shared); value receiver (only when others are shared); list item (only when others are shared); item of a list of pointers; item at a loop's index (only when others are shared); pointer at a loop's index; loop value (only when others are shared); loop pointer; loop pointer tested for nil; loop pointer that can be nil; array item (only when others are shared); row item (only when others are shared); field (only when others are shared); pointer field; field of a shared record (only when others are shared); pointer field of a shared record; field of a receiver (only when others are shared); pointer field of a receiver; field of a list item (only when others are shared); embedded (only when others are shared); embedded in a shared record (only when others are shared); tested for nil; left when nil; field tested for nil; field of a receiver tested for nil; address in a field; pointer from a call (only when others are shared)
+	a parallel assignment can write through a saved address; a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a parallel assignment can write through a saved address; a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].name in map
+		map value
+	not Go: cannot assign to value().name (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+print a field beside a change
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call; one part of this reads a record that another part changes
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+	one part of this reads a record that another part changes
+		local (only when nothing is shared); made pointer (only when nothing is shared); returned pointer (only when nothing is shared); pointer parameter (only when nothing is shared); value parameter (only when nothing is shared); pointer receiver (only when nothing is shared); value receiver (only when nothing is shared); list item (only when nothing is shared); item at a loop's index (only when nothing is shared); loop value (only when nothing is shared); array item (only when nothing is shared); row item (only when nothing is shared); field (only when nothing is shared); field of a receiver (only when nothing is shared); field of a list item (only when nothing is shared); embedded (only when nothing is shared)
+
+print trimmed text beside a change
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call; one part of this reads a record that another part changes
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+	one part of this reads a record that another part changes
+		local (only when nothing is shared); made pointer (only when nothing is shared); returned pointer (only when nothing is shared); pointer parameter (only when nothing is shared); value parameter (only when nothing is shared); pointer receiver (only when nothing is shared); value receiver (only when nothing is shared); list item (only when nothing is shared); item at a loop's index (only when nothing is shared); loop value (only when nothing is shared); array item (only when nothing is shared); row item (only when nothing is shared); field (only when nothing is shared); field of a receiver (only when nothing is shared); field of a list item (only when nothing is shared); embedded (only when nothing is shared)
+
+get the pointer back
+	a function returns the address of something inside a record it wasn't lent, or was lent several
+		field; field of a shared record; field of a receiver; embedded; embedded in a shared record; address in a field
+	a function returns the address of something inside a record it wasn't lent, or was lent several; a pointer leads into something no rule follows
+		list item; item at a loop's index; array item; row item; field of a list item; address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+	the address of a parameter, result or loop variable is kept
+		value parameter; value receiver; loop value
+
+put the pointer in a list
+	a pointer leads into something no rule follows
+		list item; item at a loop's index; array item; row item; field of a list item; address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+	the address of a parameter, result or loop variable is kept
+		value parameter; value receiver; loop value
+
+append the pointer
+	a pointer leads into something no rule follows
+		list item; item at a loop's index; array item; row item; field of a list item; address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+	the address of a parameter, result or loop variable is kept
+		value parameter; value receiver; loop value
+
+put the pointer in a record
+	a pointer leads into something no rule follows; the address of something inside a record is kept in another
+		address in a list
+	it uses &; the address of something inside a record is kept in another
+		list item; item at a loop's index; array item; row item; field; field of a shared record; field of a receiver; field of a list item; embedded; embedded in a shared record
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+	the address of a parameter, result or loop variable is kept
+		value parameter; value receiver; loop value
+	the address of something inside a record is kept in another
+		address in a field
+
+loop up to a field
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+	not Go: declared and not used: i
+		item at a loop's index; pointer at a loop's index
+
+assign from a method that changes it
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].count in map
+		map value
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+assign from a call that changes it
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].count in map
+		map value
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+add a call that changes it
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+divide by a call that changes it
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+replace from a call that changes it
+	a list is changed by a call that its own assignment waits for
+		row item (only when nothing is shared)
+	a part of a shared record is changed by a call; a part of a shared record is lent
+		field of a shared record (only when nothing is shared)
+	a part of a shared record is changed by a call; a part of a shared record is lent; a record inside a shared one is replaced
+		embedded in a shared record (only when nothing is shared)
+	a part of a shared record is lent; a record inside a shared one is replaced; it uses &
+		embedded in a shared record (only when others are shared)
+	a part of a shared record is lent; it uses &
+		field of a shared record (only when others are shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to value() (neither addressable nor a map index expression)
+		returned value
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+read a field
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+set a field
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].count in map
+		map value
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+add to a field
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].count in map
+		map value
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+copy, then change the copy
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+copy, then change the original
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].count in map
+		map value
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+declare a copy
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+replace
+	a pointer leads into something no rule follows
+		address in a list
+	a record inside a shared one is replaced
+		embedded in a shared record
+	no rule covers the type map[string]badge
+		map value
+	not Go: cannot assign to value() (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+replace with a copy
+	a pointer leads into something no rule follows
+		address in a list
+	a record inside a shared one is replaced
+		embedded in a shared record
+	no rule covers the type map[string]badge
+		map value
+	not Go: cannot assign to value() (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+compare with a literal
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+compare with a variable
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+switch on text
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+switch on a number
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+call a value method
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+call a value method that changes its copy
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+call a changing method
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+call a reading method
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method peek on badge
+		map value; returned value
+
+call a changing method twice
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+call Clone
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method Clone on badge
+		map value; returned value
+
+call Borrow
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method Borrow on badge
+		map value; returned value
+
+call Into
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+call Eq
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method Eq on badge
+		map value; returned value
+
+call Drop
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method Drop on badge
+		map value; returned value
+
+call Default
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+pass the value
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+pass the pointer to read
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+pass the pointer to change
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+pass both
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+get the value back
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+put the value in a list
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+append the value
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+put the value in a record
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+append a call that changes it
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+set a map at a field that the call changes
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+set a map at a number that the call changes
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+set a list at a field that the call changes
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+set an array at a field that the call changes
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+set a list and a number together
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+join text
+	a pointer leads into something no rule follows
+		address in a list
+	no rule covers the type map[string]badge
+		map value
+
+join text onto a field
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot assign to struct field all["a"].name in map
+		map value
+	not Go: cannot assign to value().name (neither addressable nor a map index expression)
+		returned value
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared)
+
+pass trimmed text to a changing method
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method note on badge
+		map value; returned value
+
+pass trimmed text beside the pointer
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+pass a field beside the pointer
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value
+
+add a change to a field read first
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+test a field, then change it
+	a method is called on a pointer that may be nil
+		may be nil; nil
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); embedded in a shared record (only when nothing is shared)
+	a pointer leads into something no rule follows
+		address in a list
+	not Go: cannot call pointer method bump on badge
+		map value; returned value
+
+text: measure
+	a text type with methods is used as plain text, kind
+		every way to hold it
+
+text: set a map at it
+	a map is updated at a key found by a call or another place
+		fixed field; fixed field of a shared record; fixed list item; fixed item of a record's list; fixed map value; built field; built field of a shared record; built list item; built item of a record's list; built map value
+
+text: replace
+	a method replaces the text it is called on
+		built receiver
+	not Go: cannot assign to red (neither addressable nor a map index expression)
+		constant
+	not Go: declared and not used: k
+		fixed loop value; built loop value
+
+list: loop over and change the list
+	a borrowed list is changed; a loop changes what it goes through
+		list parameter; loop row
+	a list or map inside a shared record is changed; a loop changes what it goes through; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a loop changes what it goes through
+		list local; list from a call; list field; list field of a receiver; row
+
+list: pass to change
+	a borrowed list is changed
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a borrowed list is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	not Go: cannot use all (variable of type [2]string) as []string value in argument to mark
+		array
+
+list: pass and return
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	not Go: cannot use all (variable of type [2]string) as []string value in argument to same
+		array
+
+list: share
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: test for nil
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	not Go: invalid operation: all == nil (mismatched types [2]string and untyped nil)
+		array
+
+list: set to nil
+	a borrowed list is reassigned; a list or map is passed, copied or kept
+		list parameter; loop row
+	a list or map inside a shared record is changed; a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept
+		list local; list from a call; list field; list field of a receiver
+	a list or map is passed, copied or kept; a row is replaced by a list that could be shared
+		row
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	not Go: cannot use nil as [2]string value in assignment
+		array
+
+list: put in a record
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	not Go: cannot use all (variable of type [2]string) as []string value in struct literal
+		array
+
+list: put in a list
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	not Go: cannot use all (variable of type [2]string) as []string value in array or slice literal
+		array
+
+list: set an item
+	a borrowed list is changed
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: join onto an item
+	a borrowed list is changed
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: join two items
+	a borrowed list is changed
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: swap two items
+	a borrowed list is changed
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: append
+	a borrowed list is reassigned
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string; no rule covers this append
+		list in a map
+	not Go: invalid append: argument must be a slice; have all (variable of type [2]string)
+		array
+
+list: append its own item
+	a borrowed list is reassigned
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; a row is replaced by a list that could be shared; no rule covers this append
+		row
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string; no rule covers this append
+		list in a map
+	not Go: invalid append: argument must be a slice; have all (variable of type [2]string)
+		array
+
+list: copy an item, then change it
+	a borrowed list is changed
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+
+list: loop over
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+
+list: loop over and change the item
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+
+list: read
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+
+list: pass to read
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+	not Go: cannot use all (variable of type [2]string) as []string value in argument to count
+		array
+
+list: compare an item
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+
+list: switch on an item
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed
+		list field of a shared record
+
+told
+	a function returns the address of something inside a record it wasn't lent, or was lent several
+		a promoted method keeps its receiver
+	a list or map is passed, copied or kept; no rule covers this append
+		an item appended that its list makes; an item appended that its owner counts
+	a loop changes what it goes through
+		a loop's list changed by its own call
+	a part of a shared record is changed by a call
+		a method changes part of a shared

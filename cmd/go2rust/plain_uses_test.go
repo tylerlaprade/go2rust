@@ -1,0 +1,638 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"maps"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
+	"testing"
+
+	"golang.org/x/tools/go/packages"
+
+	"go2rust/plain"
+)
+
+var updateUses = flag.Bool("update-uses", false, "write the uses a plain program refuses")
+
+type holder struct{ name, program, field, value, pointer string }
+
+type heldUse struct{ name, body string }
+
+type heldCase struct{ name, use, source string }
+
+type caseResult struct{ wrong, refused string }
+
+var (
+	usesWord    = regexp.MustCompile(`\w+`)
+	usesMark    = regexp.MustCompile(`/\*\x01.*?\*/`)
+	usesPackage = regexp.MustCompile(`(?m)^package main$`)
+	usesMain    = regexp.MustCompile(`(?m)^func main\(\)`)
+	usesCase    = regexp.MustCompile(`case_\d+`)
+	usesFolder  = regexp.MustCompile(`held/case_\d+\.`)
+	usesRust    = regexp.MustCompile(`(?m)^fn main\(\)`)
+)
+
+var recordParts = map[string]string{
+	"badge":   "type badge struct {\n\tname  string\n\tcount int\n}",
+	"box":     "type box struct {\n\tb badge\n\tn int\n}",
+	"link":    "type link struct {\n\tb *badge\n\tn int\n}",
+	"outer":   "type outer struct {\n\tbadge\n\tn int\n}",
+	"size":    "func (b badge) size() int { return len(b.name) + b.count }",
+	"spend":   "func (b badge) spend() int { b.count -= 3; return b.count }",
+	"bump":    "func (b *badge) bump() int { b.count++; b.name += \"!\"; return b.count }",
+	"peek":    "func (b *badge) peek() int { return b.count * 10 }",
+	"note":    "func (b *badge) note(s string) { b.count += len(s) }",
+	"Clone":   "func (b *badge) Clone() *badge { return &badge{b.name, b.count} }",
+	"Borrow":  "func (b *badge) Borrow() int { b.count += 50; return b.count }",
+	"Into":    "func (b badge) Into() int { return b.count + 60 }",
+	"Eq":      "func (b *badge) Eq(c *badge) bool { return b.count == c.count }",
+	"Drop":    "func (b *badge) Drop() { b.count = 0 }",
+	"Default": "func (b badge) Default() int { return 70 + b.count }",
+	"taken":   "func taken(b badge) int { b.count += 100; return b.count }",
+	"look":    "func look(b *badge) int { return b.count + 1 }",
+	"grow":    "func grow(b *badge) int { b.count += 7; b.name += \"+\"; return b.count }",
+	"shout":   "func shout(b *badge) int { s := b.name + \"!\"; return len(s) }",
+	"both":    "func both(b badge, c *badge) int { c.count += 5; return b.count }",
+	"words":   "func words(s string, b *badge) string { b.name = \"new\"; return s }",
+	"give":    "func give(b badge) badge { return b }",
+	"keep":    "func keep(b *badge) *badge { return b }",
+	"find":    "func find(n int) *badge { if n > 0 { return &badge{\"a\", n} }; return nil }",
+	"fresh":   "func fresh() *badge { return &badge{\"a\", 1} }",
+	"value":   "func value() badge { return badge{\"a\", 1} }",
+	"loud":    "func (b *badge) loud() string { b.name += \"^\"; return b.name }",
+	"stir":    "func stir() { one := &badge{\"s\", 1}; two := one; two.count = 2; two.name = \"t\"; fmt.Println(one.name, one.count) }",
+}
+
+var recordHolders = []holder{
+	{"local", "func main() {\n\tb := badge{\"a\", 1}\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "b", "&b"},
+	{"made pointer", "func main() {\n\tb := &badge{\"a\", 1}\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"returned pointer", "func main() {\n\tb := fresh()\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"shared pointer", "func main() {\n\tb := &badge{\"a\", 1}\n\tother := b\n\tBODY\n\tfmt.Println(b.name, b.count, other.name, other.count)\n}", "b", "*b", "b"},
+	{"address of a local", "func main() {\n\tx := badge{\"a\", 1}\n\tb := &x\n\tBODY\n\tfmt.Println(b.name, b.count, x.name, x.count)\n}", "b", "*b", "b"},
+	{"pointer parameter", "func use(b *badge) {\n\tBODY\n}\n\nfunc main() {\n\tx := badge{\"a\", 1}\n\tuse(&x)\n\tfmt.Println(x.name, x.count)\n}", "b", "*b", "b"},
+	{"value parameter", "func use(b badge) {\n\tBODY\n\tfmt.Println(b.name, b.count)\n}\n\nfunc main() {\n\tx := badge{\"a\", 1}\n\tuse(x)\n\tfmt.Println(x.name, x.count)\n}", "b", "b", "&b"},
+	{"pointer receiver", "func (b *badge) use() {\n\tBODY\n}\n\nfunc main() {\n\tx := badge{\"a\", 1}\n\tx.use()\n\tfmt.Println(x.name, x.count)\n}", "b", "*b", "b"},
+	{"value receiver", "func (b badge) use() {\n\tBODY\n\tfmt.Println(b.name, b.count)\n}\n\nfunc main() {\n\tx := badge{\"a\", 1}\n\tx.use()\n\tfmt.Println(x.name, x.count)\n}", "b", "b", "&b"},
+	{"list item", "func main() {\n\tall := []badge{{\"a\", 1}, {\"b\", 2}}\n\tBODY\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "all[0]", "all[0]", "&all[0]"},
+	{"item of a list of pointers", "func main() {\n\tall := []*badge{{\"a\", 1}, {\"b\", 2}}\n\tBODY\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "all[0]", "*all[0]", "all[0]"},
+	{"item at a loop's index", "func main() {\n\tall := []badge{{\"a\", 1}, {\"b\", 2}}\n\tfor i := range all {\n\t\tBODY\n\t}\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "all[i]", "all[i]", "&all[i]"},
+	{"pointer at a loop's index", "func main() {\n\tall := []*badge{{\"a\", 1}, {\"b\", 2}}\n\tfor i := range all {\n\t\tBODY\n\t}\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "all[i]", "*all[i]", "all[i]"},
+	{"loop value", "func main() {\n\tall := []badge{{\"a\", 1}, {\"b\", 2}}\n\tfor _, b := range all {\n\t\tBODY\n\t\tfmt.Println(b.count)\n\t}\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "b", "b", "&b"},
+	{"loop pointer", "func main() {\n\tall := []*badge{{\"a\", 1}, {\"b\", 2}}\n\tfor _, b := range all {\n\t\tBODY\n\t\tfmt.Println(b.count)\n\t}\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "b", "*b", "b"},
+	{"loop pointer tested for nil", "func main() {\n\tall := []*badge{{\"a\", 1}, {\"b\", 2}}\n\tfor _, b := range all {\n\t\tif b != nil {\n\t\t\tBODY\n\t\t}\n\t}\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "b", "*b", "b"},
+	{"loop pointer that can be nil", "func main() {\n\tall := []*badge{{\"a\", 1}, nil}\n\tfor _, b := range all {\n\t\tif b == nil {\n\t\t\tcontinue\n\t\t}\n\t\tBODY\n\t}\n\tfmt.Println(all[0].name, all[0].count)\n}", "b", "*b", "b"},
+	{"array item", "func main() {\n\tall := [2]badge{{\"a\", 1}}\n\tBODY\n\tfmt.Println(all[0].name, all[0].count, all[1].count)\n}", "all[0]", "all[0]", "&all[0]"},
+	{"row item", "func main() {\n\tall := [][]badge{{{\"a\", 1}}}\n\tBODY\n\tfmt.Println(all[0][0].name, all[0][0].count)\n}", "all[0][0]", "all[0][0]", "&all[0][0]"},
+	{"map value", "func main() {\n\tall := map[string]badge{\"a\": {\"a\", 1}}\n\tBODY\n\tfmt.Println(all[\"a\"].name, all[\"a\"].count)\n}", "all[\"a\"]", "all[\"a\"]", "&all[\"a\"]"},
+	{"field", "func main() {\n\tr := box{badge{\"a\", 1}, 0}\n\tBODY\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "r.b", "&r.b"},
+	{"pointer field", "func main() {\n\tr := link{&badge{\"a\", 1}, 0}\n\tBODY\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "*r.b", "r.b"},
+	{"field of a shared record", "func main() {\n\tr := &box{badge{\"a\", 1}, 0}\n\tother := r\n\tBODY\n\tfmt.Println(r.b.name, r.b.count, other.b.count)\n}", "r.b", "r.b", "&r.b"},
+	{"pointer field of a shared record", "func main() {\n\tr := &link{&badge{\"a\", 1}, 0}\n\tother := r\n\tBODY\n\tfmt.Println(r.b.name, r.b.count, other.b.count)\n}", "r.b", "*r.b", "r.b"},
+	{"field of a receiver", "func (r *box) use() {\n\tBODY\n}\n\nfunc main() {\n\tr := box{badge{\"a\", 1}, 0}\n\tr.use()\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "r.b", "&r.b"},
+	{"pointer field of a receiver", "func (r *link) use() {\n\tBODY\n}\n\nfunc main() {\n\tr := link{&badge{\"a\", 1}, 0}\n\tr.use()\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "*r.b", "r.b"},
+	{"field of a list item", "func main() {\n\tall := []box{{badge{\"a\", 1}, 0}}\n\tBODY\n\tfmt.Println(all[0].b.name, all[0].b.count)\n}", "all[0].b", "all[0].b", "&all[0].b"},
+	{"embedded", "func main() {\n\to := outer{badge{\"a\", 1}, 0}\n\tBODY\n\tfmt.Println(o.name, o.count)\n}", "o", "o.badge", "&o.badge"},
+	{"embedded in a shared record", "func main() {\n\to := &outer{badge{\"a\", 1}, 0}\n\tother := o\n\tBODY\n\tfmt.Println(o.name, o.count, other.count)\n}", "o", "o.badge", "&o.badge"},
+	{"tested for nil", "func main() {\n\tb := find(1)\n\tif b != nil {\n\t\tBODY\n\t}\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"left when nil", "func main() {\n\tb := find(1)\n\tif b == nil {\n\t\treturn\n\t}\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"may be nil", "func main() {\n\tb := find(1)\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"nil", "func main() {\n\tb := find(0)\n\tBODY\n\tfmt.Println(b.name, b.count)\n}", "b", "*b", "b"},
+	{"field tested for nil", "func main() {\n\tr := link{find(1), 0}\n\tif r.b != nil {\n\t\tBODY\n\t}\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "*r.b", "r.b"},
+	{"field of a receiver tested for nil", "func (r *link) use() {\n\tif r.b != nil {\n\t\tBODY\n\t}\n}\n\nfunc main() {\n\tr := link{find(1), 0}\n\tr.use()\n\tfmt.Println(r.b.name, r.b.count)\n}", "r.b", "*r.b", "r.b"},
+	{"address in a list", "func main() {\n\tall := []badge{{\"a\", 1}, {\"b\", 2}}\n\tb := &all[0]\n\tBODY\n\tfmt.Println(all[0].name, all[0].count, b.count)\n}", "b", "*b", "b"},
+	{"address in a field", "func main() {\n\tr := box{badge{\"a\", 1}, 0}\n\tb := &r.b\n\tBODY\n\tfmt.Println(r.b.name, r.b.count, b.count)\n}", "b", "*b", "b"},
+	{"returned value", "func main() {\n\tBODY\n\tfmt.Println(\"end\")\n}", "value()", "value()", "&value()"},
+	{"pointer from a call", "func main() {\n\tBODY\n\tfmt.Println(\"end\")\n}", "fresh()", "*fresh()", "fresh()"},
+}
+
+var recordUses = []heldUse{
+	{"read a field", `fmt.Println(FIELD.name, FIELD.count)`},
+	{"set a field", `FIELD.count = 5; FIELD.name = "set"`},
+	{"add to a field", `FIELD.count += 2; FIELD.count++; FIELD.name += "?"`},
+	{"copy, then change the copy", `c := VALUE; c.count = 9; c.name = "c"; fmt.Println(c.name, c.count)`},
+	{"copy, then change the original", `c := VALUE; FIELD.count = 3; FIELD.name = "o"; fmt.Println(c.name, c.count)`},
+	{"declare a copy", `var c badge = VALUE; c.count++; fmt.Println(c.count)`},
+	{"replace", `VALUE = badge{"z", 8}`},
+	{"replace with a copy", `c := badge{"z", 8}; VALUE = c; c.count = 1; fmt.Println(c.count)`},
+	{"compare with a literal", `fmt.Println(VALUE == badge{"a", 1}, VALUE != badge{"a", 1})`},
+	{"compare with a variable", `c := badge{"a", 1}; fmt.Println(VALUE == c, c != VALUE)`},
+	{"compare pointers", `c := &badge{"a", 1}; fmt.Println(POINTER == c, POINTER == POINTER)`},
+	{"test for nil", `fmt.Println(POINTER == nil, POINTER != nil)`},
+	{"switch on text", `switch FIELD.name { case "a": fmt.Println("one"); case "b", "c": fmt.Println("two"); default: fmt.Println("none") }`},
+	{"switch on a number", `switch FIELD.count { case 1: fmt.Println("one"); default: fmt.Println("more") }`},
+	{"call a value method", `fmt.Println(FIELD.size())`},
+	{"call a value method that changes its copy", `fmt.Println(FIELD.spend())`},
+	{"call a changing method", `fmt.Println(FIELD.bump())`},
+	{"call a reading method", `fmt.Println(FIELD.peek())`},
+	{"call a changing method twice", `FIELD.bump(); FIELD.bump()`},
+	{"call Clone", `c := FIELD.Clone(); c.count = 6; fmt.Println(c.name, c.count)`},
+	{"call Borrow", `fmt.Println(FIELD.Borrow())`},
+	{"call Into", `fmt.Println(FIELD.Into())`},
+	{"call Eq", `fmt.Println(FIELD.Eq(POINTER))`},
+	{"call Drop", `FIELD.Drop()`},
+	{"call Default", `fmt.Println(FIELD.Default())`},
+	{"pass the value", `fmt.Println(taken(VALUE))`},
+	{"pass the pointer to read", `fmt.Println(look(POINTER), shout(POINTER))`},
+	{"pass the pointer to change", `fmt.Println(grow(POINTER))`},
+	{"pass both", `fmt.Println(both(VALUE, POINTER))`},
+	{"get the value back", `c := give(VALUE); c.count = 6; fmt.Println(c.count)`},
+	{"get the pointer back", `c := keep(POINTER); c.count = 6; fmt.Println(c.name)`},
+	{"put the value in a list", `l := []badge{VALUE}; l[0].count = 6; fmt.Println(l[0].name, l[0].count)`},
+	{"put the pointer in a list", `l := []*badge{POINTER}; l[0].count = 6; fmt.Println(l[0].name)`},
+	{"append the value", `var l []badge; l = append(l, VALUE); l[0].count = 6; fmt.Println(l[0].name, l[0].count)`},
+	{"append the pointer", `var l []*badge; l = append(l, POINTER); l[0].count = 6; fmt.Println(l[0].name)`},
+	{"put the value in a map", `m := map[string]badge{"k": VALUE}; fmt.Println(m["k"].count)`},
+	{"put the value in a record", `s := box{VALUE, 1}; s.b.count = 6; fmt.Println(s.b.name, s.b.count)`},
+	{"put the pointer in a record", `s := link{POINTER, 1}; s.b.count = 6; fmt.Println(s.b.name)`},
+	{"loop up to a field", `for i := 0; i < FIELD.count; i++ { fmt.Println(i) }`},
+	{"loop over a field's text", `for _, c := range FIELD.name { fmt.Println(c) }`},
+	{"assign from a method that changes it", `FIELD.count = FIELD.bump() + 1`},
+	{"assign from a call that changes it", `FIELD.count = grow(POINTER) + 1`},
+	{"add a call that changes it", `FIELD.count += FIELD.bump()`},
+	{"divide by a call that changes it", `FIELD.count /= FIELD.bump()`},
+	{"join a call that changes it", `FIELD.name += FIELD.loud()`},
+	{"append a call that changes it", `l := []int{}; l = append(l, FIELD.bump(), FIELD.count); fmt.Println(l[0], l[1])`},
+	{"add to a map at a field that the call changes", `m := map[int]int{1: 1, 2: 2}; m[FIELD.count] += FIELD.bump(); fmt.Println(m[1], m[2])`},
+	{"compare with a call that changes it", `fmt.Println(FIELD.count == FIELD.bump(), FIELD.name == FIELD.loud())`},
+	{"replace from a call that changes it", `VALUE = badge{"r", grow(POINTER)}`},
+	{"set a map at a field that the call changes", `m := map[string]int{}; m[FIELD.name] = FIELD.bump(); fmt.Println(m["a"], m["a!"])`},
+	{"set a map at a number that the call changes", `m := map[int]int{}; m[FIELD.count] = FIELD.bump(); fmt.Println(m[1], m[2])`},
+	{"set a list at a field that the call changes", `l := []int{0, 0, 0, 0}; l[FIELD.count] = FIELD.bump(); fmt.Println(l[0], l[1], l[2], l[3])`},
+	{"set an array at a field that the call changes", `var l [4]int; l[FIELD.count] = FIELD.bump(); fmt.Println(l[0], l[1], l[2], l[3])`},
+	{"set a list and a number together", `l := []int{0, 0, 0, 0}; n := 0; l[FIELD.count], n = 7, FIELD.bump(); fmt.Println(l[1], l[2], n)`},
+	{"set two fields together", `FIELD.name, FIELD.count = "q", FIELD.bump()`},
+	{"join text", `s := FIELD.name + "!"; fmt.Println(s)`},
+	{"join text onto a field", `FIELD.name = FIELD.name + "x" + "!"`},
+	{"print a field beside a change", `fmt.Println(FIELD.name, FIELD.count, FIELD.bump())`},
+	{"print trimmed text beside a change", `fmt.Println(strings.TrimSpace(FIELD.name), FIELD.bump())`},
+	{"pass trimmed text to a changing method", `FIELD.note(strings.TrimSpace(FIELD.name))`},
+	{"pass trimmed text beside the pointer", `fmt.Println(words(strings.TrimSpace(FIELD.name), POINTER))`},
+	{"pass a field beside the pointer", `fmt.Println(words(FIELD.name, POINTER))`},
+	{"add a change to a field read first", `n := FIELD.count + FIELD.bump(); fmt.Println(n)`},
+	{"test a field, then change it", `if FIELD.count > 0 && FIELD.bump() > 1 { fmt.Println(FIELD.name) }`},
+}
+
+var textParts = map[string]string{
+	"kind":  "type kind string",
+	"red":   "const red, blue = kind(\"red\"), kind(\"blue\")",
+	"blue":  "const red, blue = kind(\"red\"), kind(\"blue\")",
+	"bag":   "type bag struct {\n\tk kind\n\tn int\n}",
+	"sack":  "type sack struct{ kinds []kind }",
+	"text":  "func (k kind) text() string { return string(k) }",
+	"short": "func (k kind) short() bool { return k == \"red\" }",
+	"Into":  "func (k kind) Into() string { return \"into \" + string(k) }",
+	"Clone": "func (k kind) Clone() string { return \"clone \" + string(k) }",
+	"pass":  "func pass(k kind) kind { return k }",
+	"plain": "func plain(s string) int { return len(s) }",
+	"made":  "func made(s string) kind { return kind(s + \"d\") }",
+}
+
+func textHolders() []holder {
+	var all []holder
+	for _, from := range []struct{ name, value string }{{"fixed", `kind("red")`}, {"built", `made("re")`}} {
+		v := from.value
+		all = append(all,
+			holder{from.name + " local", "func main() {\n\tk := " + v + "\n\tBODY\n\tfmt.Println(k.text())\n}", "", "k", ""},
+			holder{from.name + " parameter", "func use(k kind) {\n\tBODY\n}\n\nfunc main() {\n\tk := " + v + "\n\tuse(k)\n\tfmt.Println(k.text())\n}", "", "k", ""},
+			holder{from.name + " receiver", "func (k kind) use() {\n\tBODY\n}\n\nfunc main() {\n\tk := " + v + "\n\tk.use()\n\tfmt.Println(k.text())\n}", "", "k", ""},
+			holder{from.name + " field", "func main() {\n\tb := bag{" + v + ", 1}\n\tBODY\n\tfmt.Println(b.k.text())\n}", "", "b.k", ""},
+			holder{from.name + " field of a shared record", "func main() {\n\tb := &bag{" + v + ", 1}\n\tother := b\n\tother.k = \"blue\"\n\tBODY\n\tfmt.Println(b.k.text())\n}", "", "b.k", ""},
+			holder{from.name + " list item", "func main() {\n\tall := []kind{" + v + ", \"blue\"}\n\tBODY\n\tfmt.Println(all[0].text())\n}", "", "all[0]", ""},
+			holder{from.name + " loop value", "func main() {\n\tall := []kind{" + v + ", \"blue\"}\n\tfor _, k := range all {\n\t\tBODY\n\t}\n\tfmt.Println(all[0].text())\n}", "", "k", ""},
+			holder{from.name + " item of a record's list", "func main() {\n\ts := sack{[]kind{" + v + "}}\n\tBODY\n\tfmt.Println(s.kinds[0].text())\n}", "", "s.kinds[0]", ""},
+			holder{from.name + " map value", "func main() {\n\tall := map[string]kind{\"a\": " + v + "}\n\tBODY\n\tfmt.Println(all[\"a\"].text(), all[\"z\"].text())\n}", "", "all[\"a\"]", ""},
+		)
+	}
+	return append(all, holder{"constant", "func main() {\n\tBODY\n\tfmt.Println(blue.text())\n}", "", "red", ""})
+}
+
+var textUses = []heldUse{
+	{"switch", `switch VALUE { case red: fmt.Println(1); case blue: fmt.Println(2); default: fmt.Println(3) }`},
+	{"switch with one case", `switch VALUE { case red: fmt.Println(1) }`},
+	{"compare with a constant", `fmt.Println(VALUE == red, VALUE != blue, red == VALUE)`},
+	{"compare with a literal", `if VALUE == "red" { fmt.Println("yes") }`},
+	{"compare with empty text", `fmt.Println(VALUE == "", len(string(VALUE)))`},
+	{"measure", `fmt.Println(len(VALUE))`},
+	{"call a method", `fmt.Println(VALUE.text(), VALUE.short())`},
+	{"call Into", `fmt.Println(VALUE.Into())`},
+	{"call Clone", `fmt.Println(VALUE.Clone())`},
+	{"print as text", `fmt.Println(string(VALUE))`},
+	{"copy", `c := VALUE; c = "other"; fmt.Println(c.text())`},
+	{"replace", `VALUE = "new"`},
+	{"pass and return", `fmt.Println(pass(VALUE).text())`},
+	{"pass as text", `fmt.Println(plain(string(VALUE)))`},
+	{"trim", `fmt.Println(strings.TrimSpace(string(VALUE)))`},
+	{"test its start", `fmt.Println(strings.HasPrefix("reds", string(VALUE)))`},
+	{"join", `joined := string(VALUE) + "!"; fmt.Println(joined)`},
+	{"use as a map key", `m := map[string]int{"red": 4}; fmt.Println(m[string(VALUE)])`},
+	{"set a map at it", `m := map[string]int{}; m[string(VALUE)]++; fmt.Println(m["red"])`},
+	{"put in a list", `l := []kind{VALUE, "x"}; l[1] = VALUE; fmt.Println(l[1].text())`},
+	{"fill a made list", `l := make([]kind, 2); l[1] = VALUE; fmt.Println(l[0].text(), l[1].text())`},
+	{"compare records that hold it", `fmt.Println(bag{VALUE, 1} == bag{"red", 1})`},
+}
+
+var listParts = map[string]string{
+	"shelf": "type shelf struct{ all []string }",
+	"count": "func count(all []string) int { return len(all) }",
+	"mark":  "func mark(all []string) { all[0] = \"m\" }",
+	"same":  "func same(all []string) []string { return all }",
+	"list":  "func list() []string { return []string{\"a\", \"b\"} }",
+}
+
+var listHolders = []holder{
+	{"list local", "func main() {\n\tall := []string{\"a\", \"b\"}\n\tBODY\n\tfmt.Println(len(all), all[0])\n}", "", "all", ""},
+	{"list from a call", "func main() {\n\tall := list()\n\tBODY\n\tfmt.Println(len(all), all[0])\n}", "", "all", ""},
+	{"list parameter", "func use(all []string) {\n\tBODY\n}\n\nfunc main() {\n\tall := []string{\"a\", \"b\"}\n\tuse(all)\n\tfmt.Println(len(all), all[0])\n}", "", "all", ""},
+	{"list field", "func main() {\n\th := shelf{[]string{\"a\", \"b\"}}\n\tBODY\n\tfmt.Println(len(h.all), h.all[0])\n}", "", "h.all", ""},
+	{"list field of a receiver", "func (h *shelf) use() {\n\tBODY\n}\n\nfunc main() {\n\th := shelf{[]string{\"a\", \"b\"}}\n\th.use()\n\tfmt.Println(len(h.all), h.all[0])\n}", "", "h.all", ""},
+	{"list field of a shared record", "func main() {\n\th := &shelf{[]string{\"a\", \"b\"}}\n\tother := h\n\tBODY\n\tfmt.Println(len(h.all), other.all[0])\n}", "", "h.all", ""},
+	{"row", "func main() {\n\trows := [][]string{{\"a\", \"b\"}}\n\tBODY\n\tfmt.Println(len(rows[0]), rows[0][0])\n}", "", "rows[0]", ""},
+	{"loop row", "func main() {\n\trows := [][]string{{\"a\", \"b\"}}\n\tfor _, row := range rows {\n\t\tBODY\n\t}\n\tfmt.Println(len(rows[0]), rows[0][0])\n}", "", "row", ""},
+	{"list in a map", "func main() {\n\tall := map[string][]string{\"k\": {\"a\", \"b\"}}\n\tBODY\n\tfmt.Println(len(all[\"k\"]), all[\"k\"][0])\n}", "", "all[\"k\"]", ""},
+	{"array", "func main() {\n\tall := [2]string{\"a\", \"b\"}\n\tBODY\n\tfmt.Println(len(all), all[0])\n}", "", "all", ""},
+}
+
+var listUses = []heldUse{
+	{"loop over", `for i, x := range VALUE { fmt.Println(i, x) }`},
+	{"loop over and change the item", `for _, x := range VALUE { x += "!"; fmt.Println(x) }`},
+	{"loop over and change the list", `for i, x := range VALUE { VALUE[1] = "n"; fmt.Println(i, x) }`},
+	{"read", `fmt.Println(VALUE[0], VALUE[len(VALUE)-1])`},
+	{"set an item", `VALUE[1] = "c"; fmt.Println(VALUE[1])`},
+	{"join onto an item", `VALUE[1] += "c"; fmt.Println(VALUE[1])`},
+	{"join two items", `VALUE[0] = VALUE[1] + VALUE[0]`},
+	{"swap two items", `VALUE[0], VALUE[1] = VALUE[1], VALUE[0]`},
+	{"append", `VALUE = append(VALUE, "z"); fmt.Println(VALUE[2])`},
+	{"append its own item", `VALUE = append(VALUE, VALUE[0]); fmt.Println(VALUE[2])`},
+	{"pass to read", `fmt.Println(count(VALUE))`},
+	{"pass to change", `mark(VALUE)`},
+	{"pass and return", `fmt.Println(len(same(VALUE)))`},
+	{"share", `c := VALUE; c[0] = "q"; fmt.Println(len(c))`},
+	{"test for nil", `fmt.Println(VALUE == nil)`},
+	{"set to nil", `VALUE = nil; fmt.Println(len(VALUE))`},
+	{"put in a record", `s := shelf{VALUE}; fmt.Println(s.all[0])`},
+	{"put in a list", `l := [][]string{VALUE}; fmt.Println(l[0][1])`},
+	{"copy an item, then change it", `x := VALUE[0]; VALUE[0] = "w"; fmt.Println(x)`},
+	{"compare an item", `fmt.Println(VALUE[0] == "a", VALUE[0] != VALUE[1])`},
+	{"switch on an item", `switch VALUE[1] { case "b": fmt.Println("yes"); default: fmt.Println("no") }`},
+}
+
+var toldPrograms = map[string]string{
+	"zero records in an array literal":       "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := [3]holder{{p}}\n\tfmt.Println(hs[1].b == hs[2].b, hs[0].b.count)\n}",
+	"zero records in a keyed list":           "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := []holder{2: {p}}\n\tfmt.Println(hs[0].b == hs[1].b, hs[2].b.count)\n}",
+	"a zero pointer in an array is used":     "type badge struct{ count int }\ntype holder struct{ b *badge }\n\nfunc main() {\n\tp := &badge{1}\n\ths := [3]holder{{p}}\n\tfmt.Println(hs[1].b.count)\n}",
+	"zero linked records in an array":        "type node struct {\n\tn    int\n\tnext *node\n}\n\nfunc main() {\n\tall := [2]node{}\n\tall[0].next = &node{n: 3}\n\tfmt.Println(all[0].next.n, all[1].n)\n}",
+	"a store finds its record after":         "type badge struct{ count int }\ntype room struct{ b *badge }\n\nfunc swap(r *room) int { r.b = &badge{}; return 7 }\n\nfunc main() {\n\tx := &room{&badge{}}\n\ty := x\n\told := x.b\n\ty.b.count = swap(x)\n\tfmt.Println(old.count, x.b.count)\n}",
+	"a store through nil runs its value":     "type badge struct{ count int }\n\nfunc next() int { fmt.Println(\"next\"); return 1 }\n\nfunc find(n int) *badge { if n > 0 { return &badge{} }; return nil }\n\nfunc main() {\n\tb := find(0)\n\tb.count = next()\n}",
+	"a field's record set from its owner":    "type badge struct{ count int }\ntype game struct {\n\tcur *badge\n\tn   int\n}\n\nfunc (g *game) next() int { g.n++; return g.n }\n\nfunc (g *game) play() { g.cur.count = g.next() }\n\nfunc main() {\n\tg := game{cur: &badge{}}\n\tg.play()\n\tfmt.Println(g.cur.count, g.n)\n}",
+	"a tested field and its owner":           "type badge struct{ count int }\ntype game struct {\n\tlast *badge\n\tn    int\n}\n\nfunc (g *game) next() int { g.n++; return g.n }\n\nfunc (g *game) play() {\n\tif g.last != nil {\n\t\tg.next()\n\t\tfmt.Println(g.last.count)\n\t}\n}\n\nfunc main() {\n\tg := game{last: &badge{3}}\n\tg.play()\n\tg.last = nil\n\tg.play()\n\tfmt.Println(g.n)\n}",
+	"a method changes part of a shared":      "type pos struct{ x int }\n\nfunc (p *pos) step() { p.x++ }\n\ntype unit struct{ at pos }\n\nfunc main() {\n\tunits := []*unit{{}}\n\tunits[0].at.step()\n\tfmt.Println(units[0].at.x)\n}",
+	"lists with and without nil":             "type badge struct{ count int }\n\nfunc total(all []*badge) int {\n\tn := 0\n\tfor _, b := range all {\n\t\tif b != nil {\n\t\t\tn += b.count\n\t\t}\n\t}\n\treturn n\n}\n\nfunc main() {\n\tfmt.Println(total([]*badge{{1}, nil}), total([]*badge{{2}, {3}}))\n}",
+	"a second result tested for nil":         "type badge struct{ count int }\n\nfunc get() (*badge, bool) { return &badge{4}, true }\n\nfunc main() {\n\tb, ok := get()\n\tif ok && b != nil {\n\t\tfmt.Println(b.count)\n\t}\n}",
+	"a promoted method keeps its receiver":   "type badge struct{ count int }\n\nfunc (b *badge) keep() *badge { return b }\n\ntype outer struct {\n\tbadge\n\tn int\n}\n\nfunc main() {\n\to := &outer{}\n\tk := o.keep()\n\tk.count = 4\n\tfmt.Println(o.count)\n}",
+	"a record with a nil list":               "type bag struct{ seen []string }\n\nfunc main() {\n\tb := bag{seen: nil}\n\tfmt.Println(len(b.seen))\n\tb.seen = append(b.seen, \"x\")\n\tfmt.Println(len(b.seen))\n}",
+	"converted text passed during a change":  "type kind string\n\nfunc (k kind) text() string { return string(k) }\n\ntype badge struct {\n\tkind kind\n\tat   int\n}\n\nfunc (b *badge) note(s string) { b.at += len(s) }\n\nfunc made(s string) kind { return kind(s + \"d\") }\n\nfunc main() {\n\tb := badge{made(\"re\"), 0}\n\tb.note(string(b.kind))\n\tfmt.Println(b.kind.text(), b.at)\n}",
+	"a loop's list changed by its own call":  "type badge struct{ count int }\n\nfunc (b *badge) bump() { b.count++ }\n\nfunc main() {\n\tall := []badge{{1}, {2}}\n\tfor _, b := range all {\n\t\tall[0].bump()\n\t\tall[1].bump()\n\t\tfmt.Println(b.count)\n\t}\n}",
+	"an item appended that its owner counts": "type pile struct {\n\tall []int\n\tn   int\n}\n\nfunc (p *pile) next() int { p.n++; return p.n }\n\nfunc main() {\n\tp := pile{}\n\tp.all = append(p.all, p.next())\n\tp.all = append(p.all, p.n, p.next())\n\tfmt.Println(len(p.all), p.all[0], p.all[1], p.all[2])\n}",
+	"an item appended that its list makes":   "type pile struct{ all []int }\n\nfunc (p *pile) next() int { p.all = append(p.all, 7); return len(p.all) }\n\nfunc main() {\n\tp := pile{}\n\tp.all = append(p.all, p.next())\n\tfmt.Println(len(p.all), p.all[0])\n}",
+	"rows with a nil list":                   "func main() {\n\trows := [][]int{nil, {1}}\n\trows = append(rows, nil)\n\tfmt.Println(len(rows), len(rows[0]), len(rows[1]), len(rows[2]))\n}",
+	"records compared in a loop":             "type person struct {\n\tname string\n\tage  int\n}\n\nfunc main() {\n\tpeople := []person{{\"a\", 1}, {\"b\", 2}}\n\tb := person{\"b\", 2}\n\tfor _, c := range people {\n\t\tif c == b {\n\t\t\tfmt.Println(c.name)\n\t\t}\n\t}\n}",
+	"an array at an index the call moves":    "type ring struct {\n\tfixed [3]int\n\tat    int\n}\n\nfunc (r *ring) step() int { r.at++; return r.at }\n\nfunc turn(r *ring) { (*r).fixed[(*r).at] = r.step() }\n\nfunc main() {\n\tr := ring{}\n\tturn(&r)\n\tfmt.Println(r.fixed[0], r.fixed[1], r.fixed[2])\n}",
+}
+
+func heldCases() []heldCase {
+	var all []heldCase
+	add := func(name, use, program string, parts map[string]string) {
+		used := map[string]bool{}
+		text := program
+		for grown := true; grown; {
+			grown = false
+			for _, word := range usesWord.FindAllString(text, -1) {
+				part := parts[word]
+				if part != "" && !used[part] {
+					used[part], grown = true, true
+					text += "\n\n" + part
+				}
+			}
+		}
+		imports := "import \"fmt\"\n"
+		if strings.Contains(text, "strings.") {
+			imports = "import (\n\t\"fmt\"\n\t\"strings\"\n)\n"
+		}
+		all = append(all, heldCase{name, use, "package main\n\n" + imports + "\n" + text + "\n"})
+	}
+	fill := func(h holder, use heldUse) string {
+		body := strings.NewReplacer("FIELD", h.field, "VALUE", h.value, "POINTER", h.pointer).Replace(use.body)
+		body = strings.ReplaceAll(body, "(*b).", "b.")
+		return strings.Replace(h.program, "BODY", body, 1)
+	}
+	for _, h := range recordHolders {
+		for _, use := range recordUses {
+			program := fill(h, use)
+			add(h.name, use.name, program, recordParts)
+			add(h.name+", others shared", use.name, strings.Replace(program, "func main() {\n", "func main() {\n\tstir()\n", 1), recordParts)
+		}
+	}
+	for _, h := range textHolders() {
+		for _, use := range textUses {
+			add(h.name, "text: "+use.name, fill(h, use), textParts)
+		}
+	}
+	for _, h := range listHolders {
+		for _, use := range listUses {
+			add(h.name, "list: "+use.name, fill(h, use), listParts)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(toldPrograms)) {
+		add(name, "told", toldPrograms[name], nil)
+	}
+	return all
+}
+
+type ending struct {
+	prints string
+	well   bool
+}
+
+func runsEveryCase(t *testing.T, path string) map[string]ending {
+	t.Helper()
+	out, err := exec.Command(path).Output()
+	if err != nil {
+		t.Errorf("%s stopped early: %v", filepath.Base(path), err)
+	}
+	endings := map[string]ending{}
+	for _, one := range strings.Split(string(out), "\x1e")[1:] {
+		name, rest, _ := strings.Cut(one, "\n")
+		prints, well, _ := strings.Cut(rest, "\x1f")
+		endings[name] = ending{prints, well == "true\n"}
+	}
+	return endings
+}
+
+func TestPlainUsesOfWhatIsHeld(t *testing.T) {
+	cases := heldCases()
+	results := make([]caseResult, len(cases))
+	ids := make([]string, len(cases))
+	files := map[string]string{"go.mod": "module held\n\ngo 1.27\n"}
+	for i, one := range cases {
+		ids[i] = fmt.Sprintf("case_%d", i)
+		files[ids[i]+"/main.go"] = one.source
+	}
+	loaded, err := packages.Load(loadConfig(packages.LoadAllSyntax, writeModule(t, files), runtime.GOOS+"/"+runtime.GOARCH, buildFlags{}), "./...")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byPath := map[string]*packages.Package{}
+	for _, p := range loaded {
+		byPath[p.PkgPath] = p
+	}
+
+	rust := t.TempDir()
+	accepted := make([]bool, len(cases))
+	for i := range cases {
+		p := byPath["held/"+ids[i]]
+		if p == nil {
+			t.Fatalf("%s isn't loaded", ids[i])
+		}
+		if len(p.Errors) > 0 {
+			results[i].refused = "not Go: " + p.Errors[0].Msg
+			continue
+		}
+		results[i].refused, results[i].wrong = translatedInto(filepath.Join(rust, ids[i]), p)
+		accepted[i] = results[i].refused == "" && results[i].wrong == ""
+	}
+	compareHeld(t, rust, files, ids, accepted, results)
+
+	type fault struct{ use, summary string }
+	wrong := map[fault][]int{}
+	var faults []fault
+	for i, r := range results {
+		if r.wrong == "" {
+			continue
+		}
+		summary, _, _ := strings.Cut(r.wrong, "\n")
+		one := fault{cases[i].use, summary}
+		if wrong[one] == nil {
+			faults = append(faults, one)
+		}
+		wrong[one] = append(wrong[one], i)
+	}
+	for _, one := range faults {
+		var holders []string
+		for _, i := range wrong[one] {
+			holders = append(holders, cases[i].name)
+		}
+		i := wrong[one][0]
+		t.Errorf("%s goes wrong for %d: %s\n%s\n%s", one.use, len(holders), strings.Join(holders, "; "), cases[i].source, results[i].wrong)
+	}
+	if got := refusedUses(cases, results); got != refusedBefore(t) {
+		if *updateUses {
+			if err := os.WriteFile(refusedUsesFile, []byte(got), 0600); err != nil {
+				t.Fatal(err)
+			}
+			return
+		}
+		t.Errorf("the refused uses changed. Read them, then run this test with -update-uses:\n%s", got)
+	}
+}
+
+const refusedUsesFile = "testdata/plain_uses_refused.txt"
+
+func refusedBefore(t *testing.T) string {
+	t.Helper()
+	text, err := os.ReadFile(refusedUsesFile)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(text), "\r\n", "\n")
+}
+
+func refusedUses(cases []heldCase, results []caseResult) string {
+	ran := 0
+	tried := map[string]int{}
+	byUse := map[string]map[string][]string{}
+	var uses []string
+	for i, one := range cases {
+		tried[one.use]++
+		if results[i].refused == "" {
+			ran++
+			continue
+		}
+		if byUse[one.use] == nil {
+			byUse[one.use] = map[string][]string{}
+			uses = append(uses, one.use)
+		}
+		byUse[one.use][results[i].refused] = append(byUse[one.use][results[i].refused], one.name)
+	}
+	var out strings.Builder
+	fmt.Fprintf(&out, "%d of %d programs are translated. The others are refused:\n", ran, len(cases))
+	for _, use := range uses {
+		fmt.Fprintf(&out, "\n%s\n", use)
+		for _, why := range slices.Sorted(maps.Keys(byUse[use])) {
+			everywhere := len(byUse[use][why]) == tried[use]
+			if !strings.Contains(use, ": ") && use != "told" {
+				byUse[use][why] = heldBothWays(byUse[use][why])
+			}
+			names := strings.Join(byUse[use][why], "; ")
+			if everywhere {
+				names = "every way to hold it"
+			}
+			fmt.Fprintf(&out, "\t%s\n\t\t%s\n", why, names)
+		}
+	}
+	return out.String()
+}
+
+func heldBothWays(names []string) []string {
+	const shared = ", others shared"
+	var short []string
+	for _, name := range names {
+		alone, others := strings.CutSuffix(name, shared)
+		switch {
+		case !others && slices.Contains(names, name+shared):
+			short = append(short, name)
+		case !others:
+			short = append(short, name+" (only when nothing is shared)")
+		case !slices.Contains(names, alone):
+			short = append(short, alone+" (only when others are shared)")
+		}
+	}
+	return short
+}
+
+func translatedInto(folder string, p *packages.Package) (refused, wrong string) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			wrong = fmt.Sprint("the translator panics: ", failure)
+		}
+	}()
+	out := plain.Emit(p)
+	if len(out.Refusals) > 0 {
+		var reasons []string
+		for _, r := range out.Refusals {
+			reasons = append(reasons, usesFolder.ReplaceAllString(r.Reason, ""))
+		}
+		slices.Sort(reasons)
+		return strings.Join(slices.Compact(reasons), "; "), ""
+	}
+	files := maps.Clone(out.Helpers)
+	if files == nil {
+		files = map[string]string{}
+	}
+	for _, file := range out.Files {
+		files[file.Module+".rs"] += usesMark.ReplaceAllString(file.Rust, "")
+	}
+	for name, text := range files {
+		if err := writeBelow(folder, name, []byte(text)); err != nil {
+			return "", err.Error()
+		}
+	}
+	return "", ""
+}
+
+func compareHeld(t *testing.T, rust string, files map[string]string, ids []string, accepted []bool, results []caseResult) {
+	t.Helper()
+	for i, id := range ids {
+		if !accepted[i] {
+			continue
+		}
+		path := filepath.Join(rust, id, "main.rs")
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, usesRust.ReplaceAll(text, []byte("pub fn main()")), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rustBinary := filepath.Join(rust, "in-rust.exe")
+	for !compiledTogether(t, rust, rustBinary, ids, accepted, results) {
+	}
+
+	goRun := map[string]string{"go.mod": files["go.mod"]}
+	goImports, goCalls := "", ""
+	for i, id := range ids {
+		if !accepted[i] {
+			continue
+		}
+		source := usesPackage.ReplaceAllString(files[id+"/main.go"], "package "+id)
+		goRun[id+"/main.go"] = usesMain.ReplaceAllString(source, "func Main()")
+		goImports += "\t\"held/" + id + "\"\n"
+		goCalls += fmt.Sprintf("\trun(%q, %s.Main)\n", id, id)
+	}
+	goRun["main.go"] = "package main\n\nimport (\n\t\"fmt\"\n" + goImports + ")\n\nfunc run(name string, use func()) {\n\tfmt.Printf(\"\\x1e%s\\n\", name)\n\tdefer func() { fmt.Printf(\"\\x1f%t\\n\", recover() == nil) }()\n\tuse()\n}\n\nfunc main() {\n" + goCalls + "}\n"
+	goBinary := filepath.Join(t.TempDir(), "in-go.exe")
+	build := exec.Command("go", "build", "-p", "2", "-o", goBinary, ".")
+	build.Dir = writeModule(t, goRun)
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	inGo, inRust := runsEveryCase(t, goBinary), runsEveryCase(t, rustBinary)
+	for i, id := range ids {
+		if !accepted[i] {
+			continue
+		}
+		want, ran := inGo[id]
+		got, alsoRan := inRust[id]
+		if !ran || !alsoRan || got != want {
+			results[i].wrong = fmt.Sprintf("Go prints %q and ends well: %t. Rust prints %q and ends well: %t.", want.prints, want.well, got.prints, got.well)
+		}
+	}
+}
+
+func compiledTogether(t *testing.T, rust, binary string, ids []string, accepted []bool, results []caseResult) bool {
+	t.Helper()
+	modules, calls := "", ""
+	number := map[string]int{}
+	for i, id := range ids {
+		if accepted[i] {
+			number[id] = i
+			modules += fmt.Sprintf("#[path = \"%s/main.rs\"]\nmod %s;\n", id, id)
+			calls += fmt.Sprintf("    run(%q, %s::main);\n", id, id)
+		}
+	}
+	top := filepath.Join(rust, "main.rs")
+	if err := os.WriteFile(top, []byte(modules+"fn run(name: &str, held: fn()) {\n    println!(\"\\u{1e}{name}\");\n    let ended = std::panic::catch_unwind(held).is_ok();\n    println!(\"\\u{1f}{ended}\");\n}\n\nfn main() {\n    std::panic::set_hook(Box::new(|_| {}));\n"+calls+"}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	build := exec.Command("rustc", "--edition=2024", "--cap-lints=allow", "--error-format=json", "-Ccodegen-units=2", "-o", binary, top)
+	var messages bytes.Buffer
+	build.Stderr = &messages
+	failure := build.Run()
+	if failure == nil {
+		return true
+	}
+	found := false
+	for line := range strings.Lines(messages.String()) {
+		var message struct {
+			Level, Rendered string
+			Spans           []struct {
+				Name string `json:"file_name"`
+			}
+		}
+		if err := json.Unmarshal([]byte(line), &message); err != nil || message.Level != "error" {
+			continue
+		}
+		for _, span := range message.Spans {
+			i, known := number[usesCase.FindString(span.Name)]
+			if known {
+				found, accepted[i] = true, false
+				if !strings.Contains(results[i].wrong, message.Rendered) {
+					results[i].wrong += message.Rendered
+				}
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("%v\n%s", failure, messages.String())
+	}
+	return false
+}
