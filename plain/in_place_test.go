@@ -19,5 +19,5 @@ import "fmt"
 type grid struct{ rows [][]int; at int }
 func (g *grid) swap() { g.rows[g.at][0], g.rows[g.at][1] = g.rows[g.at][1], g.rows[g.at][0] }
 func main() { g := grid{rows: [][]int{{1, 2}}}; g.swap(); fmt.Println(g.rows[0][0]) }`))
-	refusedOnce(t, out, "a list is changed through a copy of it")
+	refusedOnce(t, out, "a list or map is passed, copied or kept")
 }

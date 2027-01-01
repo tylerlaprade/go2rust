@@ -78,3 +78,21 @@ pub(super) fn atoi(text: &str) -> (isize, Option<Failure>) {
     (value, Some(wrap(&prefix, Some(cause))))
 }
 `
+
+const boxedAtoi = `
+pub(super) fn atoi(text: &str) -> Result<isize, Box<dyn std::error::Error>> {
+    let negative = text.starts_with('-');
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    let limit = isize::MAX as usize + usize::from(negative);
+    let problem = match digits.parse::<usize>() {
+        _ if digits.starts_with('+') => "invalid syntax",
+        Ok(n) if n <= limit => {
+            let n = n as isize;
+            return Ok(if negative { n.wrapping_neg() } else { n });
+        }
+        Err(e) if e.kind() != &std::num::IntErrorKind::PosOverflow => "invalid syntax",
+        Ok(_) | Err(_) => "value out of range",
+    };
+    Err(format!("strconv.Atoi: parsing {text:?}: {problem}").into())
+}
+`

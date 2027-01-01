@@ -40,7 +40,7 @@ import (
 )
 
 // Package rewrites the function bodies of a type-checked package.
-func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
+func Package(info *types.Info, pkg *types.Package, files []*ast.File, settled map[types.Object]bool) {
 	f := facts.Compute(info, files)
 	for _, file := range files {
 		for _, d := range file.Decls {
@@ -49,7 +49,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 				if d.Body == nil {
 					continue
 				}
-				p := newPass(info, pkg, f.Shapes, d)
+				p := newPass(info, pkg, f.Shapes, settled, d)
 				var sig *types.Signature
 				if obj, ok := info.Defs[d.Name].(*types.Func); ok {
 					sig = obj.Type().(*types.Signature)
@@ -58,7 +58,7 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 			case *ast.GenDecl:
 				for _, spec := range d.Specs {
 					if vs, ok := spec.(*ast.ValueSpec); ok && d.Tok == token.VAR {
-						newPass(info, pkg, f.Shapes, vs).packageVars(vs)
+						newPass(info, pkg, f.Shapes, settled, vs).packageVars(vs)
 					}
 				}
 			}
@@ -66,8 +66,8 @@ func Package(info *types.Info, pkg *types.Package, files []*ast.File) {
 	}
 }
 
-func newPass(info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, in ast.Node) *pass {
-	p := &pass{info: info, pkg: pkg, shapes: shapes, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
+func newPass(info *types.Info, pkg *types.Package, shapes map[*types.Var]facts.Shape, settled map[types.Object]bool, in ast.Node) *pass {
+	p := &pass{info: info, pkg: pkg, shapes: shapes, settled: settled, names: map[string]bool{}, gotos: map[string]bool{}, wrappers: map[*ast.BlockStmt]bool{}, fn: in, captured: map[*types.Var]bool{}}
 	p.capture(in)
 	ast.Inspect(in, func(n ast.Node) bool {
 		switch n := n.(type) {
@@ -189,9 +189,10 @@ func (p *pass) packageVars(vs *ast.ValueSpec) {
 }
 
 type pass struct {
-	info   *types.Info
-	pkg    *types.Package
-	shapes map[*types.Var]facts.Shape
+	info    *types.Info
+	pkg     *types.Package
+	shapes  map[*types.Var]facts.Shape
+	settled map[types.Object]bool
 	// sig is the signature of the function whose statements these are.
 	sig      *types.Signature
 	fn       ast.Node
@@ -708,7 +709,7 @@ func (s *scan) update(slot, by *ast.Expr, tok token.Token, hold func(pre *[]ast.
 }
 
 func (p *pass) assignResults(sc *scan, s *ast.AssignStmt) ([]ast.Stmt, ast.Stmt) {
-	if s.Tok == token.DEFINE {
+	if s.Tok == token.DEFINE || !slices.ContainsFunc(s.Lhs, func(x ast.Expr) bool { return !isBlank(x) }) {
 		return p.before(sc.expr(&s.Rhs[0], nil).all()), s
 	}
 	call := sc.expr(&s.Rhs[0], nil).all()
@@ -1562,7 +1563,7 @@ func (p *pass) convertsEarly(x ast.Expr) bool {
 // taken.
 func (p *pass) changeable(id *ast.Ident) bool {
 	v, ok := p.info.Uses[id].(*types.Var)
-	return ok && p.shared(v)
+	return ok && p.shared(v) && !p.settled[v]
 }
 
 func (p *pass) shared(v *types.Var) bool {

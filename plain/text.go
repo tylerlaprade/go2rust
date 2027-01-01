@@ -57,7 +57,7 @@ func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
 		base = ast.Unparen(s.X)
 	}
 	v, ok := e.object(base).(*types.Var)
-	if !ok || field != nil && len(e.ownLinks(v.Type())) > 0 || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() {
+	if !ok || field != nil && len(e.ownLinks(v.Type())) > 0 || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() || e.captures(sum, v) {
 		return false
 	}
 	if v == e.fn.Sig.Recv() || slices.ContainsFunc(e.fn.Results, func(r *types.Var) bool { return r == v }) {
@@ -229,7 +229,7 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 		return place + " += &" + e.format(parts) + ";\n"
 	case op == token.ASSIGN:
 		return ""
-	case ast.Unparen(x) == base:
+	case ast.Unparen(x) == base && !e.captures(x, v):
 		for _, part := range parts {
 			place += " + " + e.ref(part)
 		}

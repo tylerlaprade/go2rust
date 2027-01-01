@@ -53,6 +53,9 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if e.lentPointer(tv.Type) || e.refers(x) {
 		return s
 	}
+	if tv.Addressable() && e.pathKind(x) != notPath {
+		return s + ".clone()"
+	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return e.cloned(tv.Type, s, e.ref(x))
 	}
@@ -116,9 +119,11 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		case *types.Struct:
 			return true
 		}
-		switch e.parents[p].(type) {
+		switch to := e.parents[p].(type) {
 		case *ast.AssignStmt, *ast.ValueSpec, *ast.ReturnStmt:
 			return true
+		case *ast.CallExpr:
+			return e.ownFunction(e.callee(to))
 		}
 	case *ast.KeyValueExpr:
 		lit, ok := e.parents[p].(*ast.CompositeLit)
@@ -140,7 +145,7 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		if e.builtin(p) == "append" || e.functionName(p) == "math/rand.Intn" {
 			return true
 		}
-		if f := e.callee(p); f != nil && f.Pkg() != nil && (f.Pkg() == e.Package.Types || e.local[f.Pkg().Path()] != "") {
+		if e.ownFunction(e.callee(p)) {
 			return true
 		}
 	}
@@ -375,7 +380,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), e.TypesInfo.Types[v.Y].Value)
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
-		if one, two := e.holding(v.X).form, e.holding(v.Y).form; one != two {
+		if one, two := e.holding(v.X).form, e.holding(v.Y).form; one != two && !e.comparesSystemText(v) {
 			if one != fixed {
 				left += ".as_str()"
 			}
@@ -582,10 +587,13 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		case "panic":
 			return e.panic(c)
 		case "print", "println":
-			return e.errorWords(c.Args, name == "println")
+			return e.errorWords(c)
 		case "delete":
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}
+	}
+	if err := e.boxes.words[c]; err != nil {
+		return e.expr(err) + ".to_string()"
 	}
 	var name, first string
 	switch f := calledName(c).(type) {

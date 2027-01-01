@@ -38,7 +38,7 @@ if err:=s.Err();err!=nil{fmt.Println(err)}else{n++}`, []string{"if let Some(err)
 if err:=s.Err();err!=nil{fmt.Println("failed")}
 if s.Err()!=nil{fmt.Println(n)}`, []string{"if s.error.is_some() {"}},
 		{`os.Args[1]`, `for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file, env::args_os().nth(1).unwrap())", "path: impl AsRef<std::ffi::OsStr>", "error: Option<Vec<u8>>", `write_bytes(&[b"reading: ", &err, b"\n"]);`}},
+if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file, env::args_os().nth(1).unwrap())", "path: impl AsRef<std::ffi::OsStr>", "error: Option<Vec<u8>>", `write_bytes(&[b"reading: ", err, b"\n"]);`}},
 	} {
 		out := Emit(checked(t, scanProgram(tc.path, tc.loop)))
 		if len(out.Refusals) > 0 {

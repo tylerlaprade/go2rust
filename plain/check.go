@@ -72,11 +72,14 @@ func Check(p *packages.Package) []string {
 }
 
 func inspect(p *packages.Package) *judge {
-	return inspectProgram(p, nil, planProgram([]*packages.Package{p}), map[types.Object]int{})
+	j := openProgram(p, nil, map[types.Object]int{}, nil)
+	planTogether([]*judge{j}, false)
+	j.inspect()
+	return j
 }
 
-func inspectProgram(p *packages.Package, local map[string]string, plan *programPlan, underscores map[types.Object]int) *judge {
-	j := &judge{Package: p, programPlan: plan, local: local, underscores: underscores, receivers: map[types.Object]bool{}, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
+func openProgram(p *packages.Package, local map[string]string, underscores map[types.Object]int, before *judge) *judge {
+	j := &judge{Package: p, local: local, underscores: underscores, receivers: map[types.Object]bool{}, functions: libraryFunctions(), parents: map[ast.Node]ast.Node{}}
 	if len(p.Syntax) == 0 {
 		j.whys = append(j.whys, Refusal{Reason: "the package has no Go source files"})
 		return j
@@ -84,19 +87,56 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
-	j.separateNames()
+	if before != nil {
+		j.receivers, j.restores, j.leftOut = before.receivers, before.restores, before.leftOut
+	}
+	j.gatherArguments()
+	return j
+}
+
+func planTogether(judges []*judge, named bool) {
+	if !named {
+		planPrograms(judges)
+		for _, j := range judges {
+			j.separateNames()
+		}
+	}
+	for _, j := range judges {
+		j.separateErrors()
+	}
+	planPrograms(judges)
+	for _, j := range judges {
+		if len(j.Syntax) > 0 {
+			j.plan()
+		}
+	}
+	planBoxes(judges)
+}
+
+func planPrograms(judges []*judge) {
+	pkgs := make([]*packages.Package, len(judges))
+	for i, j := range judges {
+		pkgs[i] = j.Package
+	}
+	plan := planProgram(pkgs)
+	for _, j := range judges {
+		j.programPlan = plan
+	}
+}
+
+func (j *judge) plan() {
 	j.planRecords()
 	j.planPresence()
 	j.checkSharing()
 	j.planLoans()
 	j.planSlices()
-	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
-		j.no(p.Syntax[0], "the program has no main function")
+	if j.Name == "main" && j.Types.Scope().Lookup("main") == nil {
+		j.no(j.Syntax[0], "the program has no main function")
 	}
-	if p.Name != "main" && local == nil {
-		j.no(p.Syntax[0], "it isn't a program")
+	if j.Name != "main" && j.local == nil {
+		j.no(j.Syntax[0], "it isn't a program")
 	}
-	for _, file := range p.Syntax {
+	for _, file := range j.Syntax {
 		for _, imp := range file.Imports {
 			if path, _ := strconv.Unquote(imp.Path.Value); path == "strings" || path == "strconv" {
 				j.traceText()
@@ -107,17 +147,23 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 			break
 		}
 	}
-	for _, f := range p.Syntax {
+	for _, f := range j.Syntax {
 		j.indexParents(f)
 	}
+}
+
+func (j *judge) inspect() {
+	if len(j.Syntax) == 0 {
+		return
+	}
+	j.planGoroutines()
 	j.planFiles()
 	j.planTables()
-	for _, f := range p.Syntax {
+	for _, f := range j.Syntax {
 		j.file(f)
 	}
 	j.callsItself()
 	j.whys = inOrder(j.whys)
-	return j
 }
 
 func inOrder(whys []Refusal) []Refusal {
@@ -136,8 +182,11 @@ type judge struct {
 	filePlan
 	linePlan
 	presence
+	generators map[types.Object]bool
 	writerPlan
 	pathPlan
+	goroutinePlan
+	boxes *boxPlan
 	*packages.Package
 	loans       map[types.Object]bool
 	local       map[string]string
@@ -148,6 +197,8 @@ type judge struct {
 	functions   map[string]libraryRule
 	text        map[types.Object]*textSources
 	sources     []*textSources
+	restores    []func()
+	leftOut     []Refusal
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {
@@ -203,13 +254,16 @@ func (j *judge) file(f *ast.File) {
 	for _, group := range f.Comments {
 		for _, c := range group.List {
 			if strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(c.Text, "//go:build") {
-				j.no(c, "it tells Go's compiler something")
+				j.no(c, "it tells Go's compiler something: "+c.Text)
 			}
 		}
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
+		if j.vanishes[n] {
+			return false
+		}
 		if imp, ok := n.(*ast.ImportSpec); ok {
-			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) {
+			if path, err := strconv.Unquote(imp.Path.Value); err == nil && !j.imports(path) && (path != "sync" || len(j.goroutines) == 0) {
 				j.no(imp, "it imports "+path)
 			}
 			if imp.Name != nil && imp.Name.Name == "." {
@@ -320,7 +374,9 @@ func (j *judge) statement(n ast.Node) {
 	case *ast.DeferStmt:
 		j.defers(n)
 	case *ast.GoStmt:
-		j.no(n, "it starts a goroutine")
+		if _, planned := j.goroutines[n]; !planned {
+			j.no(n, "it starts a goroutine that isn't waited for in the same block")
+		}
 	case *ast.TypeSpec:
 		j.typeParameters(n.TypeParams)
 		j.genericRecord(n)
@@ -542,7 +598,7 @@ func (j *judge) changed(e ast.Expr) {
 }
 
 func (j *judge) expression(e ast.Expr) {
-	if s, ok := e.(*ast.SelectorExpr); j.handles[e] || ok && j.namesStderr(s.Sel) {
+	if s, ok := e.(*ast.SelectorExpr); j.handles[e] || j.boxes.unread[e] || ok && j.namesStderr(s.Sel) {
 		return
 	}
 	if id, ok := e.(*ast.Ident); ok {
@@ -659,7 +715,7 @@ func (j *judge) expression(e ast.Expr) {
 		j.call(e)
 		return
 	case *ast.FuncLit:
-		if !j.calledAtOnce(e) {
+		if !j.calledAtOnce(e) && !j.startedHere(e) {
 			j.no(e, "a function written in place is kept")
 		}
 		return
@@ -836,6 +892,9 @@ func (j *judge) call(c *ast.CallExpr) {
 	if j.errorCall(c) {
 		return
 	}
+	if f := j.callee(c); f != nil && f.Pkg() == nil && j.boxes.words[c] == nil {
+		j.noError(c, "an error's text is kept or changed")
+	}
 	if f := j.callee(c); f != nil && f.Pkg() != nil && f.Pkg().Path() == "strings" && f.Name() == "ToUpper" {
 		if len(c.Args) != 1 || !j.stringsOf(c.Args[0]).known(ascii) {
 			j.no(c, "strings.ToUpper can receive text outside ASCII")
@@ -874,6 +933,10 @@ func (j *judge) call(c *ast.CallExpr) {
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
 	}
+	if name, ok := strings.CutPrefix(j.functionName(c), "log."); ok {
+		j.logCall(c, name)
+		return
+	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {
 			if f.Name() == "Scan" || f.Name() == "Scanln" {
@@ -902,7 +965,7 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 }
 
-var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdst]))`)
+var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdstw]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
@@ -922,15 +985,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		j.no(c, "it prints a list of things")
 		return
 	}
-	if name == "Print" {
-		for _, a := range args {
-			if !j.printable(a, "s") {
-				j.no(a, "fmt.Print needs text arguments")
-			}
-		}
-		return
-	}
-	if name == "Println" {
+	if name == "Print" || name == "Println" {
 		for _, a := range args {
 			if !failure(j.TypesInfo.TypeOf(a)) && !j.printable(a, "v") {
 				j.no(a, "it prints a "+j.TypesInfo.TypeOf(a).String())
@@ -957,7 +1012,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		if m[3] == "" {
 			continue
 		}
-		if !j.printable(args[0], m[3]) || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
+		if !j.printable(args[0], m[3]) || m[3] == "w" && !j.boxes.made[c] || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
 			j.no(args[0], "it prints a "+j.TypesInfo.TypeOf(args[0]).String()+" with "+m[0])
 		}
 		if j.byteValue(args[0]) && (name == "Sprintf" || m[1]+m[2] != "") {
@@ -973,7 +1028,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 func (j *judge) printable(a ast.Expr, verb string) bool {
 	t := j.TypesInfo.TypeOf(a)
 	if failure(t) {
-		return verb == "v"
+		return verb == "v" || (verb == "s" || verb == "w") && j.boxes.errors[j.object(a)]
 	}
 	if _, unnamed := types.Unalias(t).(*types.Basic); !unnamed {
 		return false

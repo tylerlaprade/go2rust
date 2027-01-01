@@ -5,10 +5,9 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"slices"
 	"strings"
 	"unicode/utf8"
-
-	"golang.org/x/tools/go/packages"
 )
 
 type linePlan struct {
@@ -20,10 +19,6 @@ func (j *judge) lineReader(c *ast.CallExpr) {
 	reader := j.newLocal(c)
 	if reader == nil || !j.isStandardInput(c.Args[0]) {
 		j.no(c, "a reader needs standard input and its own local variable")
-		return
-	}
-	if j.scansTyped() {
-		j.no(c, "standard input is read by both a reader and fmt.Scan")
 		return
 	}
 	from := c.Args[0].(*ast.SelectorExpr)
@@ -55,19 +50,23 @@ func (j *judge) lineRead(c *ast.CallExpr) {
 	j.no(c, "it asks whether a line was read")
 }
 
-func (j *judge) scansTyped() bool {
-	found := false
-	packages.Visit([]*packages.Package{j.Package}, func(p *packages.Package) bool {
-		return p == j.Package || j.local[p.PkgPath] != ""
-	}, func(p *packages.Package) {
-		if p != j.Package && j.local[p.PkgPath] == "" {
-			return
+func forbidReadersBesideScans(judges []*judge) {
+	scans := slices.ContainsFunc(judges, func(j *judge) bool {
+		for _, obj := range j.TypesInfo.Uses {
+			if obj.Pkg() != nil && obj.Pkg().Path() == "fmt" && strings.HasPrefix(obj.Name(), "Scan") {
+				return true
+			}
 		}
-		for _, obj := range p.TypesInfo.Uses {
-			found = found || obj.Pkg() != nil && obj.Pkg().Path() == "fmt" && strings.HasPrefix(obj.Name(), "Scan")
-		}
+		return false
 	})
-	return found
+	if !scans {
+		return
+	}
+	for _, j := range judges {
+		for reader := range j.lineReaders {
+			j.no(reader, "standard input is read by both a reader and fmt.Scan")
+		}
+	}
 }
 
 func isBlank(x ast.Expr) bool {
@@ -117,7 +116,7 @@ func (j *judge) planTyped() {
 				todo = append(todo, p)
 				continue
 			case "strconv.Atoi":
-				if j.parsed[p] {
+				if j.onlyTested(p) {
 					continue
 				}
 			case "strings.Contains", "strings.HasPrefix", "strings.HasSuffix":

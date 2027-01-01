@@ -31,11 +31,6 @@ func (j *judge) keepListsInPlace(known map[types.Object]bool) {
 			return true
 		})
 	}
-	for id, obj := range j.TypesInfo.Defs {
-		if changed[obj] {
-			j.no(id, "a list is changed through a copy of it")
-		}
-	}
 }
 
 func (j *judge) withoutCopies(list []ast.Stmt, changed map[types.Object]bool) []ast.Stmt {

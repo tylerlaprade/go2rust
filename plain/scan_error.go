@@ -39,6 +39,15 @@ func (j *judge) scanFailed(c *ast.CallExpr, scanner types.Object) {
 	}
 }
 
+func (j *judge) scannersError(err types.Object) bool {
+	for _, test := range j.scanTests {
+		if test.err != nil && test.err == err {
+			return true
+		}
+	}
+	return false
+}
+
 func (j *judge) scanTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	failed := func(test *ast.IfStmt, x ast.Expr) bool {
 		cmp, ok := test.Cond.(*ast.BinaryExpr)

@@ -13,7 +13,6 @@ import (
 	"golang.org/x/tools/go/packages"
 
 	"go2rust/facts"
-	"go2rust/order"
 	"go2rust/rules"
 )
 
@@ -25,13 +24,26 @@ type Translation struct {
 	Random    bool
 	GoInput   bool
 	GoNotice  bool
+	LeftOut   []Refusal
 	Refusals  []Refusal
 }
 
 func Emit(pkgs ...*packages.Package) Translation {
+	judges := make([]*judge, len(pkgs))
+	out := emit(pkgs, judges)
+	if len(out.Refusals) > 0 {
+		for _, j := range judges {
+			for _, restore := range slices.Backward(j.restores) {
+				restore()
+			}
+		}
+	}
+	return out
+}
+
+func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	local := map[string]string{}
 	var names []string
-	var reasons []Refusal
 	for _, p := range pkgs {
 		name := identifier(snakeCase(p.Name))
 		if p.Name == "main" {
@@ -40,40 +52,14 @@ func Emit(pkgs ...*packages.Package) Translation {
 		local[p.PkgPath] = name
 		names = append(names, name)
 	}
-	plan := planProgram(pkgs)
-	judges := make([]*judge, len(pkgs))
-	underscores := map[types.Object]int{}
-	for i, p := range pkgs {
-		j := inspectProgram(p, local, plan, underscores)
-		judges[i] = j
-		if len(p.Syntax) > 0 {
-			name := names[i]
-			if slices.Contains(names[:i], name) {
-				j.no(p.Syntax[0], "another package has the same module name "+name)
-			}
-			if name != "main" && slices.Contains(written, name) {
-				j.no(p.Syntax[0], "Rust already uses the module name "+name)
-			}
-		}
-	}
-	forbidScanComparisons(judges)
-	for _, j := range judges {
-		reasons = append(reasons, j.whys...)
-	}
-	if len(pkgs) > 0 && !slices.Contains(names, "main") {
-		reasons = append(reasons, Refusal{Reason: "the packages have no main program"})
-	}
+	g := judging{pkgs: pkgs, judges: judges, names: names, local: local, underscores: map[types.Object]int{}}
+	logPrefix, reasons := g.settle()
 	if len(reasons) > 0 {
-		return Translation{Refusals: inOrder(reasons)}
+		return Translation{Refusals: reasons}
 	}
 	visible := map[types.Object]bool{}
 	for _, pkg := range pkgs {
-		for id, obj := range pkg.TypesInfo.Uses {
-			for _, j := range judges {
-				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
-					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
-				}
-			}
+		for _, obj := range pkg.TypesInfo.Uses {
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
 				visible[obj] = true
 			}
@@ -98,25 +84,19 @@ func Emit(pkgs ...*packages.Package) Translation {
 			}
 		}
 	}
-	if len(reasons) > 0 {
-		return Translation{Refusals: inOrder(reasons)}
-	}
-	plan.reader.lendValues(judges)
+	judges[0].reader.lendValues(judges)
 	var files []File
+	var leftOut []Refusal
 	helpers := map[string]string{}
 	var random, goInput, notice bool
 	durations := durationsAreRusts(judges)
 	for _, j := range judges {
-		known := knownVariables(j.Package)
-		order.Package(j.TypesInfo, j.Types, j.Syntax)
-		j.keepListsInPlace(known)
-		j.adopt(known)
 		j.readCells()
 	}
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
-		for v := range plan.lent {
+		e := writer{judge: j, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
 		e.proveResults()
@@ -156,6 +136,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.modules(&files[start], names, helpers)
 		notice = notice || e.methods.growth || e.helpers["random_f32"] != ""
 		reasons = append(reasons, j.whys...)
+		leftOut = append(leftOut, j.leftOut...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
@@ -169,7 +150,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -193,7 +174,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	case e.clock:
 		imports = append(imports, "use std::time::UNIX_EPOCH;")
 	}
-	for _, key := range []string{"write", "path", "cells"} {
+	for _, key := range []string{"error", "write", "os_string", "path", "cells"} {
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
@@ -308,6 +289,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	leading    leading
+	logPrefix  string
 	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting
@@ -623,6 +605,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		args = append(args, e.receiver(sig.Recv()))
 	}
 	for v := range sig.Params().Variables() {
+		if e.groups[v] {
+			continue
+		}
 		name := e.name(v)
 		typ := e.held(v)
 		switch {
@@ -656,11 +641,14 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 		args = append(args, name+": "+typ)
 	}
+	boxed := e.boxes.functions[e.TypesInfo.Defs[d.Name].(*types.Func)]
 	for v := range sig.Results().Variables() {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
 		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
-			results = append(results, e.pathType())
+			results = append(results, e.pathType(e.pathFunctions[e.TypesInfo.Defs[d.Name]]))
+		} else if boxed && failure(v.Type()) {
+			continue
 		} else {
 			results = append(results, e.held(v))
 		}
@@ -669,7 +657,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 	}
 	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + e.bounds(sig.TypeParams()) + "(" + strings.Join(args, ", ") + ")"
-	if e.results.functions[sig] {
+	if boxed {
+		head += " -> " + e.boxedType(results)
+	} else if e.results.functions[sig] {
 		head += " -> Result<" + results[0] + ", Failure>"
 	} else if len(results) > 0 {
 		head += " -> " + tuple(results)
@@ -700,7 +690,12 @@ type File struct {
 const fileStart = rules.FileHeader
 
 func names(list []*node, name string) bool {
-	return slices.ContainsFunc(list, func(n *node) bool { return n.text == name || names(n.kids, name) })
+	for i, n := range list {
+		if n.text == name && !namesAModule(list, i) || names(n.kids, name) {
+			return true
+		}
+	}
+	return false
 }
 
 var (

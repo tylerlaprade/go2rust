@@ -76,6 +76,7 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case e.vanishes[x]:
 		case e.lendsRecord(e.parameter(c, x)):
 			args[i] = e.lendRecord(x, e.parameter(c, x))
 		case e.lendsShared(e.parameter(c, x)):
@@ -102,7 +103,7 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
 		}
 	}
-	return args
+	return slices.DeleteFunc(args, func(arg string) bool { return arg == "" })
 }
 
 func (j *judge) returnsList(x ast.Expr) bool {
@@ -110,8 +111,7 @@ func (j *judge) returnsList(x ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	fn := j.callee(c)
-	return fn != nil && fn.Pkg() != nil && (fn.Pkg() == j.Types || j.local[fn.Pkg().Path()] != "") && borrowedCollection(j.TypesInfo.TypeOf(c))
+	return j.ownFunction(j.callee(c)) && borrowedCollection(j.TypesInfo.TypeOf(c))
 }
 
 func (j *judge) rangeTail(v *ast.SliceExpr) bool {

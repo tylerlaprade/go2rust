@@ -24,6 +24,7 @@ type plainOutcome struct {
 	goInput   bool
 	changed   bool
 	reason    string
+	leftOut   []string
 }
 
 func plainProgram(translators []*translator) (plainOutcome, error) {
@@ -53,6 +54,11 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 		}
 		first.overflows = first.overflows || out.overflows
 		first.panics = first.panics || out.panics
+		for _, line := range out.leftOut {
+			if !slices.Contains(first.leftOut, line) {
+				first.leftOut = append(first.leftOut, line)
+			}
+		}
 	}
 	return first, nil
 }
@@ -78,19 +84,15 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 	}
 	result := plain.Emit(pkgs...)
 	if len(result.Refusals) > 0 {
-		var reasons []string
-		for _, r := range result.Refusals {
-			if r.Position.Filename == "" {
-				reasons = append(reasons, r.Reason)
-				continue
-			}
-			rel, err := filepath.Rel(t.tree.module.dir, withoutLinks(r.Position.Filename))
-			if err != nil {
-				return plainOutcome{}, err
-			}
-			reasons = append(reasons, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), r.Position.Line, r.Reason))
-		}
-		return plainOutcome{reason: strings.Join(reasons, "\n")}, nil
+		reasons, err := t.placed(result.Refusals)
+		return plainOutcome{reason: strings.Join(reasons, "\n")}, err
+	}
+	leftOut, err := t.placed(result.LeftOut)
+	if err != nil {
+		return plainOutcome{}, err
+	}
+	if reason, err := t.changedGoSettings(pkgs); err != nil || reason != "" {
+		return plainOutcome{changed: true, reason: reason}, err
 	}
 	written := result.Helpers
 	for _, file := range result.Files {
@@ -113,7 +115,51 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice, leftOut: leftOut}, nil
+}
+
+func (t *translator) placed(places []plain.Refusal) ([]string, error) {
+	var lines []string
+	for _, r := range places {
+		if r.Position.Filename == "" {
+			lines = append(lines, r.Reason)
+			continue
+		}
+		rel, err := filepath.Rel(t.tree.module.dir, withoutLinks(r.Position.Filename))
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, fmt.Sprintf("%s:%d: %s", filepath.ToSlash(rel), r.Position.Line, r.Reason))
+	}
+	return lines, nil
+}
+
+func (t *translator) changedGoSettings(pkgs []*packages.Package) (string, error) {
+	for _, p := range pkgs {
+		if !isCommand(p) {
+			continue
+		}
+		linked, err := t.godebugOf(p)
+		if err != nil {
+			return "", err
+		}
+		if len(linked.chosen) > 0 {
+			return "no rule covers a program that sets Go's own settings: " + strings.Join(linked.chosen, ", "), nil
+		}
+		changed, err := changedSettings(t.rt)
+		if err != nil {
+			return "", err
+		}
+		language := strings.TrimPrefix(languageOf(p), "go")
+		if !maps.Equal(changed.before(linked.version), changed.before(minorVersion(language))) {
+			settings := "the newest Go"
+			if linked.version != "" {
+				settings = "Go " + linked.version
+			}
+			return fmt.Sprintf("no rule covers a program whose settings are those of %s when its module is for Go %s", settings, language), nil
+		}
+	}
+	return "", nil
 }
 
 const plainManifest = `[package]
@@ -205,6 +251,9 @@ func (o *outputTree) reportPlain(shown string) {
 	}
 	for _, file := range slices.Sorted(maps.Keys(omitted)) {
 		fmt.Printf("Go test left out: %s\n", file)
+	}
+	for _, line := range o.plain.leftOut {
+		fmt.Printf("Go code left out: %s\n", line)
 	}
 	var crates []string
 	if o.plain.random {

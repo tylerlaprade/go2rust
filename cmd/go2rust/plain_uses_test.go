@@ -28,7 +28,7 @@ A holder is a program with BODY where the use goes, and the Go that names the va
 A use is the Go for BODY, with VALUE where that value goes.
 Each holder is tried with each use of its family, alone, inside other statements and mixed at random.
 A name found in the family's parts brings its declaration along, and the imports are added for you.
-A program that fits no family goes in toldPrograms, whole. Any program can read lines.txt.
+A program that fits no family goes in toldPrograms, whole. Any program can read lines.txt and rough.txt.
 Then run this test with -update-uses, and read what changed in testdata/plain_uses_refused.txt.`
 
 type holder struct{ name, program, field, value, pointer string }
@@ -52,10 +52,11 @@ func families() []family {
 		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts},
 		{prefix: "return: ", holders: wordFunctions, uses: wordReturns, parts: wordParts, leaves: true},
 		{prefix: "crowd: ", holders: crowdHolders, uses: crowdUses, parts: crowdParts},
+		{prefix: "line: ", holders: lineHolders(), uses: lineUses, parts: lineParts},
 	}
 }
 
-var filesToRead = map[string]string{"lines.txt": "a\nbb\n\nlast"}
+var filesToRead = map[string]string{"lines.txt": "a\nbb\n\nlast", "rough.txt": roughLines}
 
 type heldCase struct{ name, use, source string }
 

@@ -4,7 +4,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 	"strings"
 )
@@ -634,34 +633,6 @@ func (e *writer) everyField(t types.Type, given []string) []string {
 		all = append(all, name+value)
 	}
 	return all
-}
-
-func (j *judge) dropLostTests() {
-	live := map[*present]bool{}
-	for _, f := range j.Syntax {
-		for n := range ast.Preorder(f) {
-			var cond ast.Expr
-			if x, ok := n.(ast.Expr); ok {
-				live[j.chains[x]] = true
-			}
-			switch v := n.(type) {
-			case *ast.IfStmt:
-				cond = v.Cond
-				live[j.guards[v]] = true
-			case *ast.ForStmt:
-				cond = v.Cond
-			}
-			if cond == nil {
-				continue
-			}
-			for _, one := range conjuncts(cond) {
-				if test, ok := one.(*ast.BinaryExpr); ok {
-					live[j.tests[test]] = true
-				}
-			}
-		}
-	}
-	maps.DeleteFunc(j.bound, func(_ ast.Expr, at *present) bool { return !live[at] })
 }
 
 func (e *writer) boundAt(x ast.Expr) *present {

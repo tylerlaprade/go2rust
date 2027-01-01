@@ -5,7 +5,6 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"strings"
 
 	"golang.org/x/tools/go/ast/astutil"
@@ -237,37 +236,6 @@ func knownVariables(p *packages.Package) map[types.Object]bool {
 		known[obj] = true
 	}
 	return known
-}
-
-func (j *judge) adopt(known map[types.Object]bool) {
-	j.dropLostTests()
-	s := j.sharer()
-	absent := maps.Clone(s.absent)
-	for _, f := range j.Syntax {
-		for n := range ast.Preorder(f) {
-			s.flows(n)
-		}
-	}
-	s.absent = absent
-	for _, f := range j.Syntax {
-		for n := range ast.Preorder(f) {
-			set, ok := n.(*ast.AssignStmt)
-			if !ok || set.Tok != token.DEFINE {
-				continue
-			}
-			for i, x := range set.Lhs {
-				v, ok := j.TypesInfo.Defs[x.(*ast.Ident)].(*types.Var)
-				if !ok || known[v] || !j.sharedPointer(v.Type()) {
-					continue
-				}
-				if len(set.Rhs) == len(set.Lhs) {
-					s.absent[v] = j.optional(set.Rhs[i])
-				} else if c, ok := ast.Unparen(set.Rhs[0]).(*ast.CallExpr); ok {
-					s.absent[v] = j.mayBeNil(s.declared(c).Signature().Results().At(i))
-				}
-			}
-		}
-	}
 }
 
 func (j *judge) readCells() {

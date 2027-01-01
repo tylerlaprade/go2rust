@@ -29,6 +29,13 @@ func libraryFunctions() map[string]libraryRule {
 		"bufio.ReadString":   (*writer).readLine,
 		"os.ReadFile":        (*writer).readFile,
 		"os.Create":          (*writer).openFile,
+		"os.Getenv":          (*writer).environment,
+		"os.Lstat":           (*writer).findFile,
+		"os.Stat":            (*writer).askAboutFile,
+		"io/fs.Size":         (*writer).fileSize,
+		"io/fs.IsDir":        (*writer).isFolder,
+		"os.MkdirAll":        (*writer).createFolders,
+		"os.WriteFile":       (*writer).writeFile,
 		"os.Remove":          (*writer).removeFile,
 		"bufio.NewWriter":    (*writer).bufferedWriter,
 		"bufio.WriteString":  (*writer).writeText,
@@ -64,6 +71,17 @@ func libraryFunctions() map[string]libraryRule {
 		"fmt.Fprintf":        (*writer).printError,
 		"fmt.Fprintln":       (*writer).printError,
 		"fmt.Sprintf":        (*writer).sprintf,
+		"log.SetFlags":       (*writer).setsLog,
+		"log.SetPrefix":      (*writer).setsLog,
+		"log.Print":          (*writer).log,
+		"log.Printf":         (*writer).log,
+		"log.Println":        (*writer).log,
+		"log.Fatal":          (*writer).log,
+		"log.Fatalf":         (*writer).log,
+		"log.Fatalln":        (*writer).log,
+		"log.Panic":          (*writer).log,
+		"log.Panicf":         (*writer).log,
+		"log.Panicln":        (*writer).log,
 	}
 }
 
@@ -107,6 +125,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok && e.boxes.words[c] != nil {
+		x = e.boxes.words[c]
+	}
 	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:
@@ -171,18 +192,15 @@ func (d *display) write(macro string) string {
 	return macro + "!(" + strings.Join(args, ", ") + ")"
 }
 
+func (d *display) fixed() (string, bool) {
+	return plainBraces.Replace(d.String()), len(d.args) == 0 && !strings.Contains(braces.Replace(d.String()), "{")
+}
+
 func (e *writer) println(c *ast.CallExpr) string {
-	if parts := e.bytePrint(c.Args, true); parts != nil {
+	if parts := e.bytePrint(c); parts != nil {
 		return e.writeBytes(parts, false)
 	}
-	var d display
-	for i, a := range c.Args {
-		if i > 0 {
-			d.WriteString(" ")
-		}
-		d.show(e, a, "{}")
-	}
-	return d.write("println")
+	return e.shown(c).write("println")
 }
 
 func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Expr, string)) {
@@ -218,7 +236,7 @@ func (e *writer) patternBytes(args []ast.Expr) []string {
 		if d.Len() == 0 {
 			return
 		}
-		if text := plainBraces.Replace(d.String()); len(d.args) == 0 && !strings.Contains(braces.Replace(d.String()), "{") {
+		if text, fixed := d.fixed(); fixed {
 			parts = append(parts, bytesLiteral(text))
 		} else {
 			parts = append(parts, d.write("format")+".as_bytes()")

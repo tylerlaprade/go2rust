@@ -18,7 +18,7 @@ func (j *judge) panics(c *ast.CallExpr) {
 }
 
 func (e *writer) panic(c *ast.CallExpr) string {
-	if parts := e.bytePrint(c.Args, false); parts != nil {
+	if parts := e.bytePrint(c); parts != nil {
 		text := parts[0]
 		if len(parts) > 1 {
 			text = "&[" + strings.Join(parts, ", ") + "].concat()"

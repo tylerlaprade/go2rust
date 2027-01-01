@@ -85,7 +85,7 @@ func (l *lender) onlyLooks(j *judge, id *ast.Ident) bool {
 		if r.to != nil {
 			return l.lent[r.to]
 		}
-		return !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi"}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
+		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
 	}
 	return r.part
 }
@@ -97,7 +97,7 @@ func (j *judge) givesFixedText(x ast.Expr) bool {
 
 func (j *judge) parameter(c *ast.CallExpr, x ast.Expr) *types.Var {
 	fn := j.callee(c)
-	if fn == nil || fn.Pkg() == nil || fn.Pkg() != j.Types && j.local[fn.Pkg().Path()] == "" {
+	if !j.ownFunction(fn) {
 		return nil
 	}
 	return parameterOf(j.TypesInfo, fn, c, x)

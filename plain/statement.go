@@ -61,6 +61,12 @@ func (e *writer) statements(list []ast.Stmt) string {
 				i++
 				continue
 			}
+			if check, ok := e.boxes.checks[assign]; ok {
+				b.WriteString(rules.CommentMark(check.test.Pos()) + e.boxCheck(check))
+				b.WriteString(rules.TrailingMark(assign.Pos(), assign.End()) + rules.TrailingMark(check.test.Pos(), check.test.End()))
+				i++
+				continue
+			}
 			if branch, ok := e.results.calls[assign]; ok {
 				b.WriteString(e.resultBranch(assign, branch))
 				i++
@@ -230,11 +236,22 @@ func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
 }
 
 func (e *writer) stmt(s ast.Stmt) string {
+	if e.joins[s] {
+		return "});\n"
+	}
+	if e.vanishes[s] {
+		return ""
+	}
+	if c := e.boxes.dropped[s]; c != nil {
+		return "let _ = " + e.expr(c) + ";\n"
+	}
 	switch v := s.(type) {
 	case nil, *ast.EmptyStmt:
 		return ""
 	case *ast.DeferStmt:
 		return e.deferred(v)
+	case *ast.GoStmt:
+		return e.starts(v)
 	case *ast.LabeledStmt:
 		return e.stmt(v.Stmt)
 	case *ast.DeclStmt:
@@ -266,6 +283,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if label := e.leaves[v]; label != "" {
 			return "break " + label + ";\n"
 		}
+		if d, ok := e.fn.Node.(*ast.FuncDecl); ok && e.boxes.functions[e.TypesInfo.Defs[d.Name].(*types.Func)] {
+			return e.boxedReturn(v)
+		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
 				return "return Ok(" + e.value(v.Results[0]) + ");\n"
@@ -278,7 +298,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 			if pointer := e.handsBack(x); pointer != "" {
 				return "return " + pointer + ";\n"
 			}
-			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && e.textOf(obj.Type()) == nil && obj.Parent() != e.Package.Types.Scope() && e.holding(x).form == itself {
+			if e.ownText(x) {
 				return "return " + e.expr(x) + ";\n"
 			}
 		}
@@ -307,6 +327,12 @@ func (e *writer) stmt(s ast.Stmt) string {
 	case *ast.BlockStmt:
 		return "{\n" + e.body(v) + "}\n"
 	case *ast.IfStmt:
+		if check, ok := e.boxes.checks[v]; ok {
+			if outer, ok := e.parents[v].(*ast.IfStmt); ok && outer.Else == s {
+				return "{\n" + e.boxCheck(check) + "}\n"
+			}
+			return e.boxCheck(check)
+		}
 		if value := e.ifs[v]; value != nil {
 			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
 			code := "if let Ok(mut " + e.name(value) + ") = " + read + " " + e.stmt(v.Body)

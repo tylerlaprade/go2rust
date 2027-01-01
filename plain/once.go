@@ -3,6 +3,7 @@ package plain
 import (
 	"fmt"
 	"go/ast"
+	"go/types"
 )
 
 func (j *judge) calledAtOnce(x ast.Expr) bool {
@@ -23,7 +24,7 @@ func (j *judge) functionBody(b *ast.BlockStmt) bool {
 	case *ast.FuncDecl:
 		return true
 	case *ast.FuncLit:
-		return j.calledAtOnce(f)
+		return j.calledAtOnce(f) || j.startedHere(f)
 	}
 	return false
 }
@@ -35,6 +36,19 @@ func (j *judge) enclosing(n ast.Node) ast.Node {
 			return n
 		}
 		n = j.parents[n]
+	}
+}
+
+func (j *judge) captures(n ast.Node, v types.Object) bool {
+	for {
+		lit, ok := j.enclosing(n).(*ast.FuncLit)
+		if !ok {
+			return false
+		}
+		if !j.calledAtOnce(lit) && (v.Pos() < lit.Pos() || v.Pos() >= lit.End()) {
+			return true
+		}
+		n = j.parents[lit]
 	}
 }
 
