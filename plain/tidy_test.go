@@ -136,19 +136,3 @@ func TestOnlyWholeNumbersThatCanOverflowNeedTheSetting(t *testing.T) {
 		}
 	}
 }
-
-func TestOnlyAConstantInAPatternDeniesUnreachablePatterns(t *testing.T) {
-	for from, want := range map[string]bool{
-		`match a { LIMIT => { f(); } _ => {} }`:              true,
-		`match a { 1 | N => { f(); } _ => {} }`:              true,
-		`match a { Err(b) => { f(b); } None => {} _ => {} }`: false,
-		`match a { b => { f(b); } }`:                         false,
-		`match a { 1 => { f(); } _ => {} }`:                  false,
-	} {
-		files := []File{{Main: true, start: fileStart, Rust: "fn main() { " + from + " }\n"}}
-		finish(files)
-		if got := strings.Contains(files[0].Rust, "#![deny(unreachable_patterns)]\n"); got != want {
-			t.Errorf("%s: %v", from, got)
-		}
-	}
-}

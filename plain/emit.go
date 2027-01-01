@@ -273,19 +273,12 @@ func finish(files []File) bool {
 		}
 		p.files[i] = append(top, p.files[i]...)
 	}
-	var attributes string
-	if p.matchesOnNames() {
-		attributes = "#![deny(unreachable_patterns)]\n\n"
-	}
 	for i := range files {
 		files[i].writePaths(p.files[i])
 		f := files[i]
 		var b strings.Builder
 		write(&b, p.files[i])
 		files[i].Rust = f.start + unmarked(b.String()) + ends[i]
-		if f.Main {
-			f.header += attributes
-		}
 		files[i].Rust = f.header + files[i].Rust
 	}
 	return p.calculates()
