@@ -83,6 +83,7 @@ func inspectProgram(p *packages.Package, local map[string]string, plan *programP
 	}
 	j.separateNames()
 	j.planRecords()
+	j.checkSharing()
 	j.planLoans()
 	j.planSlices()
 	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
@@ -242,7 +243,7 @@ func (j *judge) simple(t types.Type) bool {
 		return j.simple(t.Elem())
 	case *types.Struct:
 		for f := range t.Fields() {
-			if f.Name() == "_" || !j.simple(f.Type()) || long(f.Type()) {
+			if f.Name() == "_" || !j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type()) {
 				return false
 			}
 		}
@@ -256,7 +257,7 @@ func (j *judge) many(t types.Type) bool {
 		if inner := borrowedList(t.Elem()); inner != nil {
 			return j.simple(inner.Elem()) && !long(inner.Elem())
 		}
-		return j.simple(t.Elem()) && !long(t.Elem())
+		return (j.simple(t.Elem()) || j.sharedPointer(t.Elem())) && !long(t.Elem())
 	case *types.Map:
 		key, unnamed := t.Key().(*types.Basic)
 		_, one := t.Elem().Underlying().(*types.Basic)
@@ -316,7 +317,7 @@ func (j *judge) statement(n ast.Node) {
 		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
 			if j.textOf(recv.Type()) != nil {
 				j.textMethod(n)
-			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !j.lentPointer(recv.Type()) {
+			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !j.lentPointer(recv.Type()) && !j.sharedPointer(recv.Type()) {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
@@ -459,6 +460,12 @@ func (j *judge) changed(e ast.Expr) {
 			}
 			e = x.X
 		case *ast.SelectorExpr:
+			if x != ast.Unparen(whole) && j.cellField(x) != nil {
+				j.no(x, "a part of a shared record's field is changed")
+			}
+			if j.sharedPointer(j.TypesInfo.TypeOf(x.X)) {
+				return
+			}
 			e = x.X
 		case *ast.IndexExpr:
 			if j.many(j.TypesInfo.TypeOf(x.X)) {
@@ -534,6 +541,9 @@ func (j *judge) expression(e ast.Expr) {
 		}
 		return
 	}
+	if sel, ok := e.(*ast.SelectorExpr); ok && j.methodOfShared(sel) {
+		j.no(e, "a shared record's method is named without a record")
+	}
 	switch e := e.(type) {
 	case *ast.Ident, *ast.BasicLit, *ast.ParenExpr, *ast.SelectorExpr, *ast.CompositeLit, *ast.KeyValueExpr,
 		*ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
@@ -564,7 +574,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.scanAddress(e) {
 			return
 		}
-		if e.Op == token.AND && (j.address(e.X) || j.lentPointer(tv.Type)) {
+		if e.Op == token.AND && (j.address(e.X) || j.lentPointer(tv.Type) || j.addressShared(e)) {
 			break
 		}
 		if !slices.Contains([]token.Token{token.ADD, token.SUB, token.NOT, token.XOR}, e.Op) {
@@ -576,6 +586,7 @@ func (j *judge) expression(e ast.Expr) {
 		}
 	case *ast.BinaryExpr:
 		j.compareErrors(e)
+		j.comparesShared(e)
 		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
 			j.readsWhatItChanges(e, []ast.Expr{e.X, e.Y})
 		}
@@ -797,11 +808,11 @@ func (j *judge) call(c *ast.CallExpr) {
 		if all, ok := t.(*types.Tuple); ok {
 			j.tupleStore(c, all)
 			for v := range all.Variables() {
-				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) {
+				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) && !j.sharedPointer(v.Type()) {
 					j.no(c, "no rule covers the type "+v.Type().String())
 				}
 			}
-		} else if !failure(t) && !j.simple(t) && !j.many(t) && !j.lentPointer(t) {
+		} else if !failure(t) && !j.simple(t) && !j.many(t) && !j.pointer(t) {
 			j.no(c, "no rule covers the type "+t.String())
 		}
 	}

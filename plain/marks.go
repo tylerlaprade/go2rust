@@ -23,6 +23,7 @@ var libraryPaths = map[string]string{
 	"PartialEq":  "std::cmp::PartialEq",
 	"PartialOrd": "std::cmp::PartialOrd",
 	"Rc":         "std::rc::Rc",
+	"RefCell":    "std::cell::RefCell",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
 	"Vec":        "std::vec::Vec",

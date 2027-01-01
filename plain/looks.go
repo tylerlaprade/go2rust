@@ -120,7 +120,7 @@ func (j *judge) mayLend(v *types.Var) bool {
 	case *types.Basic:
 		return plainText(v.Type())
 	case *types.Struct, *types.Array:
-		return j.needsClone(v.Type()) && !j.record(v.Type()) && sharesNothing(v.Type())
+		return j.needsClone(v.Type()) && !j.record(v.Type()) && !j.hasCells(v.Type()) && sharesNothing(v.Type())
 	}
 	return false
 }
@@ -208,6 +208,18 @@ func (e *writer) mayChange(c *ast.CallExpr) bool {
 func (e *writer) receiverOf(c *ast.CallExpr, x ast.Expr) string {
 	fn, place := e.callee(c), pointee(x)
 	recv := fn.Signature().Recv()
+	if e.lendsShared(recv) {
+		return e.base(x)
+	}
+	if e.sharedPointer(e.typ(x)) && !e.sharedPointer(recv.Type()) {
+		if e.lent[recv] || !e.needsClone(recv.Type()) {
+			return e.base(x)
+		}
+		return e.cloned(recv.Type(), "(*"+e.base(x)+")", "&*"+e.base(x))
+	}
+	if e.sharedPointer(recv.Type()) && !e.sharedPointer(e.typ(x)) {
+		return e.base(x) + ".clone()"
+	}
 	if e.takesPointer(fn) || e.lent[recv] && !e.changesDuring(c, x) {
 		return e.expr(place)
 	}

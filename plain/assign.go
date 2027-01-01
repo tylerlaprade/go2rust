@@ -278,7 +278,7 @@ func (e *writer) ownVariables(x ast.Expr) bool {
 func (e *writer) callsTheProgram(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
 		c, ok := n.(*ast.CallExpr)
-		if !ok || e.TypesInfo.Types[c.Fun].IsType() || e.builtin(c) != "" {
+		if !ok || e.TypesInfo.Types[c.Fun].IsType() || e.builtin(c) != "" || e.used.reads[c] {
 			continue
 		}
 		fn := e.callee(c)

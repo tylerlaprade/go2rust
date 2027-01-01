@@ -253,6 +253,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if len(v.Results) == 1 {
 			x := v.Results[0]
+			if pointer := e.handsBack(x); pointer != "" {
+				return "return " + pointer + ";\n"
+			}
 			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && e.textOf(obj.Type()) == nil && obj.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned {
 				return "return " + e.expr(x) + ";\n"
 			}

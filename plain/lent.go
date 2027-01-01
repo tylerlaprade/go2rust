@@ -38,12 +38,12 @@ func (j *judge) lentTo(c *ast.CallExpr) []lentPlace {
 		return nil
 	}
 	var all []lentPlace
-	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) {
-		all = append(all, lentPlace{pointee(sel.X), j.mutable[fn.Signature().Recv()]})
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && (j.takesPointer(fn) || j.lendsShared(fn.Signature().Recv())) {
+		all = append(all, lentPlace{pointee(sel.X), j.takesPointer(fn) && j.mutable[fn.Signature().Recv()]})
 	}
 	for _, x := range c.Args {
-		if to := j.parameter(c, x); j.lendsRecord(to) {
-			all = append(all, lentPlace{pointee(x), j.mutable[to]})
+		if to := j.parameter(c, x); j.lendsRecord(to) || j.lendsShared(to) {
+			all = append(all, lentPlace{pointee(x), j.lendsRecord(to) && j.mutable[to]})
 		}
 	}
 	return all
@@ -104,6 +104,9 @@ func (j *judge) overlap(a, b ast.Expr) bool {
 func (j *judge) checkLending(c *ast.CallExpr) {
 	all := j.lentTo(c)
 	for i, one := range all {
+		if j.throughCell(one.place) && !j.sharedPointer(j.TypesInfo.TypeOf(one.place)) {
+			j.no(one.place, "a part of a shared record is lent")
+		}
 		if root, _ := j.rootOf(one.place); one.mutable && root != nil {
 			j.changed(one.place)
 		}

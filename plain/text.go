@@ -57,7 +57,7 @@ func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
 		base = ast.Unparen(s.X)
 	}
 	v, ok := e.object(base).(*types.Var)
-	if !ok || e.owners[v] || e.borrows[v] != owned || v.Parent() == e.Package.Types.Scope() {
+	if !ok || e.owners[v] || e.sharedPointer(v.Type()) || e.borrows[v] != owned || v.Parent() == e.Package.Types.Scope() {
 		return false
 	}
 	if v == e.fn.Sig.Recv() || slices.ContainsFunc(e.fn.Results, func(r *types.Var) bool { return r == v }) {
@@ -123,7 +123,7 @@ func (e *writer) infers(x ast.Expr) bool {
 	case *ast.UnaryExpr:
 		return v.Op == token.AND && e.infers(v.X)
 	case *ast.StarExpr:
-		return e.lentPointer(e.typ(v.X))
+		return e.lentPointer(e.typ(v.X)) || e.sharedPointer(e.typ(v.X))
 	case *ast.CompositeLit:
 		_, ok := e.typ(x).Underlying().(*types.Struct)
 		return ok
@@ -168,7 +168,7 @@ func (e *writer) numbered(parts []ast.Expr) bool {
 
 func (j *judge) callsFunction(x ast.Expr) bool {
 	for n := range ast.Preorder(x) {
-		if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "" && !j.TypesInfo.Types[c.Fun].IsType() && j.TypesInfo.Types[c].Value == nil {
+		if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "" && !j.TypesInfo.Types[c.Fun].IsType() && j.TypesInfo.Types[c].Value == nil && !j.used.reads[c] {
 			return true
 		}
 	}

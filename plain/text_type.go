@@ -17,6 +17,8 @@ type textType struct {
 
 type programPlan struct {
 	*lending
+	*sharing
+	used    *cellUse
 	reader  *lender
 	texts   map[*types.Named]*textType
 	failure *types.Named
@@ -24,7 +26,7 @@ type programPlan struct {
 
 func planProgram(pkgs []*packages.Package) *programPlan {
 	reader := planLending(pkgs)
-	plan := &programPlan{lending: reader.lending, reader: reader, texts: map[*types.Named]*textType{}}
+	plan := &programPlan{lending: reader.lending, sharing: reader.planSharing(pkgs), used: newCellUse(), reader: reader, texts: map[*types.Named]*textType{}}
 	local := map[*types.Package]bool{}
 	for _, p := range pkgs {
 		local[p.Types] = true
@@ -412,8 +414,12 @@ func (e *writer) receiver(v *types.Var) string {
 	if e.lentPointer(v.Type()) {
 		return e.reference(v) + "self"
 	}
-	if e.lent[v] {
+	if e.lent[v] || e.lendsShared(v) {
 		return "&self"
+	}
+	if e.sharedPointer(v.Type()) {
+		e.uses("Rc")
+		return "self: Rc<Self>"
 	}
 	return e.changeable(v) + "self"
 }

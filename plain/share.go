@@ -15,6 +15,7 @@ type origins struct {
 }
 
 type sharing struct {
+	lends   *lending
 	group   map[*types.Var]*types.Var
 	from    map[*types.Var]origins
 	next    map[*types.Var][]*types.Var
@@ -40,7 +41,7 @@ const (
 )
 
 func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
-	plan := &sharing{group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}}
+	plan := &sharing{lends: l.lending, group: map[*types.Var]*types.Var{}, from: map[*types.Var]origins{}, next: map[*types.Var][]*types.Var{}, absent: map[*types.Var]bool{}, holders: map[*types.Var]bool{}, cells: map[*types.Var]bool{}, looping: map[*types.Var]bool{}}
 	for _, p := range pkgs {
 		s := &sharer{l, plan, p.TypesInfo}
 		for _, f := range p.Syntax {
@@ -109,8 +110,8 @@ func (s *sharer) holdsPointers(t types.Type) bool {
 	return s.points(t)
 }
 
-func (s *sharer) form(v *types.Var) pointerForm {
-	if s.borrowing[v] {
+func (s *sharing) form(v *types.Var) pointerForm {
+	if s.lends.borrowing[v] {
 		return lentForm
 	}
 	from := s.from[s.root(v)]
@@ -476,7 +477,7 @@ func (s *sharer) written(x ast.Expr) {
 			return
 		}
 		s.cells[field] = true
-		if s.holdsPointers(field.Type()) && (owner == nil || s.holders[owner] || s.form(owner) != borrowedForm) {
+		if s.holdsPointers(field.Type()) && (owner == nil || s.holders[owner] || s.form(owner) != borrowedForm) && leadsTo(field.Type(), field) {
 			s.looping[field] = true
 		}
 	}
@@ -511,8 +512,41 @@ func (s *sharer) allFields(t types.Type) {
 	}
 	for f := range record.Fields() {
 		s.cells[f.Origin()] = true
-		if s.holdsPointers(f.Type()) {
+		if s.holdsPointers(f.Type()) && leadsTo(f.Type(), f.Origin()) {
 			s.looping[f.Origin()] = true
 		}
 	}
+}
+
+func leadsTo(from types.Type, field *types.Var) bool {
+	seen := map[types.Type]bool{}
+	var leads func(types.Type) bool
+	leads = func(t types.Type) bool {
+		t = types.Unalias(t)
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		switch v := t.Underlying().(type) {
+		case *types.Basic:
+			return false
+		case *types.Pointer:
+			return leads(v.Elem())
+		case *types.Slice:
+			return leads(v.Elem())
+		case *types.Array:
+			return leads(v.Elem())
+		case *types.Map:
+			return leads(v.Key()) || leads(v.Elem())
+		case *types.Struct:
+			for f := range v.Fields() {
+				if f.Origin() == field || leads(f.Type()) {
+					return true
+				}
+			}
+			return false
+		}
+		return true
+	}
+	return leads(from)
 }

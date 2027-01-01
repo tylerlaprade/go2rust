@@ -18,7 +18,7 @@ func (j *judge) holdsList(t types.Type) bool {
 	holds := false
 	for f := range record.Fields() {
 		list := borrowedList(f.Type()) != nil && j.many(f.Type()) || j.holdsList(f.Type())
-		if f.Name() == "_" || !list && (!j.simple(f.Type()) || long(f.Type())) {
+		if f.Name() == "_" || !list && (!j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type())) {
 			return false
 		}
 		holds = holds || list

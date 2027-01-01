@@ -20,6 +20,17 @@ type recordPlan struct {
 
 func (j *judge) planRecords() {
 	j.recordPlan = recordPlan{records: map[*types.Named]bool{}, projections: map[*types.Var]bool{}, owners: map[types.Object]bool{}}
+	j.findRecords(true)
+	j.findRecords(false)
+	for record := range j.records {
+		for f := range record.Underlying().(*types.Struct).Fields() {
+			delete(j.cells, f)
+		}
+	}
+	j.planHolders()
+}
+
+func (j *judge) findRecords(projected bool) {
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
 			u, ok := n.(*ast.UnaryExpr)
@@ -66,7 +77,7 @@ func (j *judge) planRecords() {
 					scalar = false
 				}
 			}
-			if !scalar {
+			if !scalar || projected && field == nil || !projected && !j.records[typ] {
 				continue
 			}
 			j.records[typ] = true
@@ -90,7 +101,7 @@ func (j *judge) record(t types.Type) bool {
 
 func (j *judge) pointer(t types.Type) bool {
 	p, ok := t.(*types.Pointer)
-	return ok && (j.lentPointer(t) || j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
+	return ok && (j.lentPointer(t) || j.sharedPointer(t) || j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
 }
 
 func (j *judge) projectedField(v *ast.SelectorExpr) *types.Var {
@@ -184,10 +195,13 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 			return ""
 		}
 		cell = e.expr(v.X)
-		if e.record(e.typ(x)) {
+		if e.record(e.typ(x)) || e.sharedPointer(e.typ(v.X)) {
 			return cell + ".replace(" + right + ");\n"
 		}
 	case *ast.SelectorExpr:
+		if field := e.cellField(v); field != nil {
+			return e.cellWrite(v, field, op, right, operand)
+		}
 		if e.projectedField(v) != nil {
 			cell = e.recordPlace(v)
 		}
@@ -208,7 +222,7 @@ func (j *judge) addressedPlace(x ast.Expr) bool {
 	case *ast.Ident:
 		return j.owners[j.TypesInfo.Uses[v]]
 	case *ast.SelectorExpr:
-		return j.projectedField(v) != nil
+		return j.projectedField(v) != nil || j.cellField(v) != nil
 	case *ast.StarExpr:
 		return j.pointer(j.TypesInfo.TypeOf(v.X))
 	}

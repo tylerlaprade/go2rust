@@ -239,21 +239,31 @@ func (e *writer) expr(x ast.Expr) string {
 			return e.recordPlace(v) + ".get()"
 		}
 		sel := e.TypesInfo.Selections[v]
-		return e.fields(e.expr(pointee(v.X)), sel.Recv(), sel.Index())
+		return e.fields(e.base(v.X), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
+		if e.sharedPointer(tv.Type) {
+			e.uses("Rc")
+			return "Rc::new(" + e.composite(v) + ")"
+		}
 		return e.composite(v)
 	case *ast.CallExpr:
+		if e.used.reads[v] {
+			return e.cellRead(v.Fun.(*ast.SelectorExpr))
+		}
 		return e.apply(v)
 	case *ast.StarExpr:
 		if e.lentPointer(e.typ(v.X)) {
 			return e.whole(v.X)
 		}
-		if e.record(e.typ(v)) {
-			return "(*" + e.expr(v.X) + ")"
+		if e.record(e.typ(v)) || e.sharedPointer(e.typ(v.X)) {
+			return "(*" + e.pointed(v.X) + ")"
 		}
 		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
 		if v.Op == token.AND {
+			if e.sharedPointer(tv.Type) {
+				return e.newPointer(v)
+			}
 			if e.lentPointer(tv.Type) {
 				if e.borrowed(v.X) == byRef {
 					return e.cloned(e.typ(v.X), e.expr(v.X), e.expr(v.X))
@@ -285,6 +295,14 @@ func (e *writer) expr(x ast.Expr) string {
 	case *ast.BinaryExpr:
 		if e.byteValue(v) {
 			return "&[" + strings.Join(e.byteParts(v, "%s.as_slice()"), ", ") + "].concat()"
+		}
+		if e.sharedPointer(e.typ(v.X)) {
+			equal := "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")"
+			e.uses("Rc")
+			if v.Op == token.NEQ {
+				return "!" + equal
+			}
+			return equal
 		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
@@ -396,6 +414,9 @@ func (e *writer) index(x ast.Expr) string {
 
 func (e *writer) composite(x *ast.CompositeLit) string {
 	t := e.typ(x)
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
 	var items []string
 	switch v := t.Underlying().(type) {
 	case *types.Struct:
@@ -408,6 +429,8 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 			val := e.value(expr)
 			if e.record(t) {
 				val = e.cell(field, val)
+			} else if e.cells[field.Origin()] {
+				val = e.cellKind(field.Type()) + "::new(" + val + ")"
 			}
 			items = append(items, e.name(field)+": "+val)
 		}

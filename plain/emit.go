@@ -98,10 +98,15 @@ func Emit(pkgs ...*packages.Package) Translation {
 	helpers := map[string]string{}
 	var random, goInput, notice bool
 	durations := durationsAreRusts(judges)
+	for _, j := range judges {
+		known := knownVariables(j.Package)
+		order.Package(j.TypesInfo, j.Types, j.Syntax)
+		j.adopt(known)
+		j.readCells()
+	}
 	for i, j := range judges {
 		p := j.Package
-		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -178,8 +183,13 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
+			if key == "cells" {
+				delete(e.shares, "Cell")
+				delete(e.shares, "Rc")
+			}
 		}
 	}
+	imports = append(imports, e.sharingImports()...)
 	if len(e.helpers) > 0 {
 		name := "helpers"
 		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
@@ -304,6 +314,7 @@ type writer struct {
 	constantDecls []constantDecl
 	helpers       map[string]string
 	libraries     map[string]bool
+	shares        map[string]bool
 	borrows       map[types.Object]borrow
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
@@ -384,6 +395,10 @@ func (e *writer) rust(t types.Type) string {
 		if e.lentPointer(v) {
 			return e.rust(v.Elem())
 		}
+		if e.sharedPointer(v) {
+			e.uses("Rc")
+			return "Rc<" + e.rust(v.Elem()) + ">"
+		}
 		if e.record(v.Elem()) {
 			return "Rc<" + e.rust(v.Elem()) + ">"
 		}
@@ -422,7 +437,7 @@ func (j *judge) needsClone(t types.Type) bool {
 		return j.needsClone(v.Elem())
 	case *types.Struct:
 		for f := range v.Fields() {
-			if j.needsClone(f.Type()) {
+			if j.cells[f.Origin()] || j.needsClone(f.Type()) {
 				return true
 			}
 		}
@@ -514,19 +529,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 						out.WriteString(e.recordDefinition(name, prefix, rec))
 						break
 					}
-					derives := "Clone, Default, PartialEq"
-					if !e.needsClone(t) {
-						derives = "Clone, Copy, Default, PartialEq"
-					}
-					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)
-					for f := range rec.Fields() {
-						access := e.visibility(f)
-						if e.fn != nil {
-							access = ""
-						}
-						fmt.Fprintf(&out, "%s%s: %s,\n", access, e.name(f), e.rust(f.Type()))
-					}
-					out.WriteString("}\n")
+					out.WriteString(e.sharedDefinition(name, prefix, t))
 				} else if text := e.textOf(t); text != nil && !obj.IsAlias() {
 					out.WriteString(e.textDeclaration(name, prefix, text))
 				} else {
@@ -577,7 +580,11 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	var args, results, locals []string
 	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
-		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
+		owner := sig.Recv().Type()
+		if p, ok := owner.(*types.Pointer); ok && e.sharedPointer(p) {
+			owner = p.Elem()
+		}
+		prefix = "impl " + e.rust(owner) + " {\n" + prefix
 		args = append(args, e.receiver(sig.Recv()))
 	}
 	for v := range sig.Params().Variables() {
@@ -586,12 +593,14 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		switch {
 		case name == "_" || name == "":
 			name = "_"
-		case e.lentPointer(v.Type()):
+		case e.lentPointer(v.Type()) || e.lendsShared(v):
 		default:
 			name = e.changeable(v) + name
 		}
 		if e.lentPointer(v.Type()) {
 			typ = e.reference(v) + typ
+		} else if e.lendsShared(v) {
+			typ = "&" + e.rust(v.Type().(*types.Pointer).Elem())
 		}
 		if e.byteText[v] {
 			typ = "&[u8]"
