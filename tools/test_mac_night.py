@@ -209,8 +209,8 @@ class RunnerTest(unittest.TestCase):
         command = ["bash", "-c", '"$@" & wait', "_", sys.executable, "-c", program]
         script = (
             "import sys; from datetime import timedelta; from pathlib import Path; "
-            "from mac_night import Runner, now; "
-            "Runner(now() + timedelta(minutes=5), Path('/nowhere'), 'dev')"
+            "import mac_night; mac_night.swap_used = lambda: 0; "
+            "mac_night.Runner(mac_night.now() + timedelta(minutes=5), Path('/nowhere'), 'dev')"
             ".run(sys.argv[1:], Path('/'))"
         )
         with subprocess.Popen(
