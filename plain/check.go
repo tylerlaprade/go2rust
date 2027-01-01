@@ -1069,7 +1069,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		if m[3] == "" {
 			continue
 		}
-		if !j.printable(args[0], m[3]) || m[3] == "w" && !j.boxes.made[c] || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
+		if !j.printable(args[0], m[3]) && j.wrongStringVerb(args[0], m[0]) == "" || m[3] == "w" && !j.boxes.made[c] || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
 			j.no(args[0], "it prints a "+j.TypesInfo.TypeOf(args[0]).String()+" with "+m[0])
 		}
 		if j.byteValue(args[0]) && (name == "Sprintf" || m[1]+m[2] != "") {
@@ -1080,6 +1080,14 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 	if len(args) > 0 {
 		j.no(c, "no rule covers its pattern")
 	}
+}
+
+func (j *judge) wrongStringVerb(x ast.Expr, verb string) string {
+	t, ok := types.Unalias(j.TypesInfo.TypeOf(x)).(*types.Basic)
+	if verb != "%s" || !ok || t.Info()&types.IsInteger == 0 {
+		return ""
+	}
+	return types.Typ[t.Kind()].Name()
 }
 
 func (j *judge) printable(a ast.Expr, verb string) bool {

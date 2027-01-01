@@ -38,3 +38,12 @@ func TestEveryConstantThatAPatternNamesIsDeclared(t *testing.T) {
 		}
 	}
 }
+
+func TestIntegerWithStringVerb(t *testing.T) {
+	text := translated(t, `func main(){n:=-3;fmt.Printf("%s %s %s",n,byte(1),rune('a'))}`)
+	for _, kind := range []string{"int", "uint8", "int32"} {
+		if !strings.Contains(text, "%!s("+kind+"=") {
+			t.Error(text)
+		}
+	}
+}

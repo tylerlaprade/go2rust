@@ -235,7 +235,13 @@ func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Exp
 			text("%")
 			continue
 		}
-		value(args[0], shape(m[1], m[2], m[3]))
+		if kind := e.wrongStringVerb(args[0], m[0]); kind != "" {
+			text("%!s(" + kind + "=")
+			value(args[0], "{}")
+			text(")")
+		} else {
+			value(args[0], shape(m[1], m[2], m[3]))
+		}
 		args = args[1:]
 	}
 }
