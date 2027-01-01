@@ -353,7 +353,7 @@ func (j *judge) statement(n ast.Node) {
 				j.no(name, "a pointer starts out nil")
 			}
 			if _, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.outsideFunctions(n) && !j.sentinel(n) && !j.static(n, name) {
-				j.no(name, "a package variable doesn't start with fixed values")
+				j.no(name, "a package variable starts in a way no rule covers")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
 				if _, unnamed := c.Type().(*types.Basic); !unnamed {

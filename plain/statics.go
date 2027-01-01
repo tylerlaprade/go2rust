@@ -36,7 +36,11 @@ func (j *judge) static(v *ast.ValueSpec, name *ast.Ident) bool {
 	if len(v.Values) == 0 {
 		return fixedValue(t) && j.simple(t)
 	}
-	return len(v.Values) == len(v.Names) && j.startsFixed(v.Values[slices.Index(v.Names, name)], t)
+	if len(v.Values) != len(v.Names) {
+		return false
+	}
+	start := v.Values[slices.Index(v.Names, name)]
+	return j.startsFixed(start, t) || name.Name != "_" && j.startsWorked(start, t)
 }
 
 func fixedValue(t types.Type) bool {
@@ -141,7 +145,7 @@ func (j *judge) keepsStatic(id *ast.Ident) {
 			j.no(id, "a package variable is compared whole")
 		}
 	case *ast.CallExpr:
-		if name := j.builtin(p); name == "delete" || name == "append" && p.Args[0] == x {
+		if name := j.builtin(p); (name == "delete" || name == "append") && p.Args[0] == x {
 			j.no(id, "a package variable is changed")
 		}
 	}
@@ -196,17 +200,22 @@ func (e *writer) staticItems(v *ast.ValueSpec) string {
 			continue
 		}
 		typ := e.rust(obj.Type())
-		if plainText(obj.Type()) {
+		if plainText(obj.Type()) && !e.startsLate(obj) {
 			typ = "&str"
+		}
+		if e.pathValues[obj] != notPath {
+			typ = e.pathType(e.pathValues[obj])
 		}
 		start := `""`
 		switch {
+		case e.startUp.worked[obj]:
+			start = withoutParens(e.value(v.Values[i]))
 		case len(v.Values) != 0:
 			start = withoutParens(e.expr(v.Values[i]))
 		case !plainText(obj.Type()):
 			start = e.zero(obj.Type())
 		}
-		if startsLate(obj.Type()) {
+		if e.startsLate(obj) {
 			e.late = true
 			typ, start = "LazyLock<"+typ+">", "LazyLock::new(|| "+start+")"
 		}

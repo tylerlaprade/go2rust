@@ -842,6 +842,23 @@ func Run(){url.Parse("")}
 	}
 }
 
+func TestPackagesThatStartInAnUnknownOrderAreRefused(t *testing.T) {
+	started := "import \"fmt\"\nfunc say(s string)string{fmt.Println(s);return s}\nvar Name = say(\"a\")\n"
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/example\n\ngo 1.27\n",
+		"main.go": `package main
+import ("fmt";"example.org/example/one";"example.org/example/two")
+func main(){fmt.Println(one.Name,two.Name)}
+`,
+		"one/one.go": "package one\n" + started,
+		"two/two.go": "package two\n" + started,
+	})
+	err := writeProgram(src, filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+	if want := "two/two.go:4: two packages that don't import each other start variables before main"; err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("want %q, got %v", want, err)
+	}
+}
+
 func TestPlainFoldedFormat(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod":     "module example.org/format\n\ngo 1.27\n",

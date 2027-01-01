@@ -188,7 +188,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return "Some(" + e.name(obj) + "())"
 		}
 		obj := e.TypesInfo.ObjectOf(v)
-		if e.shared(obj) {
+		if e.shared(obj) || e.readThrough(obj) {
 			return "(*" + e.name(obj) + ")"
 		}
 		return e.name(obj)
@@ -226,6 +226,9 @@ func (e *writer) expr(x ast.Expr) string {
 			return "Some(" + e.parseCause(obj.Name()) + ")"
 		}
 		if obj := e.variable(v); obj != nil {
+			if e.readThrough(obj) {
+				return "(*" + e.name(obj) + ")"
+			}
 			return e.name(obj)
 		}
 		if e.projectedField(v) != nil {

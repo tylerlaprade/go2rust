@@ -75,6 +75,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	forbidScanComparisons(judges)
 	forbidReadersBesideScans(judges)
 	logPrefix := planLog(judges)
+	starts := planStarts(judges)
 	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
 	}
@@ -88,7 +89,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	for _, pkg := range pkgs {
 		for id, obj := range pkg.TypesInfo.Uses {
 			for _, j := range judges {
-				if j.Types != pkg.Types && j.pathFunctions[obj] != notPath {
+				if j.Types != pkg.Types && (j.pathFunctions[obj] != notPath || packageVariable(obj) && j.pathValues[obj] != notPath) {
 					reasons = append(reasons, Refusal{pkg.Fset.PositionFor(id.Pos(), false), "it uses a path from another package"})
 				}
 			}
@@ -119,6 +120,11 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
+	for _, v := range starts.first {
+		if v.Pkg().Name() != "main" {
+			visible[v] = true
+		}
+	}
 	plan := planLooks(judges)
 	var files []File
 	var leftOut []Refusal
@@ -129,13 +135,13 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax, j.standardError())
 		j.followMovedBytes()
-		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, startUp: starts, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
 		for _, other := range judges {
 			for _, name := range other.Types.Scope().Names() {
-				if v := other.Types.Scope().Lookup(name); packageVariable(v) && plainText(v.Type()) {
+				if v := other.Types.Scope().Lookup(name); packageVariable(v) && plainText(v.Type()) && !starts.worked[v] {
 					e.borrows[v] = textLiteral
 				}
 			}
@@ -167,7 +173,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 					b.WriteString("\n")
 				}
 			}
-			file.Rust = b.String()
+			file.Rust = e.withoutStars(b.String())
 			files = append(files, file)
 		}
 		e.finishConstants(files[start:])
@@ -346,6 +352,7 @@ type writer struct {
 	waits         bool
 	sleeps        bool
 	late          bool
+	startUp       startPlan
 	clock         bool
 	characters    map[types.Object]bool
 	goInput       bool
@@ -370,6 +377,9 @@ func (e *writer) temp(prefix string) string {
 }
 
 func (e *writer) taken(name string) bool {
+	if e.fn == nil {
+		return false
+	}
 	for used := range e.fn.Names {
 		if snakeCase(used) == name || used == name {
 			return true
@@ -674,6 +684,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		head += " -> " + tuple(results)
 	}
 	body := strings.Join(locals, "") + e.body(d.Body)
+	if e.name(e.TypesInfo.Defs[d.Name]) == "main" && sig.Recv() == nil {
+		body = e.startFirst() + body
+	}
 	if sig.Recv() != nil {
 		body += "}\n"
 	}

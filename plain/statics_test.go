@@ -43,7 +43,7 @@ func TestAPackageVariableThatNeverChangesIsAStatic(t *testing.T) {
 }
 
 func TestAPackageVariableThatMayChangeIsRefused(t *testing.T) {
-	const changed, unfixed = "a package variable is changed", "a package variable doesn't start with fixed values"
+	const changed, unfixed = "a package variable is changed", "a package variable starts in a way no rule covers"
 	for _, test := range []struct{ name, decls, body, why string }{
 		{"assigned", `var n = 1`, `n=2;fmt.Println(n)`, changed},
 		{"assigned among others", `var n = 1`, `m:=3;m,n=n,m;fmt.Println(m,n)`, changed},
@@ -68,11 +68,10 @@ func TestAPackageVariableThatMayChangeIsRefused(t *testing.T) {
 		{"returned", `var l = []int{1};func all()[]int{return l}`, `m:=all();m[0]=5;fmt.Println(l[0])`, "a list or map is passed, copied or kept"},
 		{"changed by a function it is passed to", `var l = []int{1};func set(m []int){m[0]=5}`, `set(l);fmt.Println(l[0])`, "a borrowed list is changed"},
 		{"a row changed in a loop", `var l = [][]int{{1}}`, `for _,r:=range l{r[0]=5};fmt.Println(l[0][0])`, "a borrowed list is changed"},
-		{"records with gaps", `var l = [3]spot{1:{1,2}}`, `fmt.Println(l[0].x)`, unfixed},
-		{"started by a call", `var s = made("a")`, `fmt.Println(s)`, unfixed},
-		{"a list started by a call", `var l = []string{made("a")}`, `fmt.Println(l[0])`, unfixed},
-		{"started by another", `var n = 1;var m = n`, `fmt.Println(m)`, unfixed},
-		{"a record with parts left out", `var p = person{name:"a"}`, `fmt.Println(p.age)`, unfixed},
+		{"started by two calls", `var s = made("a")+made("b")`, `fmt.Println(s)`, unfixed},
+		{"started by a call beside a variable", `var n = "a";var l = []string{n,made("a")}`, `fmt.Println(l[0])`, unfixed},
+		{"two started by one call", `func two()(int,int){return 1,2};var n,m = two()`, `fmt.Println(n,m)`, unfixed},
+		{"started by a method", `var p = person{"a",1};func (p person) older()int{return p.age+1};var n = p.older()`, `fmt.Println(n)`, unfixed},
 		{"started by a call that nobody reads", `var _ = made("a")`, `fmt.Println(1)`, unfixed},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -84,5 +83,39 @@ func TestAPackageVariableThatMayChangeIsRefused(t *testing.T) {
 			}
 			t.Errorf("want %q, got %v", test.why, out.Refusals)
 		})
+	}
+}
+
+func TestAPackageVariableThatIsWorkedOutStartsInGosOrder(t *testing.T) {
+	for _, test := range []struct{ name, decls, body, want string }{
+		{"by a call", `var s = made("a")`, `fmt.Println(s,len(s))`, `static S: LazyLock<String> = LazyLock::new(|LazyLock::force(&S);|*S|S.len()`},
+		{"by a call as a map's key", `var s = made("a")`, `m:=map[string]int{"a":1};fmt.Println(m[s])`, `.get(S.as_str())`},
+		{"from a later one", `func up(n int)int{return n+1};var b = up(a);var a = up(1)`, `fmt.Println(a,b)`, `LazyLock::force(&A);|LazyLock::force(&B);`},
+		{"by a call as a key to delete", `func up(n int)int{return n+1};var n = up(1)`, `m:=map[int]int{2:1};delete(m,n);fmt.Println(len(m))`, `LazyLock::force(&N);|m.remove(&*N);`},
+		{"by an index", `var l = []int{1,2};var n = l[1]`, `fmt.Println(n)`, `LazyLock::force(&N);`},
+		{"by a division", `var d = 0;var n = 1/d`, `fmt.Println(n)`, `LazyLock::force(&N);`},
+		{"a record with parts left out", `var p = spot{x:1}`, `fmt.Println(p.y)`, `static P: LazyLock<Spot> = |P.y`},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			out := Emit(checked(t, lookedAt(test.decls, test.body)))
+			if len(out.Refusals) > 0 {
+				t.Fatal(out.Refusals)
+			}
+			text, at := unmarked(out.Files[0].Rust), 0
+			for want := range strings.SplitSeq(test.want, "|") {
+				next := strings.Index(text[at:], want)
+				if next < 0 {
+					t.Fatalf("want %q after the rest in %s", want, text)
+				}
+				at += next
+			}
+		})
+	}
+}
+
+func TestAPackageVariableThatCannotGoWrongStartsWhenItIsRead(t *testing.T) {
+	out := Emit(checked(t, lookedAt(`var a = "a";var b = a+"b";var l = []string{a,b}`, `fmt.Println(b,l[0])`)))
+	if len(out.Refusals) > 0 || strings.Contains(out.Files[0].Rust, "force") {
+		t.Errorf("got %v, %v", out.Refusals, out.Files)
 	}
 }
