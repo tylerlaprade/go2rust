@@ -304,7 +304,10 @@ func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object
 		list += "[.." + e.index(scan.saved) + "]"
 	}
 	over := list
-	if !e.loans[e.object(scan.list)] {
+	switch {
+	case packageVariable(e.object(scan.list)):
+		over = list + ".iter()"
+	case !e.loans[e.object(scan.list)]:
 		over = "&" + list
 	}
 	if scan.index {

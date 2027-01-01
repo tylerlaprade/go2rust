@@ -362,8 +362,8 @@ func (j *judge) statement(n ast.Node) {
 			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && len(n.Values) == 0 {
 				j.no(name, "a pointer starts out nil")
 			}
-			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && v.Parent() == j.Types.Scope() && !j.sentinel(n) {
-				j.no(name, "it has a package variable")
+			if _, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.outsideFunctions(n) && !j.sentinel(n) && !j.static(n, name) {
+				j.no(name, "a package variable starts in a way no rule covers")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
 				if _, unnamed := c.Type().(*types.Basic); !unnamed {
@@ -508,6 +508,7 @@ func (j *judge) expression(e ast.Expr) {
 			}
 		}
 		j.name(id)
+		j.keepsStatic(id)
 	}
 	tv := j.TypesInfo.Types[e]
 	if tv.Type != nil && !tv.IsNil() && !failure(tv.Type) && !tv.IsType() && j.errorDestination(e) {
@@ -647,7 +648,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	case *ast.SliceExpr:
 		return p.X == e && j.tail(p)
 	case *ast.ReturnStmt:
-		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
+		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)] && !packageVariable(j.object(e)))
 	case *ast.Field:
 		if len(p.Names) == 0 && borrowedList(j.TypesInfo.TypeOf(e)) != nil {
 			fields, ok := j.parents[p].(*ast.FieldList)
@@ -669,8 +670,10 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		return j.lends(p, e) || j.joinsList(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
 		return j.grows(p) && p.Lhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+	case *ast.SelectorExpr:
+		return packageVariable(j.variable(p)) && j.oneOwner(p)
 	case *ast.ValueSpec:
-		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
+		return literal || packageVariable(j.object(e)) || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}
 	return false
 }

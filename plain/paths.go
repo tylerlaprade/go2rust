@@ -88,6 +88,11 @@ func (j *judge) planPaths() {
 				}
 			}
 		}
+		for _, start := range j.TypesInfo.InitOrder {
+			if j.pathKind(start.Rhs) == systemText {
+				learn(j.pathValues, start.Lhs[0], systemText)
+			}
+		}
 		for _, d := range functions {
 			learn(j.pathFunctions, j.TypesInfo.Defs[d.Name], j.returnedPath(d))
 		}
@@ -176,6 +181,8 @@ func (j *judge) keepsPath(x ast.Expr) bool {
 	switch p := j.parents[x].(type) {
 	case *ast.AssignStmt:
 		return p.Tok == token.DEFINE && j.newLocal(x) != nil
+	case *ast.ValueSpec:
+		return j.outsideFunctions(p) && j.pathKind(x) == systemText
 	case *ast.ReturnStmt:
 		d, ok := j.enclosing(p).(*ast.FuncDecl)
 		return ok && j.pathFunctions[j.TypesInfo.Defs[d.Name]] != notPath

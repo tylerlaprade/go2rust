@@ -40,6 +40,7 @@ func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 		{"", `row:="<"+lines.Text();whole:=row+">";fmt.Println(whole)`, `[row.as_slice(), b">"].concat()`},
 		{`func f(s string) string{row:="<"+s;return row+">"}`, `fmt.Println(f(lines.Text()))`, `[row.as_slice(), b">"].concat()`},
 		{"", `line:=lines.Text();row:="a"+("bc"+line);fmt.Println(row)`, `[b"a".as_slice(), b"bc", line.as_slice()].concat()`},
+		{"", "line:=lines.Text();row:=`a\n\"`+(`b\n\"`+line);fmt.Println(row)", "[br#\"a\n\"\"#.as_slice(), br#\"b\n\"\"#, line.as_slice()].concat()"},
 		{"", `line:=lines.Text();fmt.Println(len(line[1:]))`, "line[1..].len() as isize"},
 		{"", `line:=lines.Text();if len(line[1:])==0{fmt.Println(line)}`, "if line[1..].is_empty() {"},
 		{"", `line:=lines.Text();if len(line)<len("a"+line){fmt.Println(line)}`, `if line.len() < [b"a", line.as_slice()].concat().len() {`},

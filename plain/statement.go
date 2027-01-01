@@ -507,13 +507,19 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		key, value := bind(v.Key, k, t.Key()), bind(v.Value, a, t.Elem())
 		pattern = tuple([]string{key, value})
 		over = s
-		if !e.loans[e.object(v.X)] {
+		switch {
+		case packageVariable(e.variable(v.X)):
+			over = s + ".iter()"
+		case !e.loans[e.object(v.X)]:
 			over = "&" + s
 		}
 		switch {
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
 			e.random = true
+			if packageVariable(e.variable(v.X)) {
+				over = "&" + s
+			}
 			over = "entries(" + over + ")"
 		case k == "_" && a != "_":
 			pattern = value
@@ -695,8 +701,8 @@ func (e *writer) borrowed(x ast.Expr) borrow {
 	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
 		return textLiteral
 	}
-	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
-		return e.borrows[e.TypesInfo.ObjectOf(id)]
+	if v := e.variable(x); v != nil {
+		return e.borrows[v]
 	}
 	return owned
 }
@@ -736,6 +742,9 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	e.borrows[obj] = byRef
 	if e.loans[e.object(loop.X)] || e.borrowed(loop.X) == byRef {
 		return s
+	}
+	if packageVariable(e.variable(loop.X)) {
+		return s + ".iter()"
 	}
 	return "&" + s
 }
