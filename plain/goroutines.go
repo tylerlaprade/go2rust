@@ -154,14 +154,12 @@ func (j *judge) mentions(n ast.Node, obj types.Object) int {
 }
 
 func (j *judge) groupCall(s ast.Stmt, group types.Object) (method string, count int) {
-	var c *ast.CallExpr
-	switch s := s.(type) {
-	case *ast.ExprStmt:
-		c, _ = s.X.(*ast.CallExpr)
-	case *ast.DeferStmt:
-		c = s.Call
+	alone, ok := s.(*ast.ExprStmt)
+	if !ok {
+		return "", 0
 	}
-	if c == nil {
+	c, ok := alone.X.(*ast.CallExpr)
+	if !ok {
 		return "", 0
 	}
 	sel, ok := c.Fun.(*ast.SelectorExpr)
@@ -227,8 +225,8 @@ func (j *judge) doneFirst(body *ast.BlockStmt, group types.Object) bool {
 	if !ok {
 		return false
 	}
-	method, _ := j.groupCall(d, group)
-	return method == "Done"
+	sel, ok := d.Call.Fun.(*ast.SelectorExpr)
+	return ok && j.object(sel.X) == group && sel.Sel.Name == "Done"
 }
 
 func (j *judge) copies(v *types.Var) bool {

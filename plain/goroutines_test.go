@@ -40,6 +40,9 @@ func TestGoroutines(t *testing.T) {
 		{"an argument worked out", `func next()int{fmt.Println();return 1};func rest(n int,wg*sync.WaitGroup){defer wg.Done()};func main(){var wg sync.WaitGroup;wg.Add(1);go rest(next(),&wg);wg.Wait()}`, ""},
 		{"a list shared", `func main(){var wg sync.WaitGroup;all:=[]int{1};wg.Add(1);go func(){defer wg.Done();all[0]=2}();wg.Wait();fmt.Println(all[0])}`, ""},
 		{"a group kept", say + `func main(){var wg sync.WaitGroup;same:=&wg;wg.Add(1);go say(same);wg.Wait()}`, ""},
+		{"waited for at the end", say + `func main(){var wg sync.WaitGroup;wg.Add(1);go say(&wg);defer wg.Wait();fmt.Println()}`, ""},
+		{"added at the end", say + `func main(){var wg sync.WaitGroup;defer wg.Add(1);go say(&wg);wg.Wait()}`, ""},
+		{"done without an end", `func rest(wg*sync.WaitGroup){wg.Done()};func main(){var wg sync.WaitGroup;wg.Add(1);go rest(&wg);wg.Wait()}`, ""},
 		{"a mutex", say + `func main(){var mu sync.Mutex;mu.Lock();var wg sync.WaitGroup;wg.Add(1);go say(&wg);wg.Wait();mu.Unlock()}`, ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
