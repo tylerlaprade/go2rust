@@ -26,7 +26,7 @@ var updateUses = flag.Bool("update-uses", false, "write the uses a plain program
 const howToAddARow = `To add a row, put a holder or a use in one of the families in families(), or add a family of your own.
 A holder is a program with BODY where the use goes, and the Go that names the value it holds.
 A use is the Go for BODY, with VALUE where that value goes.
-Each holder is tried with each use of its family, alone, inside other statements and mixed at random.
+Each holder is tried with each use of its family, alone, inside other statements, mixed at random, also on a variable and in a function that the steps share, and with everything but main in a second package, called from both.
 A name found in the family's parts brings its declaration along, and the imports are added for you.
 A program that fits no family goes in toldPrograms, whole. Any program can read lines.txt and rough.txt.
 Then run this test with -update-uses, and read what changed in testdata/plain_uses_refused.txt.`
@@ -41,25 +41,30 @@ type family struct {
 	uses    []heldUse
 	parts   map[string]string
 	leaves  bool
+	shared  sharedSteps
 }
 
 func families() []family {
-	return []family{
-		{prefix: "", holders: recordHolders, uses: recordUses, parts: recordParts},
+	return append([]family{
+		{prefix: "", holders: recordHolders, uses: recordUses, parts: recordParts, shared: recordSteps},
 		{prefix: "text: ", holders: textHolders(), uses: textUses, parts: textParts},
-		{prefix: "list: ", holders: listHolders, uses: listUses, parts: listParts},
+		{prefix: "list: ", holders: listHolders, uses: listUses, parts: listParts, shared: listSteps},
 		{prefix: "map: ", holders: mapHolders, uses: mapUses, parts: mapParts},
-		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts},
+		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts, shared: wordSteps},
 		{prefix: "return: ", holders: wordFunctions, uses: wordReturns, parts: wordParts, leaves: true},
-		{prefix: "crowd: ", holders: crowdHolders, uses: crowdUses, parts: crowdParts},
+		{prefix: "crowd: ", holders: crowdHolders, uses: crowdUses, parts: crowdParts, shared: crowdSteps},
 		{prefix: "choice: ", holders: choiceHolders, uses: choiceUses, parts: choiceParts},
+		{prefix: "chain: ", holders: chainHolders, uses: chainUses, parts: chainParts, shared: chainSteps},
 		{prefix: "line: ", holders: lineHolders(), uses: lineUses, parts: lineParts},
-	}
+	}, lockFamilies()...)
 }
 
 var filesToRead = map[string]string{"lines.txt": "a\nbb\n\nlast", "rough.txt": roughLines}
 
-type heldCase struct{ name, use, source string }
+type heldCase struct {
+	name, use, source string
+	apart             bool
+}
 
 type caseResult struct{ wrong, refused string }
 
@@ -69,7 +74,7 @@ var (
 	usesPackage = regexp.MustCompile(`(?m)^package main$`)
 	usesMain    = regexp.MustCompile(`(?m)^func main\(\)`)
 	usesCase    = regexp.MustCompile(`case_\d+`)
-	usesFolder  = regexp.MustCompile(`held/case_\d+\.`)
+	usesFolder  = regexp.MustCompile(`held/case_\d+(/` + shelfPackage + `)?\.`)
 	usesRust    = regexp.MustCompile(`(?m)^fn main\(\)`)
 )
 
@@ -100,6 +105,8 @@ var recordParts = map[string]string{
 	"keep":    "func keep(b *badge) *badge { return b }",
 	"find":    "func find(n int) *badge { if n > 0 { return &badge{\"a\", n} }; return nil }",
 	"fresh":   "func fresh() *badge { return &badge{\"a\", 1} }",
+	"raised":  "func raised(b badge) (badge, int) { b.count++; return b, 4 }",
+	"second":  "func second(b badge) (int, badge) { b.count++; return 4, b }",
 	"value":   "func value() badge { return badge{\"a\", 1} }",
 	"loud":    "func (b *badge) loud() string { b.name += \"^\"; return b.name }",
 	"stir":    "func stir() { one := &badge{\"s\", 1}; two := one; two.count = 2; two.name = \"t\"; fmt.Println(one.name, one.count) }",
@@ -157,8 +164,17 @@ var recordUses = []heldUse{
 	{"copy, then change the copy", `c := VALUE; c.count = 9; c.name = "c"; fmt.Println(c.name, c.count)`},
 	{"copy, then change the original", `c := VALUE; FIELD.count = 3; FIELD.name = "o"; fmt.Println(c.name, c.count)`},
 	{"declare a copy", `var c badge = VALUE; c.count++; fmt.Println(c.count)`},
+	{"point it at another", `POINTER = fresh(); FIELD.count++`},
+	{"point it at another beside a new variable", `POINTER, n := fresh(), 5; FIELD.count++; fmt.Println(n)`},
 	{"replace", `VALUE = badge{"z", 8}`},
 	{"replace with a copy", `c := badge{"z", 8}; VALUE = c; c.count = 1; fmt.Println(c.count)`},
+	{"replace beside a new variable", `VALUE, n := badge{"z", 8}, 5; fmt.Println(n)`},
+	{"replace beside a new variable that reads it", `VALUE, n := badge{"z", 8}, FIELD.count; fmt.Println(n)`},
+	{"replace from a call beside a new variable", `VALUE, n := raised(VALUE); fmt.Println(n)`},
+	{"replace from a call after a new variable", `n, VALUE := second(VALUE); fmt.Println(n)`},
+	{"replace beside another variable", `n := 0; VALUE, n = badge{"z", 8}, FIELD.bump(); fmt.Println(n)`},
+	{"replace from a call beside another variable", `n := 0; n, VALUE = second(VALUE); fmt.Println(n)`},
+	{"change places with a variable", `c := badge{"c", 3}; VALUE, c = c, VALUE; c.count++; fmt.Println(c.name, c.count)`},
 	{"compare with a literal", `fmt.Println(VALUE == badge{"a", 1}, VALUE != badge{"a", 1})`},
 	{"compare with a variable", `c := badge{"a", 1}; fmt.Println(VALUE == c, c != VALUE)`},
 	{"compare pointers", `c := &badge{"a", 1}; fmt.Println(POINTER == c, POINTER == POINTER)`},
@@ -309,6 +325,8 @@ var listParts = map[string]string{
 	"written": "func written(all *[]string, same []string) string { (*all)[0] = \"w\"; return same[0] }",
 	"matched": "func matched(all *[]string, same []string) bool { return len(*all) == len(same) }",
 	"at":      "func at(all *[]string, n int, s string) { (*all)[n] = s }",
+	"accent":  "func accent(all *[]string) { *all = append(*all, \"é\") }",
+	"upper":   "func upper(s string) string { return strings.ToUpper(s) }",
 }
 
 var listHolders = []holder{
@@ -429,6 +447,9 @@ var listUses = []heldUse{
 	{"lend inside its own loop", `for i, x := range VALUE { fmt.Println(i, x, grown(&VALUE)) }`},
 	{"set an item from a call it is lent to", `VALUE[len(VALUE)-1] = named(grown(&VALUE)); fmt.Println(VALUE[1], VALUE[2])`},
 	{"append what a call it is lent to returns", `VALUE = append(VALUE, named(grown(&VALUE))); fmt.Println(len(VALUE))`},
+	{"write its items in upper case", `for _, x := range VALUE { fmt.Println(strings.ToUpper(x)) }`},
+	{"write its items in upper case after a call adds an accent", `accent(&VALUE); for _, x := range VALUE { fmt.Println(strings.ToUpper(x)) }`},
+	{"write its items in upper case by a call after an accent is set", `VALUE[1] = "é"; for _, x := range VALUE { fmt.Println(upper(x)) }`},
 	{"take off the last item", `VALUE = VALUE[:len(VALUE)-1]; fmt.Println(len(VALUE))`},
 	{"keep its address", `p := &VALUE; *p = append(*p, "y"); fmt.Println(len(VALUE))`},
 }
@@ -551,8 +572,8 @@ func written(program string, parts map[string]string) string {
 		}
 	}
 	imports := ""
-	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings"} {
-		if path == "fmt" || regexp.MustCompile(`\b`+path+`\.[A-Z]`).MatchString(text) && !strings.Contains(text, "import \""+path+"\"") {
+	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings", "sync"} {
+		if regexp.MustCompile(`\b`+path+`\.[A-Z]`).MatchString(text) && !strings.Contains(text, "import \""+path+"\"") {
 			imports += "\t\"" + path + "\"\n"
 		}
 	}
@@ -571,13 +592,14 @@ func heldCases() []heldCase {
 		for _, h := range from.holders {
 			for _, use := range from.uses {
 				program := filled(h, use.body)
-				all = append(all, heldCase{h.name, from.prefix + use.name, written(program, from.parts)})
+				source := written(program, from.parts)
+				all = append(all, heldCase{h.name, from.prefix + use.name, source, false}, heldCase{h.name + inTwoPackages, from.prefix + use.name, source, true})
 				if from.prefix == "" {
 					shared := strings.Replace(program, "func main() {\n", "func main() {\n\tstir()\n", 1)
-					all = append(all, heldCase{h.name + ", others shared", use.name, written(shared, from.parts)})
+					all = append(all, heldCase{h.name + ", others shared", use.name, written(shared, from.parts), false})
 				}
 				for _, s := range surroundings {
-					all = append(all, heldCase{h.name + ", " + s.name, from.prefix + use.name, written(filled(h, s.around(use.body)), from.parts)})
+					all = append(all, heldCase{h.name + ", " + s.name, from.prefix + use.name, written(filled(h, s.around(use.body)), from.parts), false})
 				}
 			}
 		}
@@ -585,11 +607,11 @@ func heldCases() []heldCase {
 	for _, f := range fillings {
 		for _, use := range genericUses {
 			body := strings.NewReplacer("ARG", f.made, "ONE", f.one, "TWO", f.two, "SHOW", f.show).Replace(use.body)
-			all = append(all, heldCase{f.name, "generic: " + use.name, written("func main() {\n\t"+body+"\n}", genericParts)})
+			all = append(all, heldCase{f.name, "generic: " + use.name, written("func main() {\n\t"+body+"\n}", genericParts), false})
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(toldPrograms)) {
-		all = append(all, heldCase{name, "told", written(toldPrograms[name], nil)})
+		all = append(all, heldCase{name, "told", written(toldPrograms[name], nil), false})
 	}
 	return all
 }
@@ -660,6 +682,14 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 	for i, one := range cases {
 		ids[i] = fmt.Sprintf("case_%d", i)
 		files[ids[i]+"/main.go"] = one.source
+		if one.apart {
+			main, shared, ok := twoPackages("held/"+ids[i], one.source)
+			if !ok {
+				results[i].refused = notGo + "it can't be split into two packages"
+				continue
+			}
+			files[ids[i]+"/main.go"], files[ids[i]+"/"+shelfPackage+"/"+shelfPackage+".go"] = main, shared
+		}
 	}
 	loaded, err := packages.Load(loadConfig(packages.LoadAllSyntax, writeModule(t, files), runtime.GOOS+"/"+runtime.GOARCH, buildFlags{}), "./...")
 	if err != nil {
@@ -672,23 +702,33 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 
 	rust := t.TempDir()
 	accepted := make([]bool, len(cases))
-	for i := range cases {
+	for i, one := range cases {
+		if results[i].refused != "" {
+			continue
+		}
 		p := byPath["held/"+ids[i]]
 		if p == nil {
 			t.Fatalf("%s isn't loaded", ids[i])
 		}
-		if len(p.Errors) > 0 {
-			results[i].refused = notGo + p.Errors[0].Msg
+		program := []*packages.Package{p}
+		if one.apart {
+			program = []*packages.Package{byPath["held/"+ids[i]+"/"+shelfPackage], p}
+		}
+		if at := slices.IndexFunc(program, func(p *packages.Package) bool { return len(p.Errors) > 0 }); at >= 0 {
+			results[i].refused = notGo + program[at].Errors[0].Msg
 			continue
 		}
-		results[i].refused, results[i].wrong = translatedInto(filepath.Join(rust, ids[i]), p)
+		results[i].refused, results[i].wrong = translatedInto(filepath.Join(rust, ids[i]), program...)
 		accepted[i] = results[i].refused == "" && results[i].wrong == ""
 	}
 	compareHeld(t, rust, files, ids, accepted, results)
 	return results
 }
 
-const notGo = "not Go: "
+const (
+	notGo         = "not Go: "
+	inTwoPackages = ", in two packages"
+)
 
 func neverGo(cases []heldCase, results []caseResult) []string {
 	complaints, fine := map[string]string{}, map[string]bool{}
@@ -711,7 +751,7 @@ func neverGo(cases []heldCase, results []caseResult) []string {
 }
 
 func TestARowThatIsNeverGoIsNamed(t *testing.T) {
-	cases := []heldCase{{"good", "good", ""}, {"good", "bad", ""}, {"bad", "good", ""}, {"bad", "bad", ""}}
+	cases := []heldCase{{name: "good", use: "good"}, {name: "good", use: "bad"}, {name: "bad", use: "good"}, {name: "bad", use: "bad"}}
 	results := []caseResult{{}, {refused: notGo + "x"}, {refused: "a rule"}, {refused: notGo + "x"}}
 	if got := neverGo(cases, results); len(got) != 1 || !strings.HasPrefix(got[0], "the use bad is never Go: x") {
 		t.Errorf("only the use bad should be named: %q", got)
@@ -824,13 +864,13 @@ func heldBothWays(names []string, tried map[string]bool) []string {
 	return short
 }
 
-func translatedInto(folder string, p *packages.Package) (refused, wrong string) {
+func translatedInto(folder string, program ...*packages.Package) (refused, wrong string) {
 	defer func() {
 		if failure := recover(); failure != nil {
 			wrong = fmt.Sprint("the translator panics: ", failure)
 		}
 	}()
-	out := plain.Emit(p)
+	out := plain.Emit(program...)
 	if len(out.Refusals) > 0 {
 		var reasons []string
 		for _, r := range out.Refusals {
@@ -881,6 +921,9 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 		}
 		source := usesPackage.ReplaceAllString(files[id+"/main.go"], "package "+id)
 		goRun[id+"/main.go"] = usesMain.ReplaceAllString(source, "func Main()")
+		if shared := id + "/" + shelfPackage + "/" + shelfPackage + ".go"; files[shared] != "" {
+			goRun[shared] = files[shared]
+		}
 		goImports += "\t\"held/" + id + "\"\n"
 		goCalls += fmt.Sprintf("\trun(%q, %s.Main)\n", id, id)
 	}

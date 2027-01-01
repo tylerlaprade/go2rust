@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"strings"
 )
 
@@ -25,6 +26,31 @@ var randomSurroundings = append([]surrounding{
 
 func (s surrounding) around(body string) string { return s.before + body + s.after }
 
+type sharedSteps struct {
+	aside, call          string
+	keep, kept, showKept string
+	pointerToKept        string
+	actsLike             string
+}
+
+var (
+	recordSteps = sharedSteps{"pointer receiver", "POINTER.aside()", `kept := badge{"k", 1}`, "kept", "kept.name, kept.count", "&kept", "local"}
+	listSteps   = sharedSteps{"list parameter", "aside(VALUE)", `kept := []string{"k", "l"}`, "kept", "len(kept), kept[0]", "", "list local"}
+	wordSteps   = sharedSteps{"word parameter", "aside(VALUE)", `kept := "k"`, "kept", "kept", "", "word local"}
+	crowdSteps  = sharedSteps{"crowd parameter", "aside(VALUE)", `kept := []badge{{"k", 1}, {"l", 2}}`, "kept", "kept[0].name, kept[1].count", "&kept[0]", "crowd local"}
+	chainSteps  = sharedSteps{"link receiver", "VALUE.aside()", `kept := chain()`, "kept", "kept.value", "kept", "link local"}
+)
+
+func (s sharedSteps) asideOf(holders []holder, body string) string {
+	h := holders[slices.IndexFunc(holders, func(h holder) bool { return h.name == s.aside })]
+	h.program, _, _ = strings.Cut(h.program, "\n\nfunc main")
+	return strings.Replace(filled(h, body), "use(", "aside(", 1)
+}
+
+func (s sharedSteps) onKept(body string) string {
+	return filled(holder{s.actsLike, "BODY", s.kept, s.kept, s.pointerToKept}, body)
+}
+
 func randomCases(accepted func(holder, use string) bool) []heldCase {
 	var all []heldCase
 	groups := families()
@@ -33,23 +59,51 @@ func randomCases(accepted func(holder, use string) bool) []heldCase {
 		for {
 			from := groups[random.IntN(len(groups))]
 			h := from.holders[random.IntN(len(from.holders))]
-			var open []heldUse
-			for _, use := range from.uses {
-				if accepted(h.name, from.prefix+use.name) {
-					open = append(open, use)
+			openTo := func(holder string) []heldUse {
+				var open []heldUse
+				for _, use := range from.uses {
+					if accepted(holder, from.prefix+use.name) {
+						open = append(open, use)
+					}
 				}
+				return open
 			}
+			open := openTo(h.name)
 			if len(open) == 0 || from.leaves {
 				continue
 			}
 			var steps, names []string
+			aside, keeps := "", false
 			for range 3 + random.IntN(3) {
-				use, inside := open[random.IntN(len(open))], randomSurroundings[random.IntN(len(randomSurroundings))]
+				inside := randomSurroundings[random.IntN(len(randomSurroundings))]
+				place := 0
+				if from.shared.call != "" {
+					place = random.IntN(4)
+				}
+				var use heldUse
+				asides, kept := openTo(from.shared.aside), openTo(from.shared.actsLike)
+				switch {
+				case place == 1 && aside == "" && len(asides) > 0:
+					use = asides[random.IntN(len(asides))]
+					aside = "\n\n" + from.shared.asideOf(from.holders, inside.around(use.body))
+					steps = append(steps, from.shared.call)
+					names = append(names, use.name+" in a function of its own, "+inside.name)
+					continue
+				case place == 2 && len(kept) > 0:
+					use, keeps = kept[random.IntN(len(kept))], true
+					steps = append(steps, "{ "+from.shared.onKept(inside.around(use.body))+" }")
+					names = append(names, use.name+" on a shared variable, "+inside.name)
+					continue
+				}
+				use = open[random.IntN(len(open))]
 				steps = append(steps, "{ "+inside.around(use.body)+" }")
 				names = append(names, use.name+" "+inside.name)
 			}
-			program := filled(h, strings.Join(steps, "\n\t"))
-			all = append(all, heldCase{h.name, fmt.Sprintf("random %d: %s", seed, strings.Join(names, ", ")), written(program, from.parts)})
+			if keeps {
+				steps = append(append([]string{from.shared.keep}, steps...), "fmt.Println("+from.shared.showKept+")")
+			}
+			program := filled(h, strings.Join(steps, "\n\t")) + aside
+			all = append(all, heldCase{h.name, fmt.Sprintf("random %d: %s", seed, strings.Join(names, ", ")), written(program, from.parts), false})
 			break
 		}
 	}
@@ -62,6 +116,7 @@ var wordParts = map[string]string{
 	"size":   "func size(s string) int { return len(s) }",
 	"loud":   "func loud(s string) string { s += \"^\"; return s }",
 	"first":  "func first(all []string) string { return all[0] }",
+	"upper":  "func upper(s string) string { return strings.ToUpper(s) }",
 }
 
 func wordHolders() []holder {
@@ -113,6 +168,8 @@ var wordUses = []heldUse{
 	{"pass", `fmt.Println(size(VALUE), loud(VALUE))`},
 	{"put in a list", `l := []string{VALUE, "z"}; l[0] += "l"; fmt.Println(l[0], first(l))`},
 	{"put in a record", `n := node{VALUE, nil}; n.name += "l"; fmt.Println(n.name)`},
+	{"write in upper case", `fmt.Println(strings.ToUpper(VALUE), upper(VALUE))`},
+	{"write in upper case after an accent is added", `VALUE += "é"; fmt.Println(strings.ToUpper(VALUE), upper(VALUE))`},
 	{"use as a map key", `m := map[string]int{}; m[VALUE]++; fmt.Println(m["a"])`},
 	{"loop over", `for i, c := range VALUE { fmt.Println(i, c) }`},
 }
