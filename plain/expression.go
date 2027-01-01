@@ -213,8 +213,8 @@ func (e *writer) expr(x ast.Expr) string {
 		if text := e.constantOperation(x, types.Default(tv.Type), e.numberInContext(x)); text != "" {
 			return text
 		}
-		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
-			return constant.ToInt(tv.Value).ExactString()
+		if is(tv.Type, types.IsInteger|types.IsFloat) && e.numberInContext(x) {
+			return bareNumber(tv.Value, tv.Type)
 		}
 		return literal(tv.Value, tv.Type)
 	}

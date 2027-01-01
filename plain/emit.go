@@ -501,6 +501,14 @@ func literal(v constant.Value, t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked literal %s", v))
 }
 
+func bareNumber(v constant.Value, t types.Type) string {
+	if is(t, types.IsInteger) {
+		return constant.ToInt(v).ExactString()
+	}
+	text := strings.TrimSuffix(strings.TrimPrefix(literal(v, t), "("), ")")
+	return strings.TrimSuffix(strings.TrimSuffix(text, "f64"), "f32")
+}
+
 func (e *writer) visibility(obj types.Object) string {
 	if e.visible[obj] {
 		return "pub "

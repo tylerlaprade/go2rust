@@ -196,6 +196,9 @@ func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 		return e.textLiteral(t, constant.StringVal(c.Val()))
 	}
 	if !is(t, types.IsInteger) {
+		if is(t, types.IsFloat) {
+			return bareNumber(c.Val(), t)
+		}
 		return literal(c.Val(), c.Type())
 	}
 	if i := slices.IndexFunc(v.Names, func(id *ast.Ident) bool { return e.TypesInfo.Defs[id] == c }); i < len(v.Values) {
@@ -212,5 +215,5 @@ func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 			return text
 		}
 	}
-	return constant.ToInt(c.Val()).ExactString()
+	return bareNumber(c.Val(), t)
 }
