@@ -469,7 +469,7 @@ func (j *judge) statement(n ast.Node) {
 func (j *judge) shift(at ast.Node, x, count ast.Expr) {
 	n := j.TypesInfo.Types[count].Value
 	if _, number := types.Unalias(j.TypesInfo.TypeOf(x)).Underlying().(*types.Basic); n != nil && number {
-		if places, exact := constant.Uint64Val(constant.ToInt(n)); exact && int64(places) < 8*j.TypesSizes.Sizeof(j.TypesInfo.TypeOf(x)) {
+		if places, exact := constant.Uint64Val(constant.ToInt(n)); exact && places < 8*uint64(j.TypesSizes.Sizeof(j.TypesInfo.TypeOf(x))) {
 			return
 		}
 	}

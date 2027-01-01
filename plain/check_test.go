@@ -85,3 +85,17 @@ func main() {
 		t.Errorf("lost a call in %q", reasons)
 	}
 }
+
+func TestLargeUnsignedShift(t *testing.T) {
+	for _, op := range []string{"<<", ">>", "<<=", ">>="} {
+		code := "x " + op + " uint64(1<<63)"
+		if !strings.HasSuffix(op, "=") {
+			code = "fmt.Println(" + code + ")"
+		}
+		for _, value := range []string{"uint64(5)", "int64(-10)"} {
+			t.Run(value+op, func(t *testing.T) {
+				writes(t, "func main(){ x:="+value+";"+code+";fmt.Println(x, x+1) }", "")
+			})
+		}
+	}
+}
