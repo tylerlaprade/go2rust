@@ -21,12 +21,12 @@ func main(){
 		t.Fatal(out.Refusals)
 	}
 	text := out.Files[0].Rust
-	for _, avoid := range []string{".clone()", ".as_str()", "let link:", "let msg:", "let mut result:", "pub ", "PartialEq", "Clone", "unused_assignments", "assign_op_pattern", "comparison_to_empty"} {
+	for _, avoid := range []string{".clone()", ".as_str()", "let link:", "let msg:", "let mut result:", "pub ", "unused_assignments", "assign_op_pattern", "comparison_to_empty"} {
 		if strings.Contains(text, avoid) {
 			t.Errorf("unexpected %s", avoid)
 		}
 	}
-	for _, want := range []string{"#[derive(Default)]", "!link.last.is_empty()", `result = result + " + " + &link.last`, `let mut result = link.first + "-" + &link.last`} {
+	for _, want := range []string{"#[derive(Clone, Default, PartialEq)]", "!link.last.is_empty()", `result = result + " + " + &link.last`, `let mut result = link.first + "-" + &link.last`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("missing %s in %s", want, text)
 		}
@@ -43,7 +43,7 @@ func TestTextGrowsInPlace(t *testing.T) {
 		{"several parts", `s,x:="a",f("x");s+=x+"b";fmt.Println(s,x)`, `s = s + &x + "b";`, "clone"},
 		{"parts with a number", `s,n:="a",len(f("x"));s+="b"+strconv.Itoa(n)+"c";fmt.Println(s,n)`, `s += &format!(`, "clone"},
 		{"itself twice", `s:="a";s+=s;fmt.Println(s)`, `s = `, "s += "},
-		{"itself inside a call", `s:="a";s+=f(s);fmt.Println(s)`, `s = `, "s += "},
+		{"itself inside a call", `s:="a";s+=f(s);fmt.Println(s)`, `let value1 = f(&s);`, "clone"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			text := joinedText(t, test.body)

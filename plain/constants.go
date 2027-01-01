@@ -81,7 +81,7 @@ func (e *writer) finishConstants(files []File) {
 				prefix = ""
 			}
 			typ := e.rust(c.Type())
-			if is(c.Type(), types.IsString) {
+			if is(c.Type(), types.IsString) && e.textOf(c.Type()) == nil {
 				typ = "&str"
 			}
 			fmt.Fprintf(&text, "%sconst %s: %s = %s;\n", prefix, e.name(c), typ, e.declared[c])

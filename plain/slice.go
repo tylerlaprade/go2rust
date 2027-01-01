@@ -72,7 +72,7 @@ func (j *judge) planSlices() {
 					}
 				}
 			case *ast.SliceExpr:
-				if obj := j.intList(v.X); obj != nil && !j.loans[obj] {
+				if obj := j.intList(v.X); obj != nil && !j.loans[obj] && !j.leavesOutLast(v) {
 					j.views[obj] = true
 				}
 			case *ast.CallExpr:

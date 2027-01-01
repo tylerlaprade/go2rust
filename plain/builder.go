@@ -50,7 +50,7 @@ func (j *judge) textBuilders() {
 			case *ast.CallExpr:
 				if id := j.builderMethod(n, "String"); id != nil {
 					known[id] = true
-					of(j.localBuilder(id)).swaps[n] = func(text *types.Var) ast.Node { return j.textUse(id, text) }
+					of(j.localBuilder(id)).swaps[n] = func(text *types.Var) ast.Node { return j.useAsText(id, text) }
 				}
 			case *ast.FuncLit:
 				for inner := range ast.Preorder(n) {
@@ -120,7 +120,7 @@ func (j *judge) builderWrite(s *ast.ExprStmt) (*ast.Ident, func(*types.Var) ast.
 	}
 	write := func(id *ast.Ident, op token.Token, x func() ast.Expr) (*ast.Ident, func(*types.Var) ast.Node) {
 		return id, func(text *types.Var) ast.Node {
-			return &ast.AssignStmt{Lhs: []ast.Expr{j.textUse(id, text)}, TokPos: c.Lparen, Tok: op, Rhs: []ast.Expr{x()}}
+			return &ast.AssignStmt{Lhs: []ast.Expr{j.useAsText(id, text)}, TokPos: c.Lparen, Tok: op, Rhs: []ast.Expr{x()}}
 		}
 	}
 	if id := j.builderMethod(c, "WriteString"); id != nil {
@@ -154,7 +154,7 @@ func (j *judge) builderWrite(s *ast.ExprStmt) (*ast.Ident, func(*types.Var) ast.
 	return write(ast.Unparen(to.X).(*ast.Ident), token.ADD_ASSIGN, func() ast.Expr { return j.formatted(c) })
 }
 
-func (j *judge) textUse(id *ast.Ident, text *types.Var) *ast.Ident {
+func (j *judge) useAsText(id *ast.Ident, text *types.Var) *ast.Ident {
 	use := &ast.Ident{NamePos: id.NamePos, Name: id.Name}
 	j.TypesInfo.Uses[use] = text
 	tv := j.TypesInfo.Types[id]

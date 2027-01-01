@@ -57,7 +57,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: reasons}
 	}
-	visible := map[types.Object]bool{}
+	visible, made := map[types.Object]bool{}, map[types.Object]bool{}
 	for _, pkg := range pkgs {
 		for _, obj := range pkg.TypesInfo.Uses {
 			if obj.Pkg() != nil && obj.Pkg() != pkg.Types && local[obj.Pkg().Path()] != "" {
@@ -73,10 +73,10 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 					continue
 				}
 				visible[named.Obj()] = true
-				if _, ok := expr.(*ast.CompositeLit); ok && isStruct(pointee(tv.Type)) {
+				if _, ok := expr.(*ast.CompositeLit); ok && isStruct(pointsTo(tv.Type)) {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
-							visible[field] = true
+							visible[field], made[field] = true, true
 						}
 					}
 				}
@@ -91,16 +91,23 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 			}
 		}
 	}
-	plan := planLooks(judges)
+	for _, j := range judges {
+		j.showErrors(visible)
+	}
+	judges[0].reader.lendValues(judges)
 	var files []File
 	var leftOut []Refusal
 	helpers := map[string]string{}
 	var random, goInput, notice bool
 	durations := durationsAreRusts(judges)
+	for _, j := range judges {
+		j.readCells()
+	}
+	onlyRead := onlyReadOutside(judges, made)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, looks: plan, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, onlyRead: map[*ast.CallExpr]bool{}}
-		for v := range plan.lent {
+		e := writer{judge: j, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
+		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
 		for _, other := range judges {
@@ -116,7 +123,6 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		e.planCharacters()
 		e.constants = map[*types.Const]bool{}
 		e.declared = map[*types.Const]string{}
-		e.early = map[ast.Expr]string{}
 		start := len(files)
 		taken := e.itemNames()
 		for k, f := range p.Syntax {
@@ -146,7 +152,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		goInput = goInput || e.goInput
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
-		notice = notice || e.methods.growth
+		notice = notice || e.methods.growth || e.helpers["random_f32"] != ""
 		reasons = append(reasons, j.whys...)
 		leftOut = append(leftOut, j.leftOut...)
 	}
@@ -193,8 +199,13 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
+			if key == "cells" {
+				delete(e.shares, "Cell")
+				delete(e.shares, "Rc")
+			}
 		}
 	}
+	imports = append(imports, e.sharingImports()...)
 	if len(e.helpers) > 0 {
 		name := "helpers"
 		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
@@ -279,33 +290,27 @@ func finish(files []File) bool {
 		}
 		p.files[i] = append(top, p.files[i]...)
 	}
-	var attributes string
-	if p.matchesOnNames() {
-		attributes = "#![deny(unreachable_patterns)]\n\n"
-	}
 	for i := range files {
 		files[i].writePaths(p.files[i])
 		f := files[i]
 		var b strings.Builder
 		write(&b, p.files[i])
 		files[i].Rust = f.start + unmarked(b.String()) + ends[i]
-		if f.Main {
-			f.header += attributes
-		}
 		files[i].Rust = f.header + files[i].Rust
 	}
 	return p.calculates()
 }
 
 type writer struct {
-	looks
+	leading    leading
 	logPrefix  string
 	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting
-	visible map[types.Object]bool
-	methods sliceMethods
-	results results
+	visible  map[types.Object]bool
+	onlyRead map[*types.Var]bool
+	methods  sliceMethods
+	results  results
 	*judge
 	*facts.Facts
 	fn            *facts.Func
@@ -324,13 +329,15 @@ type writer struct {
 	constants     map[*types.Const]bool
 	declared      map[*types.Const]string
 	constantDecls []constantDecl
-	early         map[ast.Expr]string
 	helpers       map[string]string
 	libraries     map[string]bool
+	shares        map[string]bool
 	borrows       map[types.Object]borrow
+	early         map[ast.Expr]string
+	lockNames     map[*lockTaken]string
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
-	onlyRead      map[*ast.CallExpr]bool
+	bytesOnlyRead map[*ast.CallExpr]bool
 }
 
 func (e *writer) temp(prefix string) string {
@@ -411,6 +418,13 @@ func (e *writer) rust(t types.Type) string {
 	}
 	switch v := types.Unalias(t).(type) {
 	case *types.Pointer:
+		if e.lentPointer(v) {
+			return e.rust(v.Elem())
+		}
+		if e.sharedPointer(v) {
+			e.uses("Rc")
+			return "Rc<" + e.rust(v.Elem()) + ">"
+		}
 		if e.record(v.Elem()) {
 			return "Rc<" + e.rust(v.Elem()) + ">"
 		}
@@ -418,8 +432,13 @@ func (e *writer) rust(t types.Type) string {
 			return "Element"
 		}
 		return "Rc<Cell<isize>>"
-	case *types.Named:
+	case *types.TypeParam:
 		return e.name(v.Obj())
+	case *types.Named:
+		if v.TypeArgs().Len() == 0 {
+			return e.name(v.Obj()) + e.letters(v.TypeParams())
+		}
+		return e.name(v.Obj()) + e.filledIn(v.TypeArgs())
 	case *types.Basic:
 		if v.Info()&types.IsString != 0 {
 			return "String"
@@ -436,16 +455,23 @@ func (e *writer) rust(t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked type %s", t))
 }
 
-func (e *writer) clone(t types.Type) bool { return e.record(t) || needsClone(t) }
-func needsClone(t types.Type) bool {
-	switch v := t.Underlying().(type) {
+func (e *writer) clone(t types.Type) bool { return e.record(t) || e.needsClone(t) }
+
+func (j *judge) needsClone(t types.Type) bool {
+	if j.copies(t) {
+		return false
+	}
+	switch v := declaredType(t).Underlying().(type) {
 	case *types.Basic:
 		return v.Info()&types.IsString != 0
 	case *types.Array:
-		return needsClone(v.Elem())
+		return j.needsClone(v.Elem())
 	case *types.Struct:
+		if j.locks.lockOf(t) != nil {
+			return true
+		}
 		for f := range v.Fields() {
-			if needsClone(f.Type()) {
+			if j.cells[f.Origin()] || j.needsClone(f.Type()) {
 				return true
 			}
 		}
@@ -455,8 +481,11 @@ func needsClone(t types.Type) bool {
 }
 
 func (e *writer) zero(t types.Type) string {
-	if failure(t) {
+	if failure(t) || e.sharedPointer(t) {
 		return "None"
+	}
+	if e.textOf(t) != nil {
+		return "Default::default()"
 	}
 	if e.durations && duration(t) {
 		return e.wait(0)
@@ -476,7 +505,7 @@ func (e *writer) zero(t types.Type) string {
 	case *types.Slice:
 		return "Vec::new()"
 	case *types.Array:
-		if !needsClone(t) && long(t) {
+		if !e.needsClone(t) && long(t) {
 			return fmt.Sprintf("[%s; %d]", e.zero(v.Elem()), v.Len())
 		}
 	}
@@ -498,6 +527,14 @@ func literal(v constant.Value, t types.Type) string {
 	panic(fmt.Sprintf("plain: unchecked literal %s", v))
 }
 
+func bareNumber(v constant.Value, t types.Type) string {
+	if is(t, types.IsInteger) {
+		return constant.ToInt(v).ExactString()
+	}
+	text := strings.TrimSuffix(strings.TrimPrefix(literal(v, t), "("), ")")
+	return strings.TrimSuffix(strings.TrimSuffix(text, "f64"), "f32")
+}
+
 func (e *writer) visibility(obj types.Object) string {
 	if e.visible[obj] {
 		return "pub "
@@ -510,6 +547,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
 		e.fn = e.Funcs[d]
+		clear(e.active)
 		e.countLoops(d.Body)
 		e.next = 0
 		out.WriteString(rules.DocMark(d.Pos()) + e.function(d) + rules.TrailingMark(d.Pos(), d.End()) + "\n")
@@ -534,21 +572,9 @@ func (e *writer) declaration(decl ast.Decl) string {
 						out.WriteString(e.recordDefinition(name, prefix, rec))
 						break
 					}
-					derives := "Clone, Default, PartialEq"
-					if e.fieldReadsOnly(t) {
-						derives = "Default"
-					} else if !needsClone(t) {
-						derives = "Clone, Copy, Default, PartialEq"
-					}
-					fmt.Fprintf(&out, "#[derive(%s)]\n%sstruct %s {\n", derives, prefix, name)
-					for f := range rec.Fields() {
-						access := e.visibility(f)
-						if e.fn != nil {
-							access = ""
-						}
-						fmt.Fprintf(&out, "%s%s: %s,\n", access, e.name(f), e.rust(f.Type()))
-					}
-					out.WriteString("}\n")
+					out.WriteString(e.sharedDefinition(name, prefix, t))
+				} else if text := e.textOf(t); text != nil && !obj.IsAlias() {
+					out.WriteString(e.textDeclaration(name, prefix, text))
 				} else {
 					underlying := t.Underlying()
 					if obj.IsAlias() {
@@ -562,6 +588,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 					out.WriteString(e.visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
 				} else if d.Tok == token.VAR && e.fn == nil {
 					out.WriteString(e.staticItems(v))
+				} else if d.Tok == token.VAR && e.fn != nil && e.nobodyReads(v) {
+					continue
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
@@ -594,35 +622,47 @@ func representable(c *types.Const) bool {
 	return true
 }
 
-func (e *writer) receiver(list []ast.Decl, i int) types.Type {
+func (e *writer) methodsOf(list []ast.Decl, i int) string {
 	if i < 0 || i == len(list) {
-		return nil
+		return ""
 	}
 	d, ok := list[i].(*ast.FuncDecl)
 	if !ok || d.Recv == nil {
-		return nil
+		return ""
 	}
-	return e.Funcs[d].Sig.Recv().Type()
+	sig := e.Funcs[d].Sig
+	owner := sig.Recv().Type()
+	if p, ok := owner.(*types.Pointer); ok && e.sharedPointer(p) {
+		owner = p.Elem()
+	}
+	return "impl" + e.bounds(sig.RecvTypeParams()) + " " + e.rust(owner) + " {\n"
 }
 
 func (e *writer) opensMethods(list []ast.Decl, i int) string {
-	t := e.receiver(list, i)
-	if t == nil || types.Identical(t, e.receiver(list, i-1)) {
+	opening := e.methodsOf(list, i)
+	if opening == "" || opening == e.methodsOf(list, i-1) {
 		return ""
 	}
 	start, doc := list[i].Pos(), list[i].(*ast.FuncDecl).Doc
 	if doc != nil {
 		start = doc.Pos()
 	}
-	return rules.CommentMark(start) + "impl " + e.rust(t) + " {\n"
+	return rules.CommentMark(start) + opening
 }
 
 func (e *writer) closesMethods(list []ast.Decl, i int) string {
-	t := e.receiver(list, i)
-	if t == nil || types.Identical(t, e.receiver(list, i+1)) {
+	opening := e.methodsOf(list, i)
+	if opening == "" || opening == e.methodsOf(list, i+1) {
 		return ""
 	}
 	return "}\n"
+}
+
+func readOnly(t types.Type, written string) string {
+	if borrowedList(t) != nil {
+		return "&[" + strings.TrimSuffix(strings.TrimPrefix(written, "Vec<"), ">") + "]"
+	}
+	return "&" + written
 }
 
 func (e *writer) function(d *ast.FuncDecl) string {
@@ -630,23 +670,32 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	var args, results, locals []string
 	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
-		if e.lent[sig.Recv()] {
-			args = append(args, "&self")
-		} else {
-			args = append(args, "mut self")
-		}
+		args = append(args, e.receiver(sig.Recv()))
 	}
 	for v := range sig.Params().Variables() {
 		if e.groups[v] {
 			continue
 		}
 		name := e.name(v)
-		if name == "_" || name == "" {
+		typ := e.held(v)
+		switch {
+		case name == "_" || name == "":
 			name = "_"
-		} else {
-			name = "mut " + name
+		case e.lentPointer(v.Type()) || e.lendsShared(v):
+		default:
+			name = e.changeable(v) + name
 		}
-		typ := e.rust(v.Type())
+		if e.lentPointer(v.Type()) {
+			typ = e.reference(v) + typ
+			if c := pointedCollection(v.Type()); c != nil && !e.mutable[v] {
+				typ = readOnly(c, e.rust(c))
+			}
+		} else if e.lendsShared(v) {
+			typ = "&" + e.rust(v.Type().(*types.Pointer).Elem())
+			if e.mayBeNil(v) {
+				typ = "Option<" + typ + ">"
+			}
+		}
 		if e.byteText[v] {
 			typ = "&[u8]"
 		} else if e.lent[v] {
@@ -654,9 +703,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		} else if e.dimensions[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
-			typ = "&[" + e.rust(list.Elem()) + "]"
+			typ = readOnly(list, typ)
 		} else if _, ok := types.Unalias(v.Type()).(*types.Map); ok {
-			typ = "&" + typ
+			typ = readOnly(v.Type(), typ)
 		}
 		args = append(args, name+": "+typ)
 	}
@@ -671,13 +720,13 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		} else if boxed && failure(v.Type()) {
 			continue
 		} else {
-			results = append(results, e.rust(v.Type()))
+			results = append(results, e.held(v))
 		}
 		if v.Name() != "" && v.Name() != "_" {
-			locals = append(locals, "let mut "+e.name(v)+": "+e.rust(v.Type())+" = "+e.zero(v.Type())+";\n")
+			locals = append(locals, "let mut "+e.name(v)+": "+e.held(v)+" = "+e.zero(v.Type())+";\n")
 		}
 	}
-	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + "(" + strings.Join(args, ", ") + ")"
+	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + e.bounds(sig.TypeParams()) + "(" + strings.Join(args, ", ") + ")"
 	if boxed {
 		head += " -> " + e.boxedType(results)
 	} else if e.results.functions[sig] {

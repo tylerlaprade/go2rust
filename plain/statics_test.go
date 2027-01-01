@@ -72,6 +72,8 @@ func TestAPackageVariableThatMayChangeIsRefused(t *testing.T) {
 		{"started by a call beside a variable", `var n = "a";var l = []string{n,made("a")}`, `fmt.Println(l[0])`, unfixed},
 		{"two started by one call", `func two()(int,int){return 1,2};var n,m = two()`, `fmt.Println(n,m)`, unfixed},
 		{"started by a method", `var p = person{"a",1};func (p person) older()int{return p.age+1};var n = p.older()`, `fmt.Println(n)`, unfixed},
+		{"holding pointers", `type link struct{n int;next *link};var l = []link{{n:1}}`, `fmt.Println(l[0].n)`, unfixed},
+		{"holding records that are shared elsewhere", `var l = []person{{"a",1}}`, `b:=&person{"b",2};all:=[]*person{b};all[0].age++;fmt.Println(l[0].age,b.age)`, unfixed},
 		{"started by a call that nobody reads", `var _ = made("a")`, `fmt.Println(1)`, unfixed},
 	} {
 		t.Run(test.name, func(t *testing.T) {

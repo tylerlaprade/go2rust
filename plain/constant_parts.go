@@ -196,7 +196,13 @@ func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 	if c.Val().Kind() == constant.String && i < len(v.Values) && writtenOnLines(v.Values[i]) {
 		return linesLiteral(constant.StringVal(c.Val()))
 	}
+	if e.textOf(t) != nil {
+		return e.textLiteral(t, constant.StringVal(c.Val()))
+	}
 	if !is(t, types.IsInteger) {
+		if is(t, types.IsFloat) {
+			return bareNumber(c.Val(), t)
+		}
 		return literal(c.Val(), c.Type())
 	}
 	if i < len(v.Values) {
@@ -213,5 +219,5 @@ func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 			return text
 		}
 	}
-	return constant.ToInt(c.Val()).ExactString()
+	return bareNumber(c.Val(), t)
 }

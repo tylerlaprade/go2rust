@@ -73,7 +73,7 @@ func (e *writer) statements(list []ast.Stmt) string {
 				continue
 			}
 		}
-		b.WriteString(e.stmt(s))
+		b.WriteString(e.led(s))
 		b.WriteString(rules.TrailingMark(s.Pos(), s.End()))
 	}
 	return b.String()
@@ -268,6 +268,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		return e.store(v.X, op, "1", nil)
 	case *ast.ExprStmt:
+		if at := e.locks.taken[v]; at != nil {
+			return e.takeLock(at)
+		}
 		if c, ok := v.X.(*ast.CallExpr); ok && e.calledAtOnce(c.Fun) {
 			return e.once(c.Fun.(*ast.FuncLit))
 		}
@@ -288,14 +291,15 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
-				return "return Ok(" + e.value(v.Results[0]) + ");\n"
+				return "return Ok(" + e.returned(v, v.Results[0], nil) + ");\n"
 			}
 			c := v.Results[1].(*ast.CallExpr)
 			return "return Err(" + e.newCause(c) + ");\n"
 		}
 		if len(v.Results) == 1 {
-			if x := v.Results[0]; e.ownText(x) {
-				return "return " + e.expr(x) + ";\n"
+			x := v.Results[0]
+			if pointer := e.handsBack(x); pointer != "" {
+				return "return " + pointer + ";\n"
 			}
 		}
 		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
@@ -306,7 +310,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 				return "return " + e.expr(v.Results[0]) + ";\n"
 			}
 		}
-		values := e.values(v.Results)
+		values := e.returnedValues(v)
 		if len(values) == 0 {
 			for r := range e.fn.Sig.Results().Variables() {
 				if r.Name() == "_" {
@@ -337,6 +341,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
+		if e.guards[v] != nil {
+			return e.guard(v)
+		}
 		_, scanned := e.scanTests[v]
 		_, changed := e.fileTests[v]
 		if scanned || changed {
@@ -351,11 +358,18 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
+		defer e.forgetPresent(v.Cond)
+		if found := e.foundFirst(v); found != "" {
+			return found
+		}
 		return e.withInit(v, v.Init, func() string {
-			cond := e.expr(v.Cond)
+			cond := e.condition(v.Cond)
 			guard := e.messageGuard(v)
 			if guard != nil {
-				cond = "let Some(" + e.name(guard) + ") = " + e.name(guard) + ".as_ref()"
+				cond = "let Some(" + e.name(guard) + ") = " + e.name(guard)
+				if !e.copies(guard.Type()) {
+					cond += ".as_ref()"
+				}
 				e.borrows[guard] = byRef
 			}
 			code := "if " + cond + " " + e.stmt(v.Body)
@@ -375,7 +389,8 @@ func (e *writer) stmt(s ast.Stmt) string {
 			t := e.target(v)
 			head := "loop"
 			if v.Cond != nil && e.scannerOf(v) == nil {
-				if value := e.expr(v.Cond); value != "true" {
+				defer e.forgetPresent(v.Cond)
+				if value := e.condition(v.Cond); value != "true" {
 					head = "while " + value
 				}
 			}
@@ -408,7 +423,8 @@ func (e *writer) counter(x ast.Expr) string {
 	if x == nil || x.(*ast.Ident).Name == "_" {
 		return "_"
 	}
-	return "mut " + e.name(e.TypesInfo.ObjectOf(x.(*ast.Ident)))
+	obj := e.TypesInfo.ObjectOf(x.(*ast.Ident))
+	return e.changeable(obj) + e.name(obj)
 }
 
 func (e *writer) loop(v *ast.RangeStmt) string {
@@ -457,28 +473,28 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			over = e.sliceLoop(v, s, t.(*types.Slice))
 			obj := e.object(v.Value)
 			if mode := e.borrows[obj]; mode != owned {
-				a = strings.TrimPrefix(a, "mut ")
-				if e.changesWhatItReads(v, obj) {
+				a = unchanging(a)
+				if e.copiesItem(v, obj) {
 					copy := e.cloned(obj.Type(), a, a)
 					if mode == textLiteral {
 						copy = a + ".to_string()"
 					}
-					initial = "let mut " + a + " = " + copy + ";\n"
+					initial = "let " + e.changeable(obj) + a + " = " + copy + ";\n"
 					e.borrows[obj] = owned
 				}
 			}
 		}
 		pattern = a
 		if k != "_" {
-			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.assigns(v.Body, e.object(v.Value)) {
+			if e.unsigned[e.object(v.Key)] && strings.HasSuffix(over, ".iter().copied()") && !e.changesPart(v.Body, e.object(v.Value)) {
 				over = strings.TrimSuffix(over, ".copied()")
-				a = "&" + strings.TrimPrefix(a, "mut ")
+				a = "&" + unchanging(a)
 			}
 			pattern = tuple([]string{k, a})
 			if e.unsigned[e.object(v.Key)] {
 				if strings.HasPrefix(over, "&") {
-					over = over[1:] + ".iter()"
-				} else if e.loans[e.object(v.X)] && over == s {
+					over = strings.TrimPrefix(over[1:], "*") + ".iter()"
+				} else if (e.loans[e.object(v.X)] || e.lentWhole(v.X)) && over == s {
 					over += ".iter()"
 				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") && !e.splits(v.X) {
 					over += ".into_iter()"
@@ -493,12 +509,16 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if part == "_" {
 				return part
 			}
-			if !needsClone(typ) {
-				return "&" + part
+			name := unchanging(part)
+			if !e.needsClone(typ) {
+				if e.changesPart(v.Body, e.object(x)) {
+					initial += "let " + surelyMut + name + " = *" + name + ";\n"
+					return name
+				}
+				return "&" + name
 			}
-			name := strings.TrimPrefix(part, "mut ")
-			if e.changesWhatItReads(v, e.object(x)) {
-				initial += "let mut " + name + " = " + name + ".clone();\n"
+			if e.copiesItem(v, e.object(x)) {
+				initial += "let " + e.changeable(e.object(x)) + name + " = " + e.cloned(typ, name, name) + ";\n"
 			} else {
 				e.borrows[e.object(x)] = byRef
 			}
@@ -506,13 +526,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 		key, value := bind(v.Key, k, t.Key()), bind(v.Value, a, t.Elem())
 		pattern = tuple([]string{key, value})
-		over = s
-		switch {
-		case packageVariable(e.variable(v.X)):
-			over = s + ".iter()"
-		case !e.loans[e.object(v.X)]:
-			over = "&" + s
-		}
+		over = e.contents(v.X, s)
 		switch {
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
@@ -532,6 +546,8 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 	return e.label(e.target(v).Label) + "for " + pattern + " in " + over + " {\n" + initial + e.body(v.Body) + "}\n"
 }
 
+func unchanging(name string) string { return strings.ReplaceAll(name, "mut ", "") }
+
 func (e *writer) cases(v *ast.SwitchStmt) string {
 	code := e.withInit(v, v.Init, func() string {
 		if e.matches(v) {
@@ -546,7 +562,7 @@ func (e *writer) cases(v *ast.SwitchStmt) string {
 }
 
 func (e *writer) matches(v *ast.SwitchStmt) bool {
-	if v.Tag == nil || len(v.Body.List) < 2 || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil {
+	if v.Tag == nil || len(v.Body.List) < 2 || !is(e.typ(v.Tag), types.IsInteger|types.IsString) || e.TypesInfo.Types[v.Tag].Value != nil || e.textOf(e.typ(v.Tag)) != nil && e.textOf(e.typ(v.Tag)).built {
 		return false
 	}
 	for i, s := range v.Body.List {
@@ -577,8 +593,11 @@ func (e *writer) matched(v *ast.SwitchStmt) string {
 }
 
 func (e *writer) tagText(tag ast.Expr) string {
+	if e.textOf(e.typ(tag)) != nil {
+		return e.bare(tag)
+	}
 	text := e.expr(tag)
-	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.borrowed(tag) != textLiteral {
+	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.holding(tag).form != fixed {
 		text += ".as_str()"
 	}
 	return text
@@ -602,8 +621,7 @@ func (e *writer) readsTagInPlace(v *ast.SwitchStmt) bool {
 	if len(tests) == 1 && !e.callsTheProgram(tests[0].Y) {
 		return true
 	}
-	_, variable := e.object(v.Tag).(*types.Var)
-	return (variable || e.TypesInfo.Types[v.Tag].Value != nil) && !slices.ContainsFunc(tests, func(test *ast.BinaryExpr) bool { return e.callsTheProgram(test.Y) })
+	return e.TypesInfo.Types[v.Tag].Value != nil || e.steady(v.Tag) && !slices.ContainsFunc(tests, func(test *ast.BinaryExpr) bool { return e.callsTheProgram(test.Y) })
 }
 
 func (e *writer) casePattern(x ast.Expr) string {
@@ -611,6 +629,9 @@ func (e *writer) casePattern(x ast.Expr) string {
 		return name
 	}
 	tv := e.TypesInfo.Types[x]
+	if e.textOf(tv.Type) != nil {
+		return e.textLiteral(tv.Type, constant.StringVal(tv.Value))
+	}
 	if r, ok := e.character(x); ok && (e.besideACharacter(x) || r < utf8.RuneSelf && types.Identical(tv.Type.Underlying(), types.Typ[types.Uint8])) {
 		return e.characterValue(ast.Unparen(x).(*ast.BasicLit))
 	}
@@ -631,10 +652,14 @@ func fallsThrough(c *ast.CaseClause) bool {
 func (e *writer) chained(v *ast.SwitchStmt) string {
 	var pre, chain strings.Builder
 	if v.Tag != nil && !e.readsTagInPlace(v) {
-		tag := e.temp("tag")
-		fmt.Fprintf(&pre, "let %s = %s;\n", tag, e.value(v.Tag))
-		e.early[v.Tag] = tag
-		defer delete(e.early, v.Tag)
+		tag, value := e.temp("tag"), ""
+		if e.refers(v.Tag) {
+			value = e.expr(v.Tag)
+		} else {
+			value = e.value(v.Tag)
+		}
+		fmt.Fprintf(&pre, "let %s = %s;\n", tag, value)
+		defer e.keep(v.Tag, tag)()
 	}
 	tests := caseTests(v)
 	bodies := make([]string, len(v.Body.List))
@@ -691,22 +716,6 @@ const (
 	textLiteral
 )
 
-func (e *writer) borrowed(x ast.Expr) borrow {
-	if e.early[x] != "" {
-		return owned
-	}
-	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && needsClone(e.typ(idx)) {
-		return byRef
-	}
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" && !e.byteValue(x) || e.givesFixedText(e.looks, x) {
-		return textLiteral
-	}
-	if v := e.variable(x); v != nil {
-		return e.borrows[v]
-	}
-	return owned
-}
-
 func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
 	if e.raw[obj] {
@@ -719,7 +728,10 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	if e.view(loop.X) {
 		return s + ".iter().map(std::cell::Cell::get)"
 	}
-	if !needsClone(t.Elem()) {
+	if e.lendsList(loop.X) {
+		return e.eachReference(loop, s)
+	}
+	if !e.needsClone(t.Elem()) {
 		return s + ".iter().copied()"
 	}
 
@@ -740,11 +752,19 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		}
 	}
 	e.borrows[obj] = byRef
-	if e.loans[e.object(loop.X)] || e.borrowed(loop.X) == byRef {
-		return s
+	return e.contents(loop.X, s)
+}
+
+func (e *writer) contents(x ast.Expr, text string) string {
+	switch {
+	case packageVariable(e.variable(x)):
+		return text + ".iter()"
+	case e.lentWhole(x) && e.mutable[e.variable(pointee(x))]:
+		return text + ".iter()"
+	case e.loans[e.object(x)] || e.holding(x).form == reference:
+		return text
+	case e.locked(x):
+		return "&*" + text
 	}
-	if packageVariable(e.variable(loop.X)) {
-		return s + ".iter()"
-	}
-	return "&" + s
+	return "&" + text
 }

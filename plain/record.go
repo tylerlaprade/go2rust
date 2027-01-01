@@ -20,6 +20,17 @@ type recordPlan struct {
 
 func (j *judge) planRecords() {
 	j.recordPlan = recordPlan{records: map[*types.Named]bool{}, projections: map[*types.Var]bool{}, owners: map[types.Object]bool{}}
+	j.findRecords(true)
+	j.findRecords(false)
+	for record := range j.records {
+		for f := range record.Underlying().(*types.Struct).Fields() {
+			delete(j.cells, f)
+		}
+	}
+	j.planHolders()
+}
+
+func (j *judge) findRecords(projected bool) {
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
 			u, ok := n.(*ast.UnaryExpr)
@@ -57,7 +68,7 @@ func (j *judge) planRecords() {
 				continue
 			}
 			rec, ok := typ.Underlying().(*types.Struct)
-			if !ok || rec.NumFields() == 0 {
+			if !ok || rec.NumFields() == 0 || j.lentPointer(types.NewPointer(typ)) || j.standing[typ.Origin()] {
 				continue
 			}
 			scalar := true
@@ -66,7 +77,7 @@ func (j *judge) planRecords() {
 					scalar = false
 				}
 			}
-			if !scalar {
+			if !scalar || projected && field == nil || !projected && !j.records[typ] {
 				continue
 			}
 			j.records[typ] = true
@@ -90,7 +101,7 @@ func (j *judge) record(t types.Type) bool {
 
 func (j *judge) pointer(t types.Type) bool {
 	p, ok := t.(*types.Pointer)
-	return ok && (j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
+	return ok && (j.lentPointer(t) || j.sharedPointer(t) || j.record(t) || (j.elementPointers || len(j.projections) > 0) && types.Identical(p.Elem(), types.Typ[types.Int]))
 }
 
 func (j *judge) projectedField(v *ast.SelectorExpr) *types.Var {
@@ -132,21 +143,35 @@ func (e *writer) cell(field *types.Var, s string) string {
 func (e *writer) recordDefinition(name, prefix string, t *types.Struct) string {
 	e.helpers["cells"] = cellImports
 	var fields, copy, replace strings.Builder
+	derives, sharing := "Clone, Default, PartialEq", false
 	for f := range t.Fields() {
 		key := e.name(f)
 		storage := "Cell<isize>"
 		if e.projections[f] {
 			storage = "Rc<Cell<isize>>"
+			derives, sharing = "Default, PartialEq", true
 		}
 		fmt.Fprintf(&fields, "%s%s: %s,\n", e.visibility(f), key, storage)
 		fmt.Fprintf(&copy, "%s: %s,\n", key, e.cell(f, "self."+key+".get()"))
 		fmt.Fprintf(&replace, "self.%s.set(other.%s.get());\n", key, key)
 	}
-	return "#[derive(Default, PartialEq)]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\nimpl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\nimpl " + name + " {\nfn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
+	clone := ""
+	if sharing {
+		clone = "impl Clone for " + name + " {\nfn clone(&self) -> Self {\nSelf {\n" + copy.String() + "}\n}\n}\n"
+	}
+	return "#[derive(" + derives + ")]\n" + prefix + "struct " + name + " {\n" + fields.String() + "}\n" + clone + "impl " + name + " {\nfn replace(&self, other: Self) {\n" + replace.String() + "}\n}\n"
 }
 
 func (e *writer) recordPlace(v *ast.SelectorExpr) string {
-	return e.expr(v.X) + "." + e.name(e.projectedField(v))
+	owner := ast.Unparen(v.X)
+	if star, ok := owner.(*ast.StarExpr); ok {
+		owner = ast.Unparen(star.X)
+	}
+	base := e.expr(owner)
+	if obj := e.object(owner); e.shared(obj) {
+		base = e.name(obj)
+	}
+	return base + "." + e.name(e.projectedField(v))
 }
 
 func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
@@ -166,11 +191,21 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 			}
 		}
 	case *ast.StarExpr:
+		if e.lentPointer(e.typ(v.X)) {
+			return ""
+		}
 		cell = e.expr(v.X)
+		if e.sharedPointer(e.typ(v.X)) {
+			place, _ := e.pointed(v.X)
+			return place + ".replace(" + right + ");\n"
+		}
 		if e.record(e.typ(x)) {
 			return cell + ".replace(" + right + ");\n"
 		}
 	case *ast.SelectorExpr:
+		if field := e.cellField(v); field != nil {
+			return e.cellWrite(v, field, op, right, operand)
+		}
 		if e.projectedField(v) != nil {
 			cell = e.recordPlace(v)
 		}
@@ -188,10 +223,8 @@ func (j *judge) addressedPlace(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.IndexExpr:
 		return j.view(v.X)
-	case *ast.Ident:
-		return j.owners[j.TypesInfo.Uses[v]]
 	case *ast.SelectorExpr:
-		return j.projectedField(v) != nil
+		return j.projectedField(v) != nil || j.cellField(v) != nil
 	case *ast.StarExpr:
 		return j.pointer(j.TypesInfo.TypeOf(v.X))
 	}

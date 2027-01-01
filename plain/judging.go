@@ -25,26 +25,28 @@ type programPlans struct {
 }
 
 func (g judging) settle() (programPlans, []Refusal) {
-	if _, reasons := g.run(); len(reasons) > 0 {
+	if _, reasons := g.run(false); len(reasons) > 0 {
 		return programPlans{}, reasons
 	}
 	g.order()
-	return g.run()
+	return g.run(true)
 }
 
 func (g judging) order() {
 	for i, p := range g.pkgs {
 		j := g.judges[i]
 		j.restores = append(j.restores, restorePackage(p))
+		known := knownVariables(p)
 		order.Package(p.TypesInfo, p.Types, p.Syntax, j.standardError())
+		j.keepListsInPlace(known)
 	}
 }
 
-func (g judging) run() (programPlans, []Refusal) {
+func (g judging) run(named bool) (programPlans, []Refusal) {
 	for i, p := range g.pkgs {
 		g.judges[i] = openProgram(p, g.local, g.underscores, g.judges[i])
 	}
-	planBoxes(g.judges)
+	planTogether(g.judges, named)
 	for i, j := range g.judges {
 		j.inspect()
 		if len(j.Syntax) > 0 {

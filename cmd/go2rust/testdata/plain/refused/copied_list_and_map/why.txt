@@ -1,1 +1,1 @@
-a list or map is passed, copied or kept
+a call is lent a list that it changes

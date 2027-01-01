@@ -191,7 +191,7 @@ func (j *judge) goroutine(g *ast.GoStmt, group types.Object) bool {
 		if i == given || j.TypesInfo.Types[x].Value != nil {
 			continue
 		}
-		if v, ok := j.object(x).(*types.Var); !ok || !j.copies(v) {
+		if v, ok := j.object(x).(*types.Var); !ok || !j.plainLocal(v) {
 			return false
 		}
 	}
@@ -229,7 +229,7 @@ func (j *judge) doneFirst(body *ast.BlockStmt, group types.Object) bool {
 	return ok && j.object(sel.X) == group && sel.Sel.Name == "Done"
 }
 
-func (j *judge) copies(v *types.Var) bool {
+func (j *judge) plainLocal(v *types.Var) bool {
 	return v.Parent() != j.Types.Scope() && !v.IsField() && is(v.Type(), types.IsString|types.IsNumeric|types.IsBoolean)
 }
 
@@ -260,12 +260,12 @@ func (j *judge) runTogether(runs []ast.Stmt) bool {
 			if !ok || v.IsField() || lit.Pos() <= v.Pos() && v.Pos() < lit.End() || isWaitGroup(v.Type()) {
 				continue
 			}
-			if !j.copies(v) {
+			if !j.plainLocal(v) {
 				j.no(id, "a goroutine shares something other than text, a number or a boolean")
 				return false
 			}
 			for k, other := range runs {
-				if k != i && j.changes(lit.Body, v) && j.mentions(other, v) > 0 {
+				if k != i && j.changesVariable(lit.Body, v) && j.mentions(other, v) > 0 {
 					j.no(id, "two goroutines share a variable that one of them changes")
 					return false
 				}
@@ -275,7 +275,7 @@ func (j *judge) runTogether(runs []ast.Stmt) bool {
 	return true
 }
 
-func (j *judge) changes(body ast.Node, v types.Object) bool {
+func (j *judge) changesVariable(body ast.Node, v types.Object) bool {
 	if j.assigns(body, v) {
 		return true
 	}

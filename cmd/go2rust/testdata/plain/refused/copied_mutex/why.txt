@@ -1,1 +1,0 @@
-it uses sync.Mutex

@@ -28,6 +28,7 @@ var libraryPaths = map[string]string{
 	"PartialOrd": "std::cmp::PartialOrd",
 	"PathBuf":    "std::path::PathBuf",
 	"Rc":         "std::rc::Rc",
+	"RefCell":    "std::cell::RefCell",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
 	"UNIX_EPOCH": "std::time::UNIX_EPOCH",

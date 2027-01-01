@@ -125,10 +125,24 @@ func mixesBits(a, b int) bool {
 	return bits(a) && numbers(b) || numbers(a) && bits(b)
 }
 
+func lendsLiteral(list []*node, i int) bool {
+	kids := list[i].kids
+	fields := len(kids) - 1
+	if i == 0 || list[i-1].text != "&" || i+1 < len(list) && list[i+1].text != "," || fields == 0 || kids[fields].text != "{" {
+		return false
+	}
+	named := func(n *node) bool { return isOperand(n) || n.text == "::" }
+	opensBlock := func(n *node) bool { return slices.Contains([]string{"if", "while", "match", "for"}, n.text) }
+	return !slices.ContainsFunc(kids[:fields], func(n *node) bool { return !named(n) }) && !slices.ContainsFunc(list[:i], opensBlock)
+}
+
 func groupsNothing(list []*node, i int) bool {
 	n := list[i]
 	if n.text != "(" || len(n.kids) == 0 || n.end != ")" || isCall(list, i) {
 		return false
+	}
+	if lendsLiteral(list, i) {
+		return true
 	}
 	inside := weakest(n.kids)
 	if inside == ungroupable {

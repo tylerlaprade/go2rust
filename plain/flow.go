@@ -88,7 +88,7 @@ func (j *judge) stringsOf(x ast.Expr) *textSources {
 	return result
 }
 
-func (j *judge) flow(to *textSources, x ast.Expr, index int) {
+func (j *judge) flow(to *textSources, x ast.Expr, index int) *textSources {
 	var from *textSources
 	if x != nil {
 		if call, ok := ast.Unparen(x).(*ast.CallExpr); ok {
@@ -102,6 +102,25 @@ func (j *judge) flow(to *textSources, x ast.Expr, index int) {
 	}
 	from.outputs = append(from.outputs, to)
 	j.sources = append(j.sources, from)
+	return from
+}
+
+func (j *judge) changedElsewhere(place ast.Expr) {
+	for {
+		item, ok := ast.Unparen(place).(*ast.IndexExpr)
+		if !ok {
+			break
+		}
+		place = item.X
+	}
+	if textValue(j.TypesInfo.TypeOf(place)) {
+		j.stringsOf(place).unknown = true
+	}
+}
+
+func textList(t types.Type) bool {
+	_, list := t.Underlying().(*types.Slice)
+	return list && textValue(t)
 }
 
 func textValue(t types.Type) bool {
@@ -119,15 +138,21 @@ func (j *judge) feeds(obj types.Object, xs []ast.Expr, i int) {
 		return
 	}
 	to := j.source(obj)
+	var from *textSources
 	switch {
 	case len(xs) == 0:
-		j.flow(to, nil, 0)
+		from = j.flow(to, nil, 0)
 	case len(xs) == 1:
-		j.flow(to, xs[0], i)
+		from = j.flow(to, xs[0], i)
 	case i < len(xs):
-		j.flow(to, xs[i], 0)
+		from = j.flow(to, xs[i], 0)
 	default:
 		to.unknown = true
+		return
+	}
+	if textList(obj.Type()) {
+		to.outputs = append(to.outputs, from)
+		j.sources = append(j.sources, to)
 	}
 }
 
@@ -148,8 +173,8 @@ func (j *judge) traceText() {
 			for n := range ast.Preorder(decl) {
 				switch v := n.(type) {
 				case *ast.UnaryExpr:
-					if v.Op == token.AND && is(j.TypesInfo.TypeOf(v.X), types.IsString) {
-						j.stringsOf(v.X).unknown = true
+					if v.Op == token.AND {
+						j.changedElsewhere(v.X)
 					}
 				case *ast.ValueSpec:
 					for i, id := range v.Names {
@@ -186,6 +211,9 @@ func (j *judge) traceText() {
 						j.feeds(r, v.Results, i)
 					}
 				case *ast.CallExpr:
+					if s, ok := ast.Unparen(v.Fun).(*ast.SelectorExpr); ok && j.TypesInfo.Selections[s] != nil {
+						j.changedElsewhere(s.X)
+					}
 					if f := j.callee(v); f != nil && f.Pkg() == j.Types {
 						for i := range f.Signature().Params().Len() {
 							p := f.Signature().Params().At(i)
@@ -217,7 +245,7 @@ func (j *judge) traceText() {
 
 func (j *judge) callee(c *ast.CallExpr) *types.Func {
 	var id *ast.Ident
-	switch v := ast.Unparen(c.Fun).(type) {
+	switch v := calledName(c).(type) {
 	case *ast.Ident:
 		id = v
 	case *ast.SelectorExpr:
@@ -225,7 +253,7 @@ func (j *judge) callee(c *ast.CallExpr) *types.Func {
 	default:
 		return nil
 	}
-	fn, _ := j.TypesInfo.Uses[id].(*types.Func)
+	fn, _ := declared(j.TypesInfo.Uses[id]).(*types.Func)
 	return fn
 }
 

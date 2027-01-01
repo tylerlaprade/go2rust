@@ -412,7 +412,7 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 			return "for " + head + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
 		}
 		if set, ok := e.parents[reads[0]].(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
-			e.onlyRead[reads[0]] = true
+			e.bytesOnlyRead[reads[0]] = true
 		}
 	}
 	line := "_"

@@ -109,12 +109,34 @@ func (e *writer) stableLoop(loop *ast.ForStmt) types.Object {
 				return nil
 			}
 		}
+		if _, field := ast.Unparen(bound).(*ast.SelectorExpr); field {
+			if !e.keepsBound(loop.Body, bound) {
+				return nil
+			}
+			return obj
+		}
 		value := e.object(bound)
 		if value == nil || e.assigns(loop.Body, value) {
 			return nil
 		}
 	}
 	return obj
+}
+
+func (e *writer) keepsBound(body *ast.BlockStmt, bound ast.Expr) bool {
+	at := e.placeOf(bound)
+	if at == nil || at.field == nil || e.assigns(body, at.root) || !e.keepsField(at, []ast.Node{body}) {
+		return false
+	}
+	for n := range ast.Preorder(body) {
+		if slices.ContainsFunc(e.writes(n), func(place ast.Expr) bool {
+			sel, ok := ast.Unparen(place).(*ast.SelectorExpr)
+			return ok && e.TypesInfo.Uses[sel.Sel] == types.Object(at.field)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *writer) positiveBound(x ast.Expr) bool {
@@ -257,18 +279,10 @@ func (e *writer) scan(loop ast.Stmt, body *ast.BlockStmt, list ast.Expr, index t
 	}
 	scan := scanLoop{list: list, saved: saved}
 	for n := range ast.Preorder(body) {
-		switch v := n.(type) {
-		case *ast.AssignStmt:
-			for _, lhs := range v.Lhs {
-				if e.inPlace(lhs, owner) > 0 {
-					return false
-				}
-			}
-		case *ast.IncDecStmt:
-			if e.inPlace(v.X, owner) > 0 {
-				return false
-			}
-		case *ast.Ident:
+		if slices.ContainsFunc(e.writes(n), func(place ast.Expr) bool { return e.inPlace(place, owner) > 0 }) {
+			return false
+		}
+		if v, ok := n.(*ast.Ident); ok {
 			at, ok := e.parents[v].(*ast.IndexExpr)
 			switch e.TypesInfo.Uses[v] {
 			case owner:

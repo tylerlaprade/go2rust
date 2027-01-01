@@ -32,3 +32,10 @@ func writesForms(t *testing.T, cases map[string]expectedText) {
 		}
 	}
 }
+
+func refusedOnce(t *testing.T, out Translation, why string) {
+	t.Helper()
+	if len(out.Refusals) == 0 || !strings.Contains(out.Refusals[0].Reason, why) {
+		t.Errorf("should be refused with %q: %v", why, out.Refusals)
+	}
+}

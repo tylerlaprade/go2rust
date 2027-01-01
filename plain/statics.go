@@ -11,20 +11,17 @@ import (
 )
 
 func packageVariable(o types.Object) bool {
-	v, ok := o.(*types.Var)
-	return ok && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() && !isSentinel(v)
+	v, _ := o.(*types.Var)
+	return v != nil && v.Pkg() != nil && v.Parent() == v.Pkg().Scope() && !isSentinel(v)
 }
 
-func (j *judge) variable(x ast.Expr) types.Object {
-	switch x := ast.Unparen(x).(type) {
-	case *ast.Ident:
-		return j.TypesInfo.ObjectOf(x)
-	case *ast.SelectorExpr:
-		if j.TypesInfo.Selections[x] == nil {
-			return j.TypesInfo.Uses[x.Sel]
-		}
+func (j *judge) variable(x ast.Expr) *types.Var {
+	obj := j.object(x)
+	if s, ok := ast.Unparen(x).(*ast.SelectorExpr); ok && j.TypesInfo.Selections[s] == nil {
+		obj = j.TypesInfo.Uses[s.Sel]
 	}
-	return nil
+	v, _ := obj.(*types.Var)
+	return v
 }
 
 func (j *judge) outsideFunctions(v *ast.ValueSpec) bool {
@@ -41,7 +38,17 @@ func (j *judge) static(v *ast.ValueSpec, name *ast.Ident) bool {
 		return false
 	}
 	start := v.Values[slices.Index(v.Names, name)]
-	return j.startsFixed(start, t) || name.Name != "_" && j.startsWorked(start, t)
+	return !j.staysOnItsThread(t) && (j.startsFixed(start, t) || name.Name != "_" && j.startsWorked(start, t))
+}
+
+func (j *judge) staysOnItsThread(t types.Type) bool {
+	switch v := t.Underlying().(type) {
+	case *types.Slice:
+		return j.staysOnItsThread(v.Elem())
+	case *types.Map:
+		return j.staysOnItsThread(v.Elem())
+	}
+	return j.hasCells(t) || j.holdsCounted(t)
 }
 
 func fixedValue(t types.Type) bool {
@@ -126,7 +133,7 @@ func (j *judge) keepsStatic(id *ast.Ident) {
 		}
 		break
 	}
-	if j.written(x) {
+	if j.reader.written(x) {
 		j.no(id, "a package variable is changed")
 	}
 	if j.view(x) {
@@ -142,7 +149,7 @@ func (j *judge) keepsStatic(id *ast.Ident) {
 			j.no(id, "a part of a package variable is shared")
 		}
 	case *ast.BinaryExpr:
-		if whole && startsLate(v.Type()) {
+		if whole && j.startsLate(v.Type()) {
 			j.no(id, "a package variable is compared whole")
 		}
 	case *ast.CallExpr:
@@ -163,14 +170,14 @@ func holdsRecords(t types.Type) bool {
 }
 
 func (e *writer) fixedZero(t types.Type) string {
-	if array, ok := t.Underlying().(*types.Array); ok && !needsClone(t) {
+	if array, ok := t.Underlying().(*types.Array); ok && !e.needsClone(t) {
 		return fmt.Sprintf("[%s; %d]", e.fixedZero(array.Elem()), array.Len())
 	}
 	return e.zero(t)
 }
 
-func startsLate(t types.Type) bool {
-	return !plainText(t) && needsClone(t)
+func (j *judge) startsLate(t types.Type) bool {
+	return !plainText(t) && j.needsClone(t)
 }
 
 func withoutParens(s string) string {

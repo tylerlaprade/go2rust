@@ -23,6 +23,9 @@ func (j *judge) imports(path string) bool {
 	if j.local[path] != "" {
 		return true
 	}
+	if path == "sync" && len(j.locks.beside) > 0 {
+		return true
+	}
 	for key := range j.functions {
 		if strings.HasPrefix(key, path+".") {
 			return true
@@ -70,7 +73,7 @@ func Check(p *packages.Package) []string {
 
 func inspect(p *packages.Package) *judge {
 	j := openProgram(p, nil, map[types.Object]int{}, nil)
-	planBoxes([]*judge{j})
+	planTogether([]*judge{j}, false)
 	j.inspect()
 	return j
 }
@@ -88,21 +91,53 @@ func openProgram(p *packages.Package, local map[string]string, underscores map[t
 		j.receivers, j.restores, j.leftOut = before.receivers, before.restores, before.leftOut
 	}
 	j.gatherArguments()
-	if before == nil {
-		j.separateNames()
+	return j
+}
+
+func planTogether(judges []*judge, named bool) {
+	if !named {
+		planPrograms(judges)
+		for _, j := range judges {
+			j.separateNames()
+		}
 	}
-	j.separateErrors()
-	j.textBuilders()
+	for _, j := range judges {
+		j.separateErrors()
+		j.textBuilders()
+	}
+	planPrograms(judges)
+	for _, j := range judges {
+		if len(j.Syntax) > 0 {
+			j.plan()
+		}
+	}
+	planBoxes(judges)
+}
+
+func planPrograms(judges []*judge) {
+	pkgs := make([]*packages.Package, len(judges))
+	for i, j := range judges {
+		pkgs[i] = j.Package
+	}
+	plan := planProgram(pkgs)
+	for _, j := range judges {
+		j.programPlan = plan
+	}
+}
+
+func (j *judge) plan() {
 	j.planRecords()
+	j.planPresence()
+	j.checkSharing()
 	j.planLoans()
 	j.planSlices()
-	if p.Name == "main" && p.Types.Scope().Lookup("main") == nil {
-		j.no(p.Syntax[0], "the program has no main function")
+	if j.Name == "main" && j.Types.Scope().Lookup("main") == nil {
+		j.no(j.Syntax[0], "the program has no main function")
 	}
-	if p.Name != "main" && local == nil {
-		j.no(p.Syntax[0], "it isn't a program")
+	if j.Name != "main" && j.local == nil {
+		j.no(j.Syntax[0], "it isn't a program")
 	}
-	for _, file := range p.Syntax {
+	for _, file := range j.Syntax {
 		for _, imp := range file.Imports {
 			if path, _ := strconv.Unquote(imp.Path.Value); path == "strings" || path == "strconv" {
 				j.traceText()
@@ -113,10 +148,9 @@ func openProgram(p *packages.Package, local map[string]string, underscores map[t
 			break
 		}
 	}
-	for _, f := range p.Syntax {
+	for _, f := range j.Syntax {
 		j.indexParents(f)
 	}
-	return j
 }
 
 func (j *judge) inspect() {
@@ -141,12 +175,14 @@ func inOrder(whys []Refusal) []Refusal {
 }
 
 type judge struct {
+	*programPlan
 	tables map[ast.Node]bool
 	recordPlan
 	slicePlan
 	readerPlan
 	filePlan
 	linePlan
+	presence
 	generators map[types.Object]bool
 	writerPlan
 	pathPlan
@@ -236,7 +272,7 @@ func (j *judge) file(f *ast.File) {
 			}
 			return false
 		}
-		if n == nil || n == f.Name {
+		if n == nil || n == f.Name || j.locks.covered[n] {
 			return false
 		}
 		if id, ok := n.(*ast.Ident); ok && j.TypesInfo.Defs[id] != nil && !j.nameStands(id) {
@@ -264,17 +300,20 @@ func (j *judge) simple(t types.Type) bool {
 		return true
 	}
 	t = types.Unalias(t)
-	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "") || n.TypeParams().Len() > 0) {
+	if n, ok := t.(*types.Named); ok && (n.Obj().Pkg() != j.Types && (n.Obj().Pkg() == nil || j.local[n.Obj().Pkg().Path()] == "")) {
 		return false
+	}
+	if isTypeParameter(t) {
+		return true
 	}
 	switch t := t.Underlying().(type) {
 	case *types.Basic:
 		return t.Info()&(types.IsInteger|types.IsFloat|types.IsString|types.IsBoolean) != 0 && t.Kind() != types.Uintptr
 	case *types.Array:
-		return j.simple(t.Elem())
+		return j.simple(t.Elem()) && !open(t)
 	case *types.Struct:
 		for f := range t.Fields() {
-			if f.Name() == "_" || !j.simple(f.Type()) || long(f.Type()) {
+			if f.Name() == "_" || !j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type()) {
 				return false
 			}
 		}
@@ -288,7 +327,7 @@ func (j *judge) many(t types.Type) bool {
 		if inner := borrowedList(t.Elem()); inner != nil {
 			return j.simple(inner.Elem()) && !long(inner.Elem())
 		}
-		return j.simple(t.Elem()) && !long(t.Elem())
+		return (j.simple(t.Elem()) || j.sharedPointer(t.Elem())) && !long(t.Elem())
 	case *types.Map:
 		key, unnamed := t.Key().(*types.Basic)
 		_, one := t.Elem().Underlying().(*types.Basic)
@@ -331,7 +370,7 @@ func (j *judge) statement(n ast.Node) {
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
 	case *ast.SwitchStmt:
 		for _, test := range caseTests(n) {
-			j.compareErrors(test)
+			j.comparison(test)
 		}
 	case *ast.DeferStmt:
 		j.defers(n)
@@ -340,43 +379,58 @@ func (j *judge) statement(n ast.Node) {
 			j.no(n, "it starts a goroutine that isn't waited for in the same block")
 		}
 	case *ast.TypeSpec:
+		j.typeParameters(n.TypeParams)
+		j.genericRecord(n)
 		if _, ok := n.Type.(*ast.StructType); !ok && !n.Assign.IsValid() {
 			if _, ok := j.TypesInfo.Defs[n.Name].Type().Underlying().(*types.Struct); ok {
 				j.no(n, "a new record type is defined from another record")
 			}
+		}
+		if _, value := lockedValue(j.TypesInfo.Defs[n.Name].Type()); j.locks.broken[value] {
+			j.no(n, "a lock doesn't cover every use of the value beside it")
+		}
+		if value := j.locks.lockOf(j.TypesInfo.Defs[n.Name].Type()); value != nil && !j.locksAway(value) {
+			j.no(n, "no rule keeps this kind of value under a lock")
 		}
 		if long(j.TypesInfo.Defs[n.Name].Type()) {
 			j.no(n, "a named type is a long array")
 		}
 	case *ast.FuncDecl:
 		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
-			if _, ok := recv.Type().Underlying().(*types.Struct); !ok {
+			if j.textOf(recv.Type()) != nil {
+				j.textMethod(n)
+			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !j.lentPointer(recv.Type()) && !j.sharedPointer(recv.Type()) {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
-		if n.Body == nil || n.Name.Name == "init" || n.Type.TypeParams != nil {
-			j.no(n, "a function has no body, has type parameters or is init")
+		if n.Body == nil || n.Name.Name == "init" {
+			j.no(n, "a function has no body or is init")
 		}
+		j.typeParameters(n.Type.TypeParams)
 	case *ast.ValueSpec:
 		for _, name := range n.Names {
-			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && len(n.Values) == 0 {
+			if v, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.pointer(v.Type()) && !j.sharedPointer(v.Type()) && len(n.Values) == 0 {
 				j.no(name, "a pointer starts out nil")
 			}
 			if _, ok := j.TypesInfo.Defs[name].(*types.Var); ok && j.outsideFunctions(n) && !j.sentinel(n) && !j.static(n, name) {
 				j.no(name, "a package variable starts in a way no rule covers")
 			}
 			if c, ok := j.TypesInfo.Defs[name].(*types.Const); ok && c.Parent() == j.Types.Scope() && is(c.Type(), types.IsString) {
-				if _, unnamed := c.Type().(*types.Basic); !unnamed {
+				if _, unnamed := c.Type().(*types.Basic); !unnamed && j.textOf(c.Type()) == nil {
 					j.no(name, "a constant is text of a named type")
 				}
 			}
 		}
 	case *ast.AssignStmt:
+		j.movesParameter(n)
 		for _, to := range n.Lhs {
 			if len(n.Lhs) > 1 && n.Tok == token.ASSIGN && j.addressedPlace(to) {
 				j.no(to, "a parallel assignment can write through a saved address")
 			}
 			j.changed(to)
+		}
+		if n.Tok == token.ADD_ASSIGN && is(j.TypesInfo.TypeOf(n.Lhs[0]), types.IsString) {
+			j.readsWhatItChanges(n, []ast.Expr{n.Lhs[0], n.Rhs[0]})
 		}
 		if n.Tok == token.SHL_ASSIGN || n.Tok == token.SHR_ASSIGN {
 			j.shift(n, n.Lhs[0], n.Rhs[0])
@@ -387,7 +441,14 @@ func (j *judge) statement(n ast.Node) {
 		if n.Tok == token.ASSIGN {
 			j.no(n, "a loop sets a variable from outside")
 		}
-		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(id)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
+		through := ast.Unparen(n.X)
+		if j.lentWhole(through) {
+			through = ast.Unparen(pointee(through))
+		}
+		if id, ok := through.(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(n.X)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
+			j.no(n, "a loop changes what it goes through")
+		}
+		if j.loopChangesHeldList(n) {
 			j.no(n, "a loop changes what it goes through")
 		}
 		switch ast.Unparen(n.X).(type) {
@@ -414,32 +475,77 @@ func (j *judge) shift(at ast.Node, x, count ast.Expr) {
 	j.no(at, "it shifts by a number that isn't fixed, or by every bit")
 }
 
+func (j *judge) comparison(x *ast.BinaryExpr) {
+	j.compareErrors(x)
+	j.comparesShared(x)
+}
+
+func (j *judge) writes(n ast.Node) []ast.Expr {
+	switch n := n.(type) {
+	case *ast.AssignStmt:
+		return n.Lhs
+	case *ast.IncDecStmt:
+		return []ast.Expr{n.X}
+	case *ast.UnaryExpr:
+		if j.scanAddress(n) {
+			return []ast.Expr{n.X}
+		}
+	case *ast.SliceExpr:
+		if j.fillsFromInput(n) {
+			return []ast.Expr{n.X}
+		}
+	case *ast.CallExpr:
+		return j.changedPlaces(n)
+	}
+	return nil
+}
+
+func (j *judge) changes(n ast.Node) []ast.Expr {
+	if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "delete" {
+		return c.Args[:1]
+	}
+	return j.writes(n)
+}
+
+func (j *judge) changesCells(body ast.Node) bool {
+	for n := range ast.Preorder(body) {
+		if c, ok := n.(*ast.CallExpr); ok && j.callsTheProgram(c) {
+			return true
+		}
+		if slices.ContainsFunc(j.changes(n), func(place ast.Expr) bool {
+			_, whole := ast.Unparen(place).(*ast.StarExpr)
+			return whole || j.throughCell(place)
+		}) {
+			return true
+		}
+	}
+	return false
+}
+
+func (j *judge) copiesItem(loop *ast.RangeStmt, item types.Object) bool {
+	return j.changesWhatItReads(loop, item) || j.hasCells(item.Type()) && j.changesCells(loop.Body)
+}
+
 func (j *judge) assigns(body ast.Node, v types.Object) bool {
-	found := false
-	ast.Inspect(body, func(n ast.Node) bool {
-		var places []ast.Expr
-		switch n := n.(type) {
-		case *ast.AssignStmt:
-			places = n.Lhs
-		case *ast.IncDecStmt:
-			places = []ast.Expr{n.X}
-		case *ast.UnaryExpr:
-			if j.scanAddress(n) {
-				places = []ast.Expr{n.X}
-			}
-		case *ast.SliceExpr:
-			if j.fillsFromInput(n) {
-				places = []ast.Expr{n.X}
-			}
-		}
-		for _, place := range places {
+	for n := range ast.Preorder(body) {
+		for _, place := range j.writes(n) {
 			if id, ok := ast.Unparen(place).(*ast.Ident); ok && j.TypesInfo.Uses[id] == v {
-				found = true
+				return true
 			}
 		}
-		return true
-	})
-	return found
+	}
+	return false
+}
+
+func (j *judge) changesPart(body ast.Node, v types.Object) bool {
+	for n := range ast.Preorder(body) {
+		for _, place := range j.writes(n) {
+			if root, _ := j.rootOf(place); root != nil && root == v {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func (j *judge) changed(e ast.Expr) {
@@ -453,8 +559,19 @@ func (j *judge) changed(e ast.Expr) {
 			if isSentinel(j.TypesInfo.ObjectOf(x)) {
 				j.no(x, "a shared error is reassigned")
 			}
+			if j.owners[j.TypesInfo.Uses[x]] && isTypeParameter(j.TypesInfo.TypeOf(x)) {
+				j.no(x, "a value of any type is replaced while a pointer leads to it")
+			}
 			return
 		case *ast.StarExpr:
+			if j.lentPointer(j.TypesInfo.TypeOf(x.X)) {
+				e = x.X
+				continue
+			}
+			if pointedParameter(j.TypesInfo.TypeOf(x.X)) != nil {
+				j.no(x, "a value is replaced through a pointer to a type parameter")
+				return
+			}
 			if j.pointer(j.TypesInfo.TypeOf(x.X)) {
 				return
 			}
@@ -462,7 +579,19 @@ func (j *judge) changed(e ast.Expr) {
 			return
 		case *ast.ParenExpr:
 			e = x.X
+		case *ast.UnaryExpr:
+			if x.Op != token.AND {
+				j.no(x, "something is changed that isn't a variable")
+				return
+			}
+			e = x.X
 		case *ast.SelectorExpr:
+			if x != ast.Unparen(whole) && j.cellField(x) != nil {
+				j.no(x, "a part of a shared record's field is changed")
+			}
+			if j.sharedPointer(j.TypesInfo.TypeOf(x.X)) {
+				return
+			}
 			e = x.X
 		case *ast.IndexExpr:
 			if j.many(j.TypesInfo.TypeOf(x.X)) {
@@ -512,15 +641,22 @@ func (j *judge) expression(e ast.Expr) {
 	}
 	tv := j.TypesInfo.Types[e]
 	if tv.Type != nil && !tv.IsNil() && !failure(tv.Type) && !tv.IsType() && j.errorDestination(e) {
-		if _, tuple := tv.Type.(*types.Tuple); !tuple {
+		if _, tuple := tv.Type.(*types.Tuple); !tuple && !j.singleError(tv.Type) {
 			j.no(e, "a user-defined value is stored as an error")
 		}
+	}
+	if tv.Type != nil && !tv.IsType() && j.textOf(tv.Type) != nil {
+		j.textUse(e)
 	}
 	if id, ok := e.(*ast.Ident); ok && j.TypesInfo.ObjectOf(id) != nil {
 		o := j.TypesInfo.ObjectOf(id)
 		switch o.(type) {
 		case *types.PkgName, *types.Label:
 			return
+		case *types.TypeName:
+			if tv.Type == nil && j.TypesInfo.Uses[id] != nil {
+				return
+			}
 		}
 		tv.Type = o.Type()
 	}
@@ -536,9 +672,14 @@ func (j *judge) expression(e ast.Expr) {
 		}
 		return
 	}
+	if sel, ok := e.(*ast.SelectorExpr); ok && j.methodOfShared(sel) {
+		j.no(e, "a shared record's method is named without a record")
+	} else if ok && j.methodOfNil(sel) {
+		j.no(e, "a method is called on a pointer that may be nil")
+	}
 	switch e := e.(type) {
 	case *ast.Ident, *ast.BasicLit, *ast.ParenExpr, *ast.SelectorExpr, *ast.CompositeLit, *ast.KeyValueExpr,
-		*ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
+		*ast.IndexListExpr, *ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType:
 	case *ast.Ellipsis:
 		if _, ok := j.parents[e].(*ast.ArrayType); !ok {
 			j.no(e, "it takes any number of arguments")
@@ -547,12 +688,15 @@ func (j *judge) expression(e ast.Expr) {
 		if j.fillsFromInput(e) {
 			return
 		}
-		if (!j.byteValue(e.X) && !j.view(e.X) && !j.tail(e)) || e.Slice3 {
+		if (!j.byteValue(e.X) && !j.view(e.X) && !j.tail(e) && !j.leavesOutLast(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
 		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
 			j.no(e, "text is read by byte position")
+		}
+		if j.changesPlace(e.Index, e.X) {
+			j.no(e, "a list is read at a place found by changing it")
 		}
 		if index := j.TypesInfo.Types[e.Index]; index.Value == nil {
 			if b, ok := index.Type.Underlying().(*types.Basic); ok && (b.Kind() == types.Int64 || b.Kind() == types.Uint64) && !j.isMap(e.X) {
@@ -563,7 +707,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.scanAddress(e) {
 			return
 		}
-		if e.Op == token.AND && j.address(e.X) {
+		if e.Op == token.AND && (j.address(e.X) || j.lentPointer(tv.Type) || j.addressShared(e)) {
 			break
 		}
 		if !slices.Contains([]token.Token{token.ADD, token.SUB, token.NOT, token.XOR}, e.Op) {
@@ -574,7 +718,10 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "no rule covers *ast.StarExpr")
 		}
 	case *ast.BinaryExpr:
-		j.compareErrors(e)
+		j.comparison(e)
+		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
+			j.readsWhatItChanges(e, []ast.Expr{e.X, e.Y})
+		}
 		if e.Op == token.SHL || e.Op == token.SHR {
 			j.shift(e, e.X, e.Y)
 		}
@@ -599,9 +746,20 @@ func (j *judge) expression(e ast.Expr) {
 	switch {
 	case t != nil && longOfMore(t):
 		j.no(e, "a long array holds more than plain numbers")
-	case t != nil && j.simple(t) && j.TypesSizes.Sizeof(types.Default(t)) > 1024 && !j.tables[e]:
+	case t != nil && (j.simple(t) || j.holdsList(t)) && j.size(types.Default(t)) > 1024 && !j.tables[e]:
 		j.no(e, "a value is too big for a program's first stack")
 	case t == nil || j.pointer(t) || failure(t) || tv.IsNil() || j.simple(t) || j.isFunction(e):
+	case j.holdsList(t):
+		if !tv.IsType() && !j.staysPut(e) {
+			reason := "a record that holds a list is copied or passed"
+			if j.holdsLock(t) {
+				reason = "a record that holds a lock is copied, compared or passed"
+				if address, ok := j.parents[j.reader.outer(e)].(*ast.UnaryExpr); ok && address.Op == token.AND {
+					reason = "a pointer to a record that holds a lock is kept or returned"
+				}
+			}
+			j.no(e, reason)
+		}
 	case !j.many(t):
 		j.no(e, "no rule covers the type "+t.String())
 	case j.view(e):
@@ -632,7 +790,7 @@ func (j *judge) isMap(e ast.Expr) bool {
 
 func (j *judge) oneOwner(e ast.Expr) bool {
 	if view, ok := e.(*ast.SliceExpr); ok {
-		if j.tail(view) {
+		if j.tail(view) || j.leavesOutLast(view) {
 			return true
 		}
 		switch j.parents[e].(type) {
@@ -641,16 +799,24 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return false
 	}
+	e = j.reader.outer(e)
+	if j.namesField(e) || (j.heldList(e) || j.lentWhole(e)) && j.heldListUse(e) {
+		return true
+	}
 	_, literal := e.(*ast.CompositeLit)
 	switch p := j.parents[e].(type) {
 	case *ast.CompositeLit:
-		return literal && borrowedList(j.TypesInfo.TypeOf(e)) != nil
+		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) && j.fillsField(e))
+	case *ast.KeyValueExpr:
+		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && j.freshList(e) && j.fillsField(e)
 	case *ast.SliceExpr:
-		return p.X == e && j.tail(p)
+		return p.X == e && (j.tail(p) || j.leavesOutLast(p))
+	case *ast.UnaryExpr:
+		return j.lentCollection(j.TypesInfo.TypeOf(p))
 	case *ast.ReturnStmt:
-		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)] && !packageVariable(j.object(e)))
+		return len(p.Results) == 1 && borrowedCollection(j.TypesInfo.TypeOf(e)) && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)] && !packageVariable(j.object(e)))
 	case *ast.Field:
-		if len(p.Names) == 0 && borrowedList(j.TypesInfo.TypeOf(e)) != nil {
+		if len(p.Names) == 0 && borrowedCollection(j.TypesInfo.TypeOf(e)) {
 			fields, ok := j.parents[p].(*ast.FieldList)
 			if !ok || len(fields.List) != 1 {
 				return false
@@ -669,7 +835,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return j.lends(p, e) || j.joinsList(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return j.grows(p) && p.Lhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return (j.grows(p) || j.shrinks(p)) && p.Lhs[0] == e || j.replaces(p) && p.Rhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.SelectorExpr:
 		return packageVariable(j.variable(p)) && j.oneOwner(p)
 	case *ast.ValueSpec:
@@ -701,6 +867,10 @@ func (j *judge) isFunction(e ast.Expr) bool {
 		return p.Fun == e
 	case *ast.SelectorExpr:
 		return p.Sel == e && j.isFunction(p)
+	case *ast.IndexExpr:
+		return p.X == e && j.isFunction(p)
+	case *ast.IndexListExpr:
+		return p.X == e && j.isFunction(p)
 	case *ast.FuncLit:
 		return p.Type == e
 	case *ast.FuncDecl:
@@ -778,6 +948,7 @@ func (j *judge) call(c *ast.CallExpr) {
 		j.manages(c, name)
 		return
 	}
+	j.checkLending(c)
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
 	}
@@ -801,12 +972,13 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 	if t := j.TypesInfo.TypeOf(c); t != nil {
 		if all, ok := t.(*types.Tuple); ok {
+			j.tupleStore(c, all)
 			for v := range all.Variables() {
-				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) {
+				if !failure(v.Type()) && !j.simple(v.Type()) && !j.many(v.Type()) && !j.sharedPointer(v.Type()) {
 					j.no(c, "no rule covers the type "+v.Type().String())
 				}
 			}
-		} else if !failure(t) && !j.simple(t) && !j.many(t) {
+		} else if !failure(t) && !j.simple(t) && !j.many(t) && !j.pointer(t) {
 			j.no(c, "no rule covers the type "+t.String())
 		}
 	}
@@ -816,6 +988,7 @@ var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdstw]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
+	j.readsWhatItChanges(c, args)
 	_, alone := j.parents[c].(*ast.ExprStmt)
 	if _, later := j.parents[c].(*ast.DeferStmt); !alone && !later && name != "Sprintf" {
 		j.no(c, "it asks how much was printed")

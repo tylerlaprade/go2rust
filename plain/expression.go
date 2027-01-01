@@ -23,22 +23,47 @@ func (e *writer) values(xs []ast.Expr) []string {
 }
 
 func (e *writer) value(x ast.Expr) string {
+	if e.singleError(e.typ(x)) && e.errorDestination(x) {
+		return "Some(" + e.plainValue(x) + ")"
+	}
+	return e.wrapped(x, e.plainValue(x))
+}
+
+func (e *writer) plainValue(x ast.Expr) string {
+	if star, ok := ast.Unparen(x).(*ast.StarExpr); ok && e.refers(star.X) && !e.hasMethod(e.typ(x), "clone") {
+		return e.certain(star.X, e.expr(star.X)) + ".clone()"
+	}
 	s := e.expr(x)
 	tv := e.TypesInfo.Types[x]
+	if tv.Value != nil && e.textOf(tv.Type) != nil {
+		return s
+	}
 	if tv.Value != nil && tv.Value.Kind() == constant.String {
 		if constant.StringVal(tv.Value) == "" {
 			return "String::new()"
 		}
 		return s + ".to_string()"
 	}
-	if e.borrowed(x) == textLiteral {
+	if e.holding(x).form == fixed {
 		return s + ".to_string()"
+	}
+	if e.lastUse(x) {
+		return s
+	}
+	if at := e.boundAt(x); at != nil {
+		return e.passBound(x, at, s)
+	}
+	if e.lentPointer(tv.Type) || e.refers(x) {
+		return s
 	}
 	if tv.Addressable() && e.pathKind(x) != notPath {
 		return s + ".clone()"
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {
 		return e.cloned(tv.Type, s, e.ref(x))
+	}
+	if e.holding(x).form == guarded {
+		return "*" + s
 	}
 	return s
 }
@@ -51,11 +76,26 @@ func (e *writer) cloned(t types.Type, place, ref string) string {
 }
 
 func (e *writer) ref(x ast.Expr) string {
+	if name := e.kept(x); name != "" {
+		return "&" + name
+	}
+	if words, text := e.wordsOf(x); words != "" {
+		switch {
+		case !text.built:
+			return words
+		case text.named:
+			return "&*" + words
+		}
+		return "&" + words
+	}
 	s := e.expr(x)
 	if tv := e.TypesInfo.Types[x]; tv.Value != nil && tv.Value.Kind() == constant.String {
 		return s
 	}
-	if e.borrowed(x) != owned {
+	switch h := e.holding(x); {
+	case h.form == guarded:
+		return "&*" + s
+	case h.lent():
 		return s
 	}
 	return "&" + s
@@ -154,7 +194,7 @@ func (e *writer) constantName(x ast.Expr) string {
 }
 
 func (e *writer) expr(x ast.Expr) string {
-	if name := e.early[x]; name != "" {
+	if name := e.kept(x); name != "" {
 		return name
 	}
 	tv := e.TypesInfo.Types[x]
@@ -170,11 +210,14 @@ func (e *writer) expr(x ast.Expr) string {
 				return text
 			}
 		}
+		if e.textOf(tv.Type) != nil {
+			return e.textLiteral(tv.Type, constant.StringVal(tv.Value))
+		}
 		if text := e.constantOperation(x, types.Default(tv.Type), e.numberInContext(x)); text != "" {
 			return text
 		}
-		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
-			return constant.ToInt(tv.Value).ExactString()
+		if is(tv.Type, types.IsInteger|types.IsFloat) && e.numberInContext(x) {
+			return bareNumber(tv.Value, tv.Type)
 		}
 		if tv.Value.Kind() == constant.String && writtenOnLines(x) {
 			return linesLiteral(constant.StringVal(tv.Value))
@@ -187,6 +230,12 @@ func (e *writer) expr(x ast.Expr) string {
 	}
 	switch v := x.(type) {
 	case *ast.Ident:
+		if at := e.bound[v]; at != nil {
+			return e.boundName(at)
+		}
+		if tv.IsNil() && e.sharedPointer(tv.Type) {
+			return "None"
+		}
 		if tv.IsNil() {
 			return e.nilValue(v)
 		}
@@ -199,6 +248,9 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		return e.name(obj)
 	case *ast.ParenExpr:
+		if e.lentWhole(v) {
+			return e.expr(v.X)
+		}
 		return "(" + e.expr(v.X) + ")"
 	case *ast.SliceExpr:
 		return e.sliced(v)
@@ -214,7 +266,7 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		if m, ok := e.typ(v.X).Underlying().(*types.Map); ok {
 			copy := "copied"
-			if needsClone(m.Elem()) {
+			if e.needsClone(m.Elem()) {
 				copy = "cloned"
 			}
 			read := e.expr(v.X) + ".get(" + e.ref(v.Index) + ")." + copy + "()"
@@ -237,22 +289,46 @@ func (e *writer) expr(x ast.Expr) string {
 			}
 			return e.name(obj)
 		}
+		if at := e.bound[v]; at != nil {
+			return e.boundName(at)
+		}
+		if at := e.locks.through[v]; at != nil {
+			return e.lockedPlace(at)
+		}
 		if e.projectedField(v) != nil {
 			return e.recordPlace(v) + ".get()"
 		}
 		sel := e.TypesInfo.Selections[v]
-		return e.fields(e.expr(v.X), sel.Recv(), sel.Index())
+		return e.fields(e.base(v.X), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
+		if e.sharedPointer(tv.Type) {
+			return e.newShared(e.composite(v))
+		}
 		return e.composite(v)
 	case *ast.CallExpr:
+		if e.used.reads[v] {
+			return e.cellRead(v.Fun.(*ast.SelectorExpr))
+		}
 		return e.apply(v)
 	case *ast.StarExpr:
-		if e.record(e.typ(v)) {
-			return "(*" + e.expr(v.X) + ")"
+		if e.lentPointer(e.typ(v.X)) {
+			return e.whole(v.X)
+		}
+		if e.record(e.typ(v)) || e.sharedPointer(e.typ(v.X)) {
+			return "(" + e.starred(v.X) + ")"
 		}
 		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
 		if v.Op == token.AND {
+			if e.sharedPointer(tv.Type) {
+				return e.newPointer(v)
+			}
+			if e.lentPointer(tv.Type) {
+				if e.holding(v.X).form == reference {
+					return e.cloned(e.typ(v.X), e.expr(v.X), e.expr(v.X))
+				}
+				return e.expr(v.X)
+			}
 			switch x := ast.Unparen(v.X).(type) {
 			case *ast.IndexExpr:
 				e.methods.pointer = true
@@ -282,6 +358,12 @@ func (e *writer) expr(x ast.Expr) string {
 		if e.byteValue(v) {
 			return "&" + joinedBytes(e.byteParts(v, asSlice))
 		}
+		if tested := e.provenChain(v); tested != "" {
+			return tested
+		}
+		if e.sharedPointer(e.typ(v.X)) || e.sharedPointer(e.typ(v.Y)) {
+			return e.comparePointers(v)
+		}
 		if e.pointer(e.typ(v.X)) && (!e.elementPointers || e.record(e.typ(v.X))) {
 			prefix := ""
 			if v.Op == token.NEQ {
@@ -291,6 +373,12 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		if err := e.errorCheck(v); err != "" {
 			return err
+		}
+		if err := e.compareFailures(v); err != "" {
+			return err
+		}
+		if e.textOf(e.typ(v.X)) != nil {
+			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), nil)
 		}
 		if e.unsigned[e.object(v.X)] || e.unsigned[e.object(v.Y)] {
 			return "(" + e.index(v.X) + " " + v.Op.String() + " " + e.index(v.Y) + ")"
@@ -305,16 +393,20 @@ func (e *writer) expr(x ast.Expr) string {
 			if empty := e.emptyComparison(v); empty != "" {
 				return empty
 			}
+			if words := e.compareWords(v); words != "" {
+				return words
+			}
+		}
+		if !is(e.typ(v.X), types.IsString) {
+			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), e.TypesInfo.Types[v.Y].Value)
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
-		if is(e.typ(v.X), types.IsString) && !e.comparesSystemText(v) {
-			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != e.borrowed(v.Y) {
-				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
-					left += ".as_str()"
-				}
-				if e.TypesInfo.Types[v.Y].Value == nil && e.borrowed(v.Y) != textLiteral {
-					right += ".as_str()"
-				}
+		if one, two := e.holding(v.X).form, e.holding(v.Y).form; one != two && !e.comparesSystemText(v) {
+			if one != fixed {
+				left += ".as_str()"
+			}
+			if two != fixed {
+				right += ".as_str()"
 			}
 		}
 		return binary(v.Op, e.typ(v.X), left, right, e.TypesInfo.Types[v.Y].Value)
@@ -324,6 +416,9 @@ func (e *writer) expr(x ast.Expr) string {
 
 func binary(op token.Token, t types.Type, left, right string, k constant.Value) string {
 	if (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0) {
+		if strings.HasPrefix(left, "*") {
+			left = "(" + left + ")"
+		}
 		if op == token.QUO {
 			return left + ".wrapping_div(" + right + ")"
 		}
@@ -364,6 +459,9 @@ func (e *writer) index(x ast.Expr) string {
 	if e.unsigned[e.object(x)] {
 		return e.expr(x)
 	}
+	if name := e.kept(x); name != "" && !types.Identical(e.typ(x), types.Typ[types.Uint]) {
+		return "(" + name + " as usize)"
+	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
 		return "(" + e.index(sub.X) + " - 1)"
 	}
@@ -383,25 +481,43 @@ func (e *writer) index(x ast.Expr) string {
 
 func (e *writer) composite(x *ast.CompositeLit) string {
 	t := e.typ(x)
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem()
+	}
 	var items []string
 	switch v := t.Underlying().(type) {
 	case *types.Struct:
+		value, left := e.locks.lockOf(t), v.NumFields()
+		if value != nil {
+			left--
+		}
 		for i, expr := range x.Elts {
+			if e.locks.covered[expr] {
+				continue
+			}
 			field := v.Field(i)
 			if kv, ok := expr.(*ast.KeyValueExpr); ok {
 				field = e.TypesInfo.Uses[kv.Key.(*ast.Ident)].(*types.Var)
 				expr = kv.Value
 			}
 			val := e.value(expr)
-			if e.record(t) {
+			if value != nil {
+				e.uses("Mutex")
+				val = "Mutex::new(" + val + ")"
+			} else if e.record(t) {
 				val = e.cell(field, val)
+			} else if e.cells[field.Origin()] {
+				val = e.cellKind(field.Origin().Type()) + "::new(" + val + ")"
 			}
 			items = append(items, e.name(field)+": "+val)
 		}
-		if len(items) < v.NumFields() {
+		if len(items) < left && len(e.ownLinks(t)) > 0 {
+			items = e.everyField(t, items)
+		}
+		if len(items) < left {
 			items = append(items, "..Default::default()")
 		}
-		return "(" + e.rust(t) + " { " + strings.Join(items, ", ") + " })"
+		return "(" + e.literalPath(x, t) + " { " + strings.Join(items, ", ") + " })"
 	case *types.Map:
 		e.maps = true
 		if len(x.Elts) == 0 {
@@ -414,7 +530,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 		return "HashMap::from([" + strings.Join(items, ", ") + "])"
 	case *types.Array:
 		if len(x.Elts) == 0 {
-			if e.startsStatic(x) && !needsClone(t) {
+			if e.startsStatic(x) && !e.needsClone(t) {
 				return e.fixedZero(t)
 			}
 			if !long(t) {
@@ -471,6 +587,9 @@ func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) st
 func (e *writer) apply(c *ast.CallExpr) string {
 	if e.TypesInfo.Types[c.Fun].IsType() {
 		x := c.Args[0]
+		if converted := e.textConversion(c); converted != "" {
+			return converted
+		}
 		if types.Identical(e.typ(x).Underlying(), e.typ(c).Underlying()) {
 			return e.value(x)
 		}
@@ -495,6 +614,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 				if len(c.Args) == 3 {
 					return "Vec::with_capacity(" + e.index(c.Args[2]) + ")"
 				}
+				if e.between(c.Args[1], 0, 0) {
+					return "vec![]"
+				}
 				return "vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "]"
 			}
 		case "panic":
@@ -505,13 +627,15 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}
 	}
-	if err := e.boxes.words[c]; err != nil {
+	if err := e.boxes.words[c]; err != nil && e.failure != nil {
+		return e.failureText(e.expr(err))
+	} else if err != nil {
 		return e.expr(err) + ".to_string()"
 	}
-	var name string
-	switch f := ast.Unparen(c.Fun).(type) {
+	var name, first string
+	switch f := calledName(c).(type) {
 	case *ast.Ident:
-		name = e.name(e.TypesInfo.Uses[f])
+		name = e.name(e.TypesInfo.Uses[f]) + e.chosenTypes(c)
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
 		if e.handles[c] {
@@ -519,21 +643,41 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		}
 		if sel := e.TypesInfo.Selections[f]; sel != nil {
 			if sel.Kind() == types.MethodExpr {
-				name = e.rust(sel.Recv()) + "::" + e.name(obj)
+				name = e.typePath(sel.Recv()) + "::" + e.name(obj)
 			} else {
-				path := sel.Index()
-				name = e.fields(e.receiverOf(c, f.X), sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
+				fn := declared(obj).(*types.Func)
+				receiver := e.receiverOf(c, f)
+				if e.hiddenByRust(f, fn) {
+					name, first = e.typePath(receiverType(fn))+"::"+e.name(obj), receiver.exact
+				} else {
+					name = receiver.place + "." + e.name(obj)
+				}
 			}
 		} else {
 			if e.local[obj.Pkg().Path()] == "" {
 				return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
 			}
-			name = e.name(obj)
+			name = e.name(obj) + e.chosenTypes(c)
 		}
 	default:
 		panic(fmt.Sprintf("plain: unchecked call %T", f))
 	}
-	return name + "(" + e.arguments(c) + ")"
+	if c == e.leading.call && e.leading.code != "" {
+		return e.leading.code
+	}
+	before, args := e.heldArguments(c)
+	if first != "" {
+		args = strings.TrimSuffix(first+", "+args, ", ")
+	}
+	call := name + "(" + args + ")"
+	if c == e.leading.call {
+		e.leading.before, e.leading.code = before, call
+		return call
+	}
+	if _, alone := e.parents[c].(*ast.ExprStmt); alone || before == "" {
+		return before + call
+	}
+	return "{ " + before + call + " }"
 }
 
 func (e *writer) compareLength(v *ast.BinaryExpr) string {
@@ -554,7 +698,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			op = token.LEQ
 		}
 	}
-	if e.builtin(x) != "len" || e.early[x] != "" || e.TypesInfo.Types[x].Value != nil {
+	if e.builtin(x) != "len" || e.kept(x) != "" || e.TypesInfo.Types[x].Value != nil {
 		return ""
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
@@ -595,28 +739,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 }
 
 func (e *writer) nilValue(x ast.Expr) string {
-	at := e.parents[x]
-	for {
-		group, ok := at.(*ast.ParenExpr)
-		if !ok {
-			break
-		}
-		x, at = group, e.parents[group]
-	}
-	var wanted types.Type
-	switch at := at.(type) {
-	case *ast.CallExpr:
-		if fn := e.callee(at); fn != nil {
-			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
-				wanted = fn.Signature().Params().At(i).Type()
-			}
-		}
-	case *ast.ReturnStmt:
-		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
-			wanted = rs.At(slices.Index(at.Results, x)).Type()
-		}
-	}
-	if wanted != nil {
+	if wanted := e.wanted(x); wanted != nil {
 		switch wanted.Underlying().(type) {
 		case *types.Slice:
 			return "vec![]"
@@ -625,4 +748,70 @@ func (e *writer) nilValue(x ast.Expr) string {
 		}
 	}
 	return "None"
+}
+
+func (e *writer) wanted(x ast.Expr) types.Type {
+	at := e.parents[x]
+	for {
+		group, ok := at.(*ast.ParenExpr)
+		if !ok {
+			break
+		}
+		x, at = group, e.parents[group]
+	}
+	beside := func(to, from []ast.Expr) types.Type {
+		if i := slices.Index(from, x); i >= 0 && len(to) == len(from) {
+			return e.typ(to[i])
+		}
+		return nil
+	}
+	switch at := at.(type) {
+	case *ast.AssignStmt:
+		return beside(at.Lhs, at.Rhs)
+	case *ast.ValueSpec:
+		return beside(identsOf(at.Names), at.Values)
+	case *ast.CompositeLit:
+		return e.partType(at, slices.Index(at.Elts, x), nil)
+	case *ast.KeyValueExpr:
+		if literal, ok := e.parents[at].(*ast.CompositeLit); ok && at.Value == x {
+			return e.partType(literal, -1, at.Key)
+		}
+	case *ast.CallExpr:
+		if e.builtin(at) == "append" {
+			if list := borrowedList(e.typ(at)); list != nil {
+				return list.Elem()
+			}
+		}
+		if fn := e.callee(at); fn != nil {
+			if i := slices.Index(at.Args, x); i >= 0 && i < fn.Signature().Params().Len() {
+				return fn.Signature().Params().At(i).Type()
+			}
+		}
+	case *ast.ReturnStmt:
+		if rs := e.fn.Sig.Results(); len(at.Results) == rs.Len() {
+			return rs.At(slices.Index(at.Results, x)).Type()
+		}
+	}
+	return nil
+}
+
+func (e *writer) partType(literal *ast.CompositeLit, i int, key ast.Expr) types.Type {
+	t := e.typ(literal).Underlying()
+	if p, ok := t.(*types.Pointer); ok {
+		t = p.Elem().Underlying()
+	}
+	switch v := t.(type) {
+	case *types.Struct:
+		if key != nil {
+			return e.TypesInfo.Uses[key.(*ast.Ident)].Type()
+		}
+		return v.Field(i).Type()
+	case *types.Slice:
+		return v.Elem()
+	case *types.Array:
+		return v.Elem()
+	case *types.Map:
+		return v.Elem()
+	}
+	return nil
 }

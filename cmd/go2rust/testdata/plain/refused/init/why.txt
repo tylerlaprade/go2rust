@@ -1,1 +1,1 @@
-a function has no body, has type parameters or is init
+a function has no body or is init

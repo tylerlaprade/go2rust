@@ -367,6 +367,7 @@ func (j *judge) boxReturn(d *ast.FuncDecl, r *ast.ReturnStmt, results *types.Tup
 		return ""
 	}
 	switch {
+	case j.singleError(j.TypesInfo.TypeOf(last)):
 	case called && j.functionName(c) == "errors.New":
 		j.boxes.made[c] = true
 	case called && j.functionName(c) == "fmt.Errorf":
@@ -398,6 +399,13 @@ func (j *judge) neverRead(d *ast.FuncDecl, x ast.Expr) bool {
 	if list, ok := x.(*ast.CompositeLit); ok {
 		return len(list.Elts) == 0
 	}
+	if address, ok := x.(*ast.UnaryExpr); ok && address.Op == token.AND {
+		if v, ok := j.object(address.X).(*types.Var); ok && v.Parent() != j.Types.Scope() {
+			return true
+		}
+		_, made := ast.Unparen(address.X).(*ast.CompositeLit)
+		return made && j.neverRead(d, address.X)
+	}
 	v, ok := j.object(x).(*types.Var)
 	if !ok || v.Parent() == j.Types.Scope() {
 		return false
@@ -420,11 +428,15 @@ func (j *judge) neverRead(d *ast.FuncDecl, x ast.Expr) bool {
 func (j *judge) boxRest() {
 	for _, f := range j.Syntax {
 		for n := range ast.Preorder(f) {
+			if _, open := n.(*ast.InterfaceType); open {
+				j.notBoxed(n, "an interface may hold an error")
+			}
+			if j.failure != nil {
+				continue
+			}
 			switch n := n.(type) {
 			case *ast.FuncType:
 				j.boxType(n)
-			case *ast.InterfaceType:
-				j.notBoxed(n, "an interface may hold an error")
 			case *ast.Ident:
 				v, ok := j.TypesInfo.Defs[n].(*types.Var)
 				if ok && failure(v.Type()) && n.Name != "_" && !j.boxes.errors[v] && !j.libraryError(n) {
@@ -480,6 +492,9 @@ func (j *judge) libraryError(id *ast.Ident) bool {
 }
 
 func (e *writer) boxedType(results []string) string {
+	if e.failure != nil {
+		return "Result<" + tuple(results) + ", " + e.name(e.failure.Obj()) + ">"
+	}
 	e.helpers["error"] = "use std::error::Error;"
 	return "Result<" + tuple(results) + ", Box<dyn Error>>"
 }
@@ -495,7 +510,10 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 		if e.byteResults[e.fn.Sig.Results().At(0)] {
 			return "return Ok(" + e.lastLine(r.Results[0]) + ");\n"
 		}
-		return "return Ok(" + e.returned(r.Results[0]) + ");\n"
+		return "return Ok(" + e.returned(r, r.Results[0], nil) + ");\n"
+	}
+	if e.singleError(e.typ(last)) {
+		return "return Err(" + e.plainValue(last) + ");\n"
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
 		if e.boxes.atOnce[c] {
@@ -509,16 +527,9 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	return "return Err(" + e.expr(last) + ");\n"
 }
 
-func (e *writer) returned(x ast.Expr) string {
-	if e.ownText(x) {
-		return e.expr(x)
-	}
-	return e.value(x)
-}
-
 func (e *writer) ownText(x ast.Expr) bool {
 	v, ok := e.object(x).(*types.Var)
-	return ok && is(v.Type(), types.IsString) && v.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned
+	return ok && is(v.Type(), types.IsString) && e.textOf(v.Type()) == nil && v.Parent() != e.Package.Types.Scope() && e.holding(x).form == itself
 }
 
 func (e *writer) boxedText(c *ast.CallExpr) string {

@@ -14,21 +14,21 @@ type startPlan struct {
 	first  []*types.Var
 }
 
-func (j *judge) kept(t types.Type) bool {
+func (j *judge) startsAs(t types.Type) bool {
 	if j.record(t) || failure(t) {
 		return false
 	}
 	switch v := t.Underlying().(type) {
 	case *types.Slice:
-		return j.kept(v.Elem())
+		return j.startsAs(v.Elem())
 	case *types.Map:
-		return j.simple(v.Key()) && j.kept(v.Elem())
+		return j.simple(v.Key()) && j.startsAs(v.Elem())
 	}
 	return j.simple(t)
 }
 
 func (j *judge) startsWorked(x ast.Expr, t types.Type) bool {
-	if !j.kept(t) {
+	if !j.startsAs(t) {
 		return false
 	}
 	var calls []*ast.CallExpr
@@ -131,7 +131,7 @@ func planStarts(judges []*judge) startPlan {
 			}
 			v := start.Lhs[0]
 			plan.worked[v] = !j.startsFixed(start.Rhs, v.Type())
-			plan.late[v] = plan.worked[v] || startsLate(v.Type())
+			plan.late[v] = plan.worked[v] || j.startsLate(v.Type())
 			if !plan.worked[v] {
 				continue
 			}
@@ -182,9 +182,6 @@ func (e *writer) withoutStars(text string) string {
 		name := e.name(v)
 		for _, after := range []string{".", "["} {
 			text = strings.ReplaceAll(text, "(*"+name+")"+after, name+after)
-		}
-		for _, method := range hiddenMethods {
-			text = strings.ReplaceAll(text, name+"."+method+nameMark+"(", "(*"+name+")."+method+nameMark+"(")
 		}
 		if plainText(v.Type()) && e.pathValues[v] == notPath {
 			text = strings.ReplaceAll(text, "&(*"+name+")", name+".as_str()")

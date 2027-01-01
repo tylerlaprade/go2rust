@@ -15,7 +15,9 @@ type scope struct {
 	all, open []*variable
 }
 
-var changers = strings.Fields("push extend extend_from_slice entry insert remove append scan isize read_line write_all flush")
+const surelyMut = "mut mut "
+
+var changers = strings.Fields("push pop extend extend_from_slice entry insert remove append scan isize read_line write_all flush")
 
 func isAssignment(text string) bool {
 	return strings.HasSuffix(text, "=") && !slices.Contains([]string{"==", "!=", "<=", ">=", "..="}, text)
@@ -23,23 +25,28 @@ func isAssignment(text string) bool {
 
 func (s *scope) declare(pattern []*node) {
 	var mut *node
+	certain := false
 	for i, n := range pattern {
 		switch {
 		case n.text == ":":
 			return
+		case n.text == "mut" && mut != nil:
+			certain = true
+			n.space, n.text = "", ""
+			continue
 		case n.text == "mut":
-			mut = n
+			mut, certain = n, i > 0 && pattern[i-1].text == "&" && matches(pattern[i+1:], "self")
 			continue
 		case isGroup(n):
 			s.declare(n.kids)
 		case matches(pattern[i+1:], "("):
 			continue
 		case word.MatchString(n.text) && n.text != "_" && !slices.Contains(keywords, n.text):
-			v := &variable{name: n.text, mut: mut, at: n}
+			v := &variable{name: n.text, mut: mut, at: n, changed: certain}
 			s.all = append(s.all, v)
 			s.open = append(s.open, v)
 		}
-		mut = nil
+		mut, certain = nil, false
 	}
 }
 
@@ -67,16 +74,22 @@ func (s *scope) walk(list []*node) {
 			i = block + 1
 		case n.text == "fn":
 			open := len(s.open)
-			for _, parameter := range split(list[i+2].kids) {
+			parameters := i + slices.IndexFunc(list[i:], func(n *node) bool { return n.text == "(" })
+			for _, parameter := range split(list[parameters].kids) {
 				s.declare(parameter)
 			}
 			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1
-		case matches(list[i:], "if", "let", "Some", "(", "="), matches(list[i:], "if", "let", "Err", "(", "="), matches(list[i:], "if", "let", "Ok", "(", "="):
-			s.walk(list[i+5 : block])
+		case matches(list[i:], "if", "let"), matches(list[i:], "while", "let"):
 			open := len(s.open)
-			s.declare(list[i+3].kids)
+			for _, test := range splitAt(list[i+1:block], "&&") {
+				equals := slices.IndexFunc(test, func(n *node) bool { return n.text == "=" })
+				s.walk(test[equals+1:])
+				if equals > 0 {
+					s.declare(test[1:equals])
+				}
+			}
 			s.inside(list[block].kids)
 			s.open = s.open[:open]
 			i = block + 1

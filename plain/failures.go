@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"cmp"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -55,6 +56,8 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 	case "errors.Is":
 		if len(c.Args) != 2 {
 			j.no(c, "errors.Is needs two separate errors")
+		} else if j.failure != nil {
+			j.singleErrorIs(c)
 		}
 	}
 	return false
@@ -88,7 +91,7 @@ func (j *judge) wrapPrefix(c *ast.CallExpr) (string, bool) {
 
 func (j *judge) compareErrors(v *ast.BinaryExpr) {
 	t := j.TypesInfo.Types
-	if (failure(t[v.X].Type) || failure(t[v.Y].Type)) && !t[v.X].IsNil() && !t[v.Y].IsNil() {
+	if (failure(t[v.X].Type) || failure(t[v.Y].Type)) && !t[v.X].IsNil() && !t[v.Y].IsNil() && j.failure == nil {
 		j.noError(v, "comparing two non-nil errors requires their identity")
 	}
 }
@@ -98,7 +101,7 @@ func (e *writer) errorCheck(v *ast.BinaryExpr) string {
 	if e.TypesInfo.Types[x].IsNil() {
 		x = v.Y
 	}
-	if !failure(e.typ(x)) {
+	if !failure(e.typ(x)) || !e.TypesInfo.Types[v.X].IsNil() && !e.TypesInfo.Types[v.Y].IsNil() {
 		return ""
 	}
 	if e.boxed(x) || e.boxes.held[e.object(x)] {
@@ -114,6 +117,9 @@ func (e *writer) errorCheck(v *ast.BinaryExpr) string {
 }
 
 func (e *writer) failureType() string {
+	if e.failure != nil {
+		return "Option<" + e.name(e.failure.Obj()) + ">"
+	}
 	e.helpers["failure"] = errorType
 	return "Option<Failure>"
 }
@@ -135,11 +141,15 @@ func (e *writer) errorWrap(c *ast.CallExpr) string {
 }
 
 func (e *writer) errorIs(c *ast.CallExpr) string {
+	if e.failure != nil {
+		same := &ast.BinaryExpr{X: c.Args[0], Op: token.EQL, Y: c.Args[1]}
+		return cmp.Or(e.errorCheck(same), e.compareFailures(same))
+	}
 	e.failureType()
 	e.helpers["is_failure"] = isFailure
 	err, target := c.Args[0], c.Args[1]
-	if e.borrowed(err) == byRef {
-		if e.borrowed(target) == byRef {
+	if e.holding(err).form == reference {
+		if e.holding(target).form == reference {
 			return "is_failure(" + e.expr(err) + ", " + e.expr(target) + ")"
 		}
 		if sentinel := e.sentinelRef(target); sentinel != "" {
@@ -165,6 +175,9 @@ func (e *writer) sentinelRef(x ast.Expr) string {
 }
 
 func (e *writer) describe(x ast.Expr) string {
+	if e.failure != nil {
+		return e.describeOnly(x)
+	}
 	e.failureType()
 	e.helpers["describe"] = describeError
 	return "describe(" + e.expr(x) + ".as_ref())"
@@ -264,7 +277,7 @@ func (e *judge) messageGuard(branch *ast.IfStmt) types.Object {
 }
 
 func (e *writer) errorRef(x ast.Expr) string {
-	if e.borrowed(x) == byRef {
+	if e.holding(x).form == reference {
 		return "Some(" + e.expr(x) + ")"
 	}
 	if e.TypesInfo.Types[x].IsNil() {

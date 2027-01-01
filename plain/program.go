@@ -55,39 +55,6 @@ func joinsTwo(list []*node, i int) bool {
 	return i > 0 && i+1 < len(list) && (isOperand(list[i-1]) || isGroup(list[i-1]))
 }
 
-type arm struct {
-	pattern []*node
-	body    *node
-}
-
-func arms(list []*node, i int) []arm {
-	if list[i].text != "match" {
-		return nil
-	}
-	var all []arm
-	start := 0
-	kids := list[blockIn(list, i)].kids
-	for j, n := range kids {
-		if n.text == "=>" {
-			all = append(all, arm{kids[start:j], kids[j+1]})
-			start = j + 2
-		}
-	}
-	return all
-}
-
-func (p *program) matchesOnNames() bool {
-	return somewhere(func(list []*node, i int) bool {
-		return slices.ContainsFunc(arms(list, i), func(a arm) bool {
-			return slices.ContainsFunc(a.pattern, func(n *node) bool { return isConstantName(n.text) })
-		})
-	})(p)
-}
-
-func isConstantName(text string) bool {
-	return word.MatchString(text) && strings.ContainsFunc(text, unicode.IsUpper) && !strings.ContainsFunc(text, unicode.IsLower)
-}
-
 func (p *program) calculates() bool {
 	return somewhere(func(list []*node, i int) bool {
 		switch text := list[i].text; text {

@@ -81,7 +81,7 @@ func TestRefusedReturnedErrors(t *testing.T) {
 	for name, test := range map[string]struct{ body, why string }{
 		"compared by identity":      {`var odd=errors.New("odd");func f()error{return odd};func main(){if err:=f();err==odd{fmt.Println("odd")}}`, "requires their identity"},
 		"compared after a check":    {`var odd=errors.New("odd");func f()error{return odd};func main(){if err:=f();err!=nil{fmt.Println(err==odd)}}`, "requires their identity"},
-		"a nil pointer as an error": {`type own struct{n int};func(o *own)Error()string{return "own"};func f()error{var o *own;return o};func main(){fmt.Println(f()!=nil,errors.New("a")!=nil)}`, "no rule covers the type *main.own"},
+		"a nil pointer as an error": {`type own struct{n int};func(o *own)Error()string{return "own"};func f()error{var o *own;return o};func main(){fmt.Println(f()!=nil,errors.New("a")!=nil)}`, "a user-defined value is stored as an error"},
 		"a nil error as text":       {`func check(n int)error{if n>1{return errors.New("big")};return nil};func main(){err:=check(1);fmt.Printf("%s\n",err)}`, "it prints a error with %s"},
 	} {
 		t.Run(name, func(t *testing.T) {
