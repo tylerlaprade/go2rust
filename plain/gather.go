@@ -19,10 +19,6 @@ func (j *judge) gatherArguments() {
 			case *ast.FuncDecl:
 				j.gatherParameter(n.Type.Params)
 			case *ast.CallExpr:
-				if original, ok := n.Fun.(*ast.ParenExpr); ok {
-					n.Fun = ast.Unparen(original)
-					j.restores = append(j.restores, func() { n.Fun = original })
-				}
 				switch fun := n.Fun.(type) {
 				case *ast.Ident:
 					called[fun] = true

@@ -161,3 +161,26 @@ func TestNoPlanIsKeptFromBeforeOrder(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyOperandsReachThePlans(t *testing.T) {
+	p := checked(t, `package main
+import "fmt"
+var n = ((2))
+func main(){x:=n;fmt.Println((x+1)*((x-1)))}`)
+	j := openProgram(p, nil, map[types.Object]int{}, nil)
+	for _, f := range j.Syntax {
+		for node := range ast.Preorder(f) {
+			if _, ok := node.(*ast.ParenExpr); ok {
+				t.Fatal("parentheses left in the program")
+			}
+		}
+	}
+	for _, init := range j.TypesInfo.InitOrder {
+		if _, ok := init.Rhs.(*ast.ParenExpr); ok {
+			t.Error("parentheses left in a package initializer")
+		}
+	}
+	if text := onOneLine(rendered(Emit(p))); !strings.Contains(text, "(x + 1) * (x - 1)") {
+		t.Error(text)
+	}
+}

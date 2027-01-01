@@ -197,7 +197,7 @@ func (j *judge) startEmpty(made ast.Node) {
 		made.Values = nil
 		of := typ
 		if of == nil {
-			of = ast.Unparen(values[0]).(*ast.CompositeLit).Type
+			of = values[0].(*ast.CompositeLit).Type
 		}
 		name := &ast.Ident{NamePos: of.Pos(), Name: "string"}
 		j.TypesInfo.Uses[name] = types.Universe.Lookup("string")

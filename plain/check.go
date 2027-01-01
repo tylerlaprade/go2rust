@@ -87,7 +87,17 @@ func openProgram(p *packages.Package, local map[string]string, underscores map[t
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
-	if before != nil {
+	if before == nil {
+		j.replaceNodes(func(n ast.Node) ast.Node {
+			if paren, ok := n.(*ast.ParenExpr); ok {
+				return paren.X
+			}
+			return nil
+		})
+		for _, init := range p.TypesInfo.InitOrder {
+			init.Rhs = ast.Unparen(init.Rhs)
+		}
+	} else {
 		j.receivers, j.restores, j.leftOut = before.receivers, before.restores, before.leftOut
 	}
 	j.gatherArguments()
