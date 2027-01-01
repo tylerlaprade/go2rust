@@ -291,6 +291,9 @@ func finish(files []File) bool {
 		p.files[i] = append(top, p.files[i]...)
 	}
 	for i := range files {
+		if i > 0 && files[i].Package == files[i-1].Package {
+			files[i].helperModule, files[i].helperItems = files[i-1].helperModule, files[i-1].helperItems
+		}
 		files[i].writePaths(p.files[i])
 		f := files[i]
 		var b strings.Builder
