@@ -9,7 +9,7 @@ func TestBufferedWriters(t *testing.T) {
 	const open = `f,err:=os.Create("a");if err!=nil{return};defer f.Close();`
 	const beside = `func out()string{e,err:=os.Executable();if err!=nil{panic(err)};return filepath.Join(filepath.Dir(e),"a")};`
 	for _, test := range []struct{ name, before, code, want string }{
-		{"no flush", "", open + `w:=bufio.NewWriter(f);w.WriteString("b")`, "let mut w = writer(&f);\n    let _ = w.write_all(b\"b\");"},
+		{"no flush", "", open + `w:=bufio.NewWriter(f);w.WriteString("b")`, "let mut w = writer(&f); let _ = w.write_all(b\"b\"); }"},
 		{"a flush", "", open + `w:=bufio.NewWriter(f);w.WriteString("b");w.Flush()`, "let _ = w.flush();"},
 		{"a flush at the end", "", open + `w:=bufio.NewWriter(f);defer w.Flush();w.WriteString("b")`, "impl Drop for Writer"},
 		{"a flush's error", "", open + `w:=bufio.NewWriter(f);if err:=w.Flush();err!=nil{fmt.Println(err)}`, `file_error("write", "a", &error)`},
@@ -49,7 +49,7 @@ func TestBufferedWriters(t *testing.T) {
 			for _, helper := range out.Helpers {
 				text.WriteString(helper)
 			}
-			if !strings.Contains(text.String(), test.want) {
+			if !strings.Contains(onOneLine(text.String()), test.want) {
 				t.Errorf("%s isn't in\n%s", test.want, text.String())
 			}
 		})
