@@ -179,8 +179,9 @@ func (e *writer) label(s string) string {
 	return e.labelName(s) + ": "
 }
 
-func (e *writer) withInit(s, init ast.Stmt, code string) string {
-	code = e.stmt(init) + code
+func (e *writer) withInit(s, init ast.Stmt, rest func() string) string {
+	code := e.stmt(init)
+	code += rest()
 	if init != nil && e.needsBlock(s, init) {
 		return "{\n" + code + "}\n"
 	}
@@ -346,41 +347,45 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 			return code
 		}
-		cond := e.expr(v.Cond)
-		guard := e.messageGuard(v)
-		if guard != nil {
-			cond = "let Some(" + e.name(guard) + ") = " + e.name(guard) + ".as_ref()"
-			e.borrows[guard] = byRef
-		}
-		code := "if " + cond + " " + e.stmt(v.Body)
-		if guard != nil {
-			delete(e.borrows, guard)
-		}
-		if v.Else != nil {
-			code += "else " + e.stmt(v.Else)
-		}
-		return e.withInit(v, v.Init, code)
+		return e.withInit(v, v.Init, func() string {
+			cond := e.expr(v.Cond)
+			guard := e.messageGuard(v)
+			if guard != nil {
+				cond = "let Some(" + e.name(guard) + ") = " + e.name(guard) + ".as_ref()"
+				e.borrows[guard] = byRef
+			}
+			code := "if " + cond + " " + e.stmt(v.Body)
+			if guard != nil {
+				delete(e.borrows, guard)
+			}
+			if v.Else != nil {
+				code += "else " + e.stmt(v.Else)
+			}
+			return code
+		})
 	case *ast.ForStmt:
 		if obj := e.ranges[v]; obj != nil {
 			return e.counted(v, obj)
 		}
-		t := e.target(v)
-		head := "loop"
-		if v.Cond != nil && e.scannerOf(v) == nil {
-			if value := e.expr(v.Cond); value != "true" {
-				head = "while " + value
+		return e.withInit(v, v.Init, func() string {
+			t := e.target(v)
+			head := "loop"
+			if v.Cond != nil && e.scannerOf(v) == nil {
+				if value := e.expr(v.Cond); value != "true" {
+					head = "while " + value
+				}
 			}
-		}
-		var body string
-		if scanner := e.scannerOf(v); scanner != nil {
-			head, body = e.lineLoop(v, scanner)
-		} else {
-			body = e.body(v.Body)
-		}
-		if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
-			body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
-		}
-		return e.withInit(v, v.Init, e.label(t.Label)+head+" {\n"+body+e.stmt(v.Post)+"}\n")
+			var body string
+			if scanner := e.scannerOf(v); scanner != nil {
+				head, body = e.lineLoop(v, scanner)
+			} else {
+				body = e.body(v.Body)
+			}
+			if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
+				body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
+			}
+			return e.label(t.Label) + head + " {\n" + body + e.stmt(v.Post) + "}\n"
+		})
 	case *ast.RangeStmt:
 		return e.loop(v)
 	case *ast.BranchStmt:
@@ -524,11 +529,13 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 }
 
 func (e *writer) cases(v *ast.SwitchStmt) string {
-	code, matched := e.matched(v)
-	if !matched {
-		code = e.chained(v)
-	}
-	code = e.withInit(v, v.Init, code)
+	code := e.withInit(v, v.Init, func() string {
+		code, matched := e.matched(v)
+		if !matched {
+			code = e.chained(v)
+		}
+		return code
+	})
 	if name := e.target(v).Label; name != "" {
 		return e.label(name) + "{\n" + code + "}\n"
 	}
