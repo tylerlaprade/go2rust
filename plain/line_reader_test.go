@@ -57,3 +57,7 @@ func TestATypedLineIsNotAResult(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestParenthesizedLine(t *testing.T) {
+	writes(t, `func main(){r:=bufio.NewReader(os.Stdin);s:="";(s),_=r.ReadString('\n');fmt.Println(strings.HasPrefix(s,"a"))}`, "s = r.read_line()")
+}

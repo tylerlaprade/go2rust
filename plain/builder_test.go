@@ -85,3 +85,11 @@ func TestARefusedProgramKeepsItsBuilder(t *testing.T) {
 		t.Errorf("after Emit:\n%s", after)
 	}
 }
+
+func TestParenthesizedBuilder(t *testing.T) {
+	for _, code := range []string{`var b=(strings.Builder{});b.WriteString("hey")`, `var b strings.Builder;(fmt.Fprintf)(&b,"%s","hey")`} {
+		t.Run(code, func(t *testing.T) {
+			writes(t, "func main(){"+code+";fmt.Println(b.String())}", `b +=`)
+		})
+	}
+}

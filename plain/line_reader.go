@@ -170,10 +170,10 @@ func (e *writer) lineBinding(s *ast.AssignStmt) string {
 	switch {
 	case isBlank(s.Lhs[0]):
 		return line + ";\n"
-	case e.TypesInfo.Defs[s.Lhs[0].(*ast.Ident)] != nil:
+	case s.Tok == token.DEFINE:
 		return "let mut " + e.name(e.object(s.Lhs[0])) + " = " + line + ";\n"
 	}
-	return e.expr(s.Lhs[0]) + " = " + line + ";\n"
+	return e.expr(ast.Unparen(s.Lhs[0])) + " = " + line + ";\n"
 }
 
 const lineReader = `
