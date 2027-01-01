@@ -184,3 +184,15 @@ func main(){x:=n;fmt.Println((x+1)*((x-1)))}`)
 		t.Error(text)
 	}
 }
+
+func TestParenthesesKeepTheReasonForARefusal(t *testing.T) {
+	for _, call := range []string{"fmt.Sprintf", "(fmt.Sprintf)", "((fmt.Sprintf))"} {
+		p := checked(t, `package main
+import "fmt"
+func main(){x:="%d";`+call+`(x,1)}`)
+		out := Emit(p)
+		if len(out.Refusals) != 1 || out.Refusals[0].Reason != "what a pattern prints isn't written out" {
+			t.Errorf("%s: %v", call, out.Refusals)
+		}
+	}
+}
