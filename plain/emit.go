@@ -207,7 +207,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 			case "slice":
 				first.helperItems = append(first.helperItems, sliceName, "Element")
 			default:
-				if strings.HasPrefix(strings.TrimSpace(e.helpers[key]), "pub(super) fn ") {
+				if strings.HasPrefix(strings.TrimPrefix(strings.TrimSpace(e.helpers[key]), "#[cfg(unix)]\n"), "pub(super) fn ") {
 					first.helperItems = append(first.helperItems, key)
 				}
 			}

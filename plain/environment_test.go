@@ -40,6 +40,11 @@ func TestTextFromTheSystem(t *testing.T) {
 func TestFoldersAndWholeFiles(t *testing.T) {
 	const dir = `dir:=filepath.Dir(os.Getenv("AT"));`
 	for _, test := range []struct{ name, code, want string }{
+		{"one folder", dir + `if err:=os.Mkdir(dir,0755);err!=nil{fmt.Println("none")}`, `if create_folder(&dir, 0o755).is_err() {`},
+		{"one folder and why not", dir + `if err:=os.Mkdir(dir,0755);err!=nil{fmt.Println(err)}`, `if let Err(err) = create_folder(&dir, 0o755).map_err(|error| file_error("mkdir", &dir, &error)) {`},
+		{"one folder nobody checks", `os.Mkdir("a",os.ModePerm);fmt.Println()`, `let _ = create_folder("a", 0o777);`},
+		{"one folder from a call and why not", `if err:=os.Mkdir(filepath.Dir(os.Getenv("AT")),0755);err!=nil{fmt.Println(err)}`, ""},
+		{"one folder with a mode that isn't a permission", `os.Mkdir("a",os.ModeSticky|0755);fmt.Println()`, ""},
 		{"something there", dir + `if _,err:=os.Lstat(dir);err!=nil{fmt.Println("none")}`, `if lstat(&dir).is_err() {`},
 		{"a fixed name there", `if _,err:=os.Lstat("a");err!=nil{fmt.Println("none")}`, `if lstat("a").is_err() {`},
 		{"folders", dir + `if err:=os.MkdirAll(dir,0755);err!=nil{fmt.Println("none")}`, `if create_folders(&dir, 0o755).is_err() {`},
@@ -96,5 +101,12 @@ func writes(t *testing.T, code, want string) {
 	}
 	if text := onOneLine(out.Files[0].Rust); !strings.Contains(text, want) {
 		t.Errorf("%s isn't in\n%s", want, text)
+	}
+}
+
+func TestOneFolderIsImported(t *testing.T) {
+	out := Emit(checked(t, `package main;import "os";func main(){os.Mkdir("a",0755)}`))
+	if text := rendered(out); !strings.Contains(text, "use helpers::create_folder;") && !strings.Contains(text, "use helpers::{create_folder};") {
+		t.Error(out.Refusals, text)
 	}
 }

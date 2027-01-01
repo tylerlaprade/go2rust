@@ -100,10 +100,14 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.newWriter(c)
 	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
 		j.changesFile(c)
-	case "os.Lstat", "os.MkdirAll", "os.WriteFile":
+	case "os.Lstat", "os.Mkdir", "os.MkdirAll", "os.WriteFile":
 		j.namedFile(c)
 	case "os.Stat":
 		j.asksAboutFile(c)
+	case "os.IsNotExist":
+		if !j.handles[c] {
+			j.no(c, "it asks about an error that isn't from looking up a fixed name in the program's own folder")
+		}
 	case "io/fs.Size", "io/fs.IsDir":
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
 			j.fileMethod(c)

@@ -69,6 +69,9 @@ func (j *judge) namedFile(c *ast.CallExpr) {
 		j.no(c, "it uses the reason why a file can't be looked up")
 		return
 	}
+	if _, call := ast.Unparen(c.Args[0]).(*ast.CallExpr); call && j.functionName(c) == "os.Mkdir" {
+		j.no(c, "the path is worked out again for its error")
+	}
 	j.pathErrors[err] = j.TypesInfo.Types[c.Args[0]].Value == nil
 }
 
@@ -85,6 +88,11 @@ func (e *writer) environment(c *ast.CallExpr) string {
 func (e *writer) findFile(c *ast.CallExpr) string {
 	e.helpers["lstat"] = lstat
 	return e.unread(c, "lstat("+e.pathRef(c.Args[0])+")")
+}
+
+func (e *writer) createOneFolder(c *ast.CallExpr) string {
+	e.helpers["create_folder"] = createFolder
+	return e.unread(c, "create_folder("+e.pathRef(c.Args[0])+", "+e.permission(c.Args[1])+")")
 }
 
 func (e *writer) createFolders(c *ast.CallExpr) string {
@@ -174,13 +182,13 @@ pub(super) fn lstat(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {
 
 const createFolder = `
 #[cfg(unix)]
-fn create_folder(path: impl AsRef<std::path::Path>, mode: u32) -> std::io::Result<()> {
+pub(super) fn create_folder(path: impl AsRef<std::path::Path>, mode: u32) -> std::io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     std::fs::DirBuilder::new().mode(mode).create(path)
 }
 
 #[cfg(windows)]
-fn create_folder(path: impl AsRef<std::path::Path>, _mode: u32) -> std::io::Result<()> {
+pub(super) fn create_folder(path: impl AsRef<std::path::Path>, _mode: u32) -> std::io::Result<()> {
     std::fs::create_dir(path)
 }
 `

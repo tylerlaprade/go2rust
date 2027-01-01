@@ -14,7 +14,7 @@ type fileTest struct {
 	err  *types.Var
 }
 
-var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.Stat": true, "os.MkdirAll": true, "os.WriteFile": true}
+var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.Stat": true, "os.Mkdir": true, "os.MkdirAll": true, "os.WriteFile": true}
 
 func (j *judge) fixedPath(path ast.Expr) {
 	if j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath {
@@ -100,6 +100,9 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	if !ok || test.Init != nil && test.Init != set {
 		return nil, nil
 	}
+	if asked, _ := j.asksIfMissing(test.Cond); asked != nil && j.functionName(c) == "os.Stat" && j.object(asked.Args[0]) == err {
+		return test, err
+	}
 	cmp, ok := test.Cond.(*ast.BinaryExpr)
 	if !ok || cmp.Op != token.NEQ && cmp.Op != token.EQL || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
 		return nil, nil
@@ -111,7 +114,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 			continue
 		}
 		call, ok := j.parents[id].(*ast.CallExpr)
-		if !ok || cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
+		if !ok || cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) && j.functionName(call) != "os.IsNotExist" {
 			return nil, nil
 		}
 		used = true
@@ -125,6 +128,9 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 func (e *writer) fileFailure(test *ast.IfStmt) string {
 	t := e.fileTests[test]
 	call := e.expr(t.call)
+	if asked, not := e.asksIfMissing(test.Cond); asked != nil {
+		return "if " + not + call + ".is_err_and(|error| error.kind() == " + e.library("io") + "::ErrorKind::NotFound) " + e.stmt(test.Body)
+	}
 	if t.err == nil {
 		tested := ".is_err() "
 		if test.Cond.(*ast.BinaryExpr).Op == token.EQL {
@@ -134,8 +140,10 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 	}
 	action, path := "write", ""
 	switch e.functionName(t.call) {
-	case "os.MkdirAll", "os.WriteFile":
+	case "os.MkdirAll", "os.Stat", "os.WriteFile":
 		return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+	case "os.Mkdir":
+		action, path = "mkdir", e.pathRef(t.call.Args[0])
 	case "os.Remove":
 		action, path = "remove", e.pathRef(t.call.Args[0])
 	default:
