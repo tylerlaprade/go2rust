@@ -33,6 +33,7 @@ var lineParts = map[string]string{
 	"wrap":  "func wrap(s string) string { row := \"<\" + s; return row + \">\" }",
 	"named": "func named(s string) (t string, ok bool) { t, ok = tidy(s); return }",
 	"save":  "func save(s string, t string) { out, err := os.Create(\"out.txt\"); if err != nil { fmt.Println(err); return }; defer out.Close(); out.WriteString(s + \"|\"); out.WriteString(strings.TrimSpace(t) + s[1:]); out.WriteString(t) }",
+	"read":  "func read(s string) (string, error) { if s == \"\" { return \"\", fmt.Errorf(\"empty\") }; return s, nil }",
 	"label": "func label(n int) string { if n > 2 { return \"long\" }; return \"short\" }",
 }
 
@@ -91,6 +92,7 @@ var lineUses = []lineUse{
 	{"pass a join", `fmt.Println(same("a" + VALUE))`},
 	{"pass trimmed text", `fmt.Println(same(strings.TrimSpace(VALUE)))`},
 	{"pass and wrap", `fmt.Println(wrap(VALUE), wrap("fixed"))`},
+	{"get a result and an error", `text, err := read(VALUE); if err != nil { fmt.Println(err) } else { fmt.Println(text) }`},
 	{"get two results", `s, n := cut(VALUE); fmt.Println(s, n)`},
 	{"get a named result", `s, ok := named(VALUE); fmt.Println(s, ok)`},
 	{"write to a file", `save(VALUE, strings.TrimSpace(VALUE)+"\n"+VALUE[1:])`},

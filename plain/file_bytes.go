@@ -105,7 +105,7 @@ func (j *judge) planBytes() {
 			if j.testsLineEnd(p) {
 				continue
 			}
-			if j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
+			if j.textToWrite(p) != nil || j.builtin(p) == "len" || j.printsText(p) || slices.Contains(writesText, j.functionName(p)) {
 				continue
 			}
 			target = j.textParameter(p, x)
@@ -169,7 +169,7 @@ func (e *writer) bytePlace(x ast.Expr) (string, byteForm) {
 	case *ast.BinaryExpr:
 		return joinedBytes(e.byteParts(v, asSlice)), byteList
 	}
-	if e.ownsBytes(x) {
+	if e.ownsBytes(x) && !e.scannersError(e.object(x)) {
 		return e.expr(x), byteList
 	}
 	return e.expr(x), byteSlice
@@ -211,8 +211,12 @@ func (e *writer) asBytes(x ast.Expr, borrow string) string {
 	}
 	s := e.expr(x)
 	switch {
+	case e.pathKind(x) == systemText:
+		return s + ".as_encoded_bytes()"
 	case e.pathKind(x) != notPath:
 		return s + ".as_os_str().as_encoded_bytes()"
+	case e.byteValue(x):
+		return s
 	case is(e.typ(x), types.IsString):
 		if strings.HasPrefix(s, `"`) {
 			return textBytes(s)
@@ -244,13 +248,14 @@ func (e *writer) writeBytes(parts []string, stderr bool) string {
 	return name + "(&[" + strings.Join(parts, ", ") + "])"
 }
 
-func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
+func (e *writer) bytePrint(c *ast.CallExpr) []string {
+	args := e.printed(c)
 	if !slices.ContainsFunc(args, e.byteValue) {
 		return nil
 	}
 	var parts []string
 	for i, x := range args {
-		if line && i > 0 {
+		if e.spaceBefore(c, i) {
 			last := len(parts) - 1
 			if strings.HasPrefix(parts[last], `b"`) && strings.HasSuffix(parts[last], `"`) {
 				parts[last] = strings.TrimSuffix(parts[last], `"`) + ` "`
@@ -260,7 +265,7 @@ func (e *writer) bytePrint(args []ast.Expr, line bool) []string {
 		}
 		parts = append(parts, e.byteParts(x, asReference)...)
 	}
-	if line {
+	if e.endsLine(c) {
 		parts = append(parts, `b"\n"`)
 	}
 	return parts

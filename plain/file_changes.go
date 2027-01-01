@@ -14,7 +14,7 @@ type fileTest struct {
 	err  *types.Var
 }
 
-var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true}
+var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.Stat": true, "os.MkdirAll": true, "os.WriteFile": true}
 
 func (j *judge) fixedPath(path ast.Expr) {
 	if j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath {
@@ -46,17 +46,7 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 		path = j.filePaths[file]
 		j.fileMethod(c)
 	}
-	switch j.parents[c].(type) {
-	case *ast.ExprStmt, *ast.DeferStmt:
-		return
-	}
-	test, err := j.failureTested(c)
-	if test == nil {
-		j.no(c, "the error isn't tested where it's returned")
-		return
-	}
-	j.fileTests[test] = fileTest{c, err}
-	if err != nil {
+	if err := j.testsFailure(c); err != nil {
 		if j.functionName(c) == "os.Remove" {
 			if _, call := ast.Unparen(path).(*ast.CallExpr); call {
 				j.no(c, "the path is worked out again for its error")
@@ -66,9 +56,23 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 		}
 		j.pathErrors[err] = j.TypesInfo.Types[path].Value == nil
 	}
+}
+
+func (j *judge) testsFailure(c *ast.CallExpr) *types.Var {
+	switch j.parents[c].(type) {
+	case *ast.ExprStmt, *ast.DeferStmt:
+		return nil
+	}
+	test, err := j.failureTested(c)
+	if test == nil {
+		j.no(c, "the error isn't tested where it's returned")
+		return nil
+	}
+	j.fileTests[test] = fileTest{c, err}
 	if set := j.parents[c].(*ast.AssignStmt); test.Init != set {
 		j.testedNext[set] = true
 	}
+	return err
 }
 
 func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
@@ -97,7 +101,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 		return nil, nil
 	}
 	cmp, ok := test.Cond.(*ast.BinaryExpr)
-	if !ok || cmp.Op != token.NEQ || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
+	if !ok || cmp.Op != token.NEQ && cmp.Op != token.EQL || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
 		return nil, nil
 	}
 	used := false
@@ -107,7 +111,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 			continue
 		}
 		call, ok := j.parents[id].(*ast.CallExpr)
-		if !ok || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
+		if !ok || cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
 			return nil, nil
 		}
 		used = true
@@ -122,19 +126,22 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 	t := e.fileTests[test]
 	call := e.expr(t.call)
 	if t.err == nil {
-		return "if " + call + ".is_err() " + e.stmt(test.Body)
+		tested := ".is_err() "
+		if test.Cond.(*ast.BinaryExpr).Op == token.EQL {
+			tested = ".is_ok() "
+		}
+		return "if " + call + tested + e.stmt(test.Body)
 	}
 	action, path := "write", ""
-	if e.functionName(t.call) == "os.Remove" {
+	switch e.functionName(t.call) {
+	case "os.MkdirAll", "os.WriteFile":
+		return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
+	case "os.Remove":
 		action, path = "remove", e.pathRef(t.call.Args[0])
-	} else {
+	default:
 		path = e.namedPath(e.writtenFile(t.call))
 	}
-	e.helpers["message"] = errorMessage
-	e.helpers["file_error"] = fileError
-	if e.bytePaths() {
-		e.helpers["file_error"] = fileErrorBytes
-	}
+	e.namesFailedFile()
 	call += ".map_err(|error| file_error(\"" + action + "\", " + path + ", &error))"
 	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
 }

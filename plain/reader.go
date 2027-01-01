@@ -185,17 +185,14 @@ func (e *writer) print(c *ast.CallExpr) string {
 	if len(c.Args) == 0 {
 		return ""
 	}
-	if parts := e.bytePrint(c.Args, false); parts != nil {
+	if parts := e.bytePrint(c); parts != nil {
 		return e.writeBytes(parts, false)
 	}
-	var d display
-	for _, x := range c.Args {
-		d.show(e, x, "{}")
-	}
+	d := e.shown(c)
 	if d.Len() == 0 {
 		return ""
 	}
-	return e.prompt(c, &d)
+	return e.prompt(c, d)
 }
 
 const splitBytes = `

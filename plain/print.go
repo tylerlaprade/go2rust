@@ -28,6 +28,13 @@ func libraryFunctions() map[string]libraryRule {
 		"bufio.ReadString":   (*writer).readLine,
 		"os.ReadFile":        (*writer).readFile,
 		"os.Create":          (*writer).openFile,
+		"os.Getenv":          (*writer).environment,
+		"os.Lstat":           (*writer).findFile,
+		"os.Stat":            (*writer).askAboutFile,
+		"io/fs.Size":         (*writer).fileSize,
+		"io/fs.IsDir":        (*writer).isFolder,
+		"os.MkdirAll":        (*writer).createFolders,
+		"os.WriteFile":       (*writer).writeFile,
 		"os.Remove":          (*writer).removeFile,
 		"bufio.NewWriter":    (*writer).bufferedWriter,
 		"bufio.WriteString":  (*writer).writeText,
@@ -117,6 +124,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok && e.boxes.words[c] != nil {
+		x = e.boxes.words[c]
+	}
 	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:
@@ -178,17 +188,10 @@ func (d *display) fixed() (string, bool) {
 }
 
 func (e *writer) println(c *ast.CallExpr) string {
-	if parts := e.bytePrint(c.Args, true); parts != nil {
+	if parts := e.bytePrint(c); parts != nil {
 		return e.writeBytes(parts, false)
 	}
-	var d display
-	for i, a := range c.Args {
-		if i > 0 {
-			d.WriteString(" ")
-		}
-		d.show(e, a, "{}")
-	}
-	return d.write("println")
+	return e.shown(c).write("println")
 }
 
 func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Expr, string)) {

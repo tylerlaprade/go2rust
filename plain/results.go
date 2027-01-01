@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 
 	"go2rust/rules"
@@ -23,27 +24,17 @@ type results struct {
 }
 
 func (e *writer) proveResults() {
-	e.results = results{functions: map[*types.Signature]bool{}, calls: map[*ast.AssignStmt]errorBranch{}, bound: map[types.Object]bool{}}
+	e.results = results{functions: map[*types.Signature]bool{}, calls: map[*ast.AssignStmt]errorBranch{}, bound: maps.Clone(e.boxes.errors)}
 	calls := map[*types.Func][]*ast.CallExpr{}
 	for _, f := range e.Syntax {
-		var stack []ast.Node
-		ast.Inspect(f, func(n ast.Node) bool {
-			if n == nil {
-				stack = stack[:len(stack)-1]
-				return true
-			}
-			if len(stack) > 0 {
-				e.parents[n] = stack[len(stack)-1]
-			}
-			stack = append(stack, n)
+		for n := range ast.Preorder(f) {
 			if c, ok := n.(*ast.CallExpr); ok {
 				fn := e.callee(c)
 				if fn != nil && fn.Pkg() == e.Package.Types {
 					calls[fn] = append(calls[fn], c)
 				}
 			}
-			return true
-		})
+		}
 	}
 	for _, file := range e.Syntax {
 		for _, d := range file.Decls {
@@ -53,7 +44,7 @@ func (e *writer) proveResults() {
 			}
 			fn := e.TypesInfo.Defs[f.Name].(*types.Func)
 			sites := calls[fn]
-			if len(sites) == 0 || !e.exclusiveReturns(f, fn.Signature()) {
+			if len(sites) == 0 || e.boxes.functions[fn] || !e.exclusiveReturns(f, fn.Signature()) {
 				continue
 			}
 			branches := map[*ast.AssignStmt]errorBranch{}

@@ -53,8 +53,8 @@ func TestANumberWhoseErrorIsNeverShown(t *testing.T) {
 
 func TestFailureShape(t *testing.T) {
 	for _, example := range []struct{ failure, handler, want string }{
-		{"0", "continue", "Result<isize, Failure>"},
-		{"n", "continue", "(isize, Option<Failure>)"},
+		{"0", "continue", "Result<isize, Box<dyn Error>>"},
+		{"n", "continue", "Result<isize, Box<dyn Error>>"},
 		{"0", "fmt.Println(v);continue", "(isize, Option<Failure>)"},
 	} {
 		p := checked(t, `package main

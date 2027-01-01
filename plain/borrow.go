@@ -76,6 +76,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 	args := make([]string, len(c.Args))
 	for i, x := range c.Args {
 		switch {
+		case e.vanishes[x]:
 		case e.byteText[e.textParameter(c, x)]:
 			args[i] = e.asBytes(x, asReference)
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
@@ -92,7 +93,7 @@ func (e *writer) arguments(c *ast.CallExpr) string {
 			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
 		}
 	}
-	return strings.Join(args, ", ")
+	return strings.Join(slices.DeleteFunc(args, func(arg string) bool { return arg == "" }), ", ")
 }
 
 func (j *judge) returnsList(x ast.Expr) bool {
@@ -100,8 +101,7 @@ func (j *judge) returnsList(x ast.Expr) bool {
 	if !ok {
 		return false
 	}
-	fn := j.callee(c)
-	return fn != nil && fn.Pkg() != nil && (fn.Pkg() == j.Types || j.local[fn.Pkg().Path()] != "") && borrowedList(j.TypesInfo.TypeOf(c)) != nil
+	return j.ownFunction(j.callee(c)) && borrowedList(j.TypesInfo.TypeOf(c)) != nil
 }
 
 func (j *judge) rangeTail(v *ast.SliceExpr) bool {

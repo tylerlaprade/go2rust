@@ -11,13 +11,14 @@ import (
 )
 
 type filePlan struct {
-	files       map[types.Object]bool
-	created     map[types.Object]bool
-	fileTests   map[*ast.IfStmt]fileTest
-	testedNext  map[*ast.AssignStmt]bool
-	scanners    map[types.Object]*ast.ForStmt
-	handles     map[ast.Node]bool
-	pathArgs    map[types.Object]bool
+	files      map[types.Object]bool
+	created    map[types.Object]bool
+	fileTests  map[*ast.IfStmt]fileTest
+	testedNext map[*ast.AssignStmt]bool
+	scanners   map[types.Object]*ast.ForStmt
+	handles    map[ast.Node]bool
+	pathArgs   map[types.Object]bool
+
 	pathErrors  map[types.Object]bool
 	byteText    map[types.Object]bool
 	byteResults map[types.Object]bool
@@ -27,6 +28,8 @@ type filePlan struct {
 	scannerCalls map[types.Object]*ast.CallExpr
 	keepsError   map[types.Object]bool
 	scanTests    map[*ast.IfStmt]scanTest
+
+	fileInfos map[types.Object]bool
 }
 
 func (j *judge) newLocal(x ast.Expr) *types.Var {
@@ -86,9 +89,9 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 	case "os.Open", "os.Create":
 		j.openResult(c)
 	case "math/rand.New":
-		j.unusedGenerator(c)
+		j.generator(c)
 	case "math/rand.Seed":
-		j.seedsSharedNumbers(c)
+		j.seeds(c)
 	case "bufio.NewReader":
 		j.lineReader(c)
 	case "bufio.ReadString":
@@ -97,6 +100,14 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.newWriter(c)
 	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
 		j.changesFile(c)
+	case "os.Lstat", "os.MkdirAll", "os.WriteFile":
+		j.namedFile(c)
+	case "os.Stat":
+		j.asksAboutFile(c)
+	case "io/fs.Size", "io/fs.IsDir":
+		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
+			j.fileMethod(c)
+		}
 	case "bufio.NewScanner":
 		if j.isStandardInput(c.Args[0]) {
 			j.scansInput(c)
@@ -163,7 +174,10 @@ func (j *judge) planFiles() {
 		scannerCalls: map[types.Object]*ast.CallExpr{},
 		keepsError:   map[types.Object]bool{},
 		scanTests:    map[*ast.IfStmt]scanTest{},
+
+		fileInfos: map[types.Object]bool{},
 	}
+	j.generators = map[types.Object]bool{}
 	j.linePlan = linePlan{lineReaders: map[types.Object]bool{}, lineReads: map[*ast.AssignStmt]bool{}}
 	j.writerPlan = writerPlan{map[types.Object]types.Object{}, map[types.Object]token.Pos{}, map[types.Object]bool{}, map[types.Object]string{}}
 	for _, f := range j.Syntax {
@@ -205,7 +219,7 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	if _, known := j.files[obj]; known {
 		return true
 	}
-	if _, known := j.scanners[obj]; known || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil {
+	if _, known := j.scanners[obj]; known || j.generators[obj] || j.lineReaders[obj] || j.created[obj] || j.writers[obj] != nil || j.fileInfos[obj] {
 		return true
 	}
 	v := j.TypesInfo.Uses[id]
@@ -257,7 +271,8 @@ func (e *writer) openFile(c *ast.CallExpr) string {
 		}
 		if create {
 			failed = `{
-        let reason = if cfg!(windows) && path.is_dir() {
+        let ends_in_backslash = path.as_os_str().as_encoded_bytes().ends_with(br"\");
+        let reason = if cfg!(windows) && path.is_dir() && !ends_in_backslash {
             "is a directory".to_string()
         } else {
             message(&error)

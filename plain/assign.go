@@ -19,6 +19,9 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	if len(left) == 1 && e.sets[e.object(left[0])] {
 		return e.setBinding(e.object(left[0]))
 	}
+	if len(left) == 1 && e.boxes.held[e.object(left[0])] {
+		return "let " + e.name(e.object(left[0])) + " = " + e.expr(right[0]) + ";\n"
+	}
 	if e.apart(left, right) {
 		var lets strings.Builder
 		for i := range left {

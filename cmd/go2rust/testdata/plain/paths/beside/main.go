@@ -57,6 +57,38 @@ func read(when string) {
 	}
 }
 
+func folder() {
+	file, err := os.Open(home())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to open %s: %v\n", home(), err)
+		return
+	}
+	defer file.Close()
+	lines := bufio.NewScanner(file)
+	for lines.Scan() {
+		fmt.Println(lines.Text())
+	}
+	if err := lines.Err(); err != nil {
+		fmt.Fprintf(os.Stderr, "failed to read %s: %v\n", home(), err)
+	}
+}
+
+func lost() {
+	file, err := os.Open(above())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "failed to open %s: %v\n", above(), err)
+		return
+	}
+	defer file.Close()
+	fmt.Println("found", above())
+}
+
+func counted() {
+	count := 1
+	func() { count++ }()
+	fmt.Println(count, home())
+}
+
 func still() {
 	program, err := os.Executable()
 	if err != nil {
@@ -77,6 +109,9 @@ func main() {
 	read("before")
 	os.Remove(input())
 	read("after")
+	folder()
+	lost()
+	counted()
 	other := above()
 	if err := os.Remove(other); err != nil {
 		fmt.Println(err)

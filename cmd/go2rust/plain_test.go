@@ -176,25 +176,32 @@ func TestPlainInput(t *testing.T) {
 }
 
 func TestPlainInputOpenOnlyForWriting(t *testing.T) {
-	inGo, inRust := bothPrograms(t, "input", "lines_until")
-	run := func(program string) string {
-		file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
-		if err != nil {
-			t.Fatal(err)
+	for _, tc := range []struct{ kind, name, want string }{
+		{"input", "lines_until", "failed to read: read /dev/stdin: "},
+		{"files", "bytes", "45 45 45 45\nnothing to read\n"},
+	} {
+		inGo, inRust := bothPrograms(t, tc.kind, tc.name)
+		want, got := printedWithUnreadableInput(t, inGo), printedWithUnreadableInput(t, inRust)
+		if got != want || !strings.Contains(want, tc.want) {
+			t.Errorf("%s: printed %q, and in Go %q", tc.name, got, want)
 		}
-		defer file.Close()
-		cmd := exec.Command(program)
-		cmd.Stdin = file
-		printed, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatal(err)
-		}
-		return string(printed)
 	}
-	want, got := run(inGo), run(inRust)
-	if got != want || !strings.Contains(want, "failed to read: read /dev/stdin: ") {
-		t.Errorf("printed %q, and in Go %q", got, want)
+}
+
+func printedWithUnreadableInput(t *testing.T, program string) string {
+	t.Helper()
+	file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer file.Close()
+	cmd := exec.Command(program, "missing")
+	cmd.Stdin = file
+	printed, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(printed)
 }
 
 func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {
@@ -490,12 +497,94 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	}
 }
 
-func TestPlainNumbersSeededBeforeGo124(t *testing.T) {
+func TestPlainProgramKeepsGoSettings(t *testing.T) {
+	t.Setenv("GOWORK", "")
+	const older = "no rule covers a program whose settings are those of Go 1.21 when its module is for Go 1.24"
+	module := func(lines string) string { return "module example.org/settings\n\n" + lines + "\n" }
+	directive := func(setting string) string { return "//go:debug " + setting + "\n" + emptyProgram }
+	for _, test := range []struct {
+		name, mod, program, work, why string
+	}{
+		{name: "nothing set", mod: "go 1.24", program: emptyProgram},
+		{name: "no go line", program: emptyProgram},
+		{name: "the value it has anyway", mod: "go 1.24\n\ngodebug randseednop=1", program: emptyProgram, why: "sets Go's own settings: randseednop=1"},
+		{name: "a directive", mod: "go 1.24", program: directive("randseednop=0"), why: "main.go:1: it tells Go's compiler something: //go:debug randseednop=0"},
+		{name: "a line in go.mod", mod: "go 1.24\n\ngodebug randautoseed=0", program: emptyProgram, why: "sets Go's own settings: randautoseed=0"},
+		{name: "a block in go.mod", mod: "go 1.23\n\ngodebug (\n\tpanicnil=1\n\trandseednop=1\n)", program: emptyProgram, why: "sets Go's own settings: panicnil=1, randseednop=1"},
+		{name: "an older default in go.mod", mod: "go 1.24\n\ngodebug default=go1.21", program: emptyProgram, why: older},
+		{name: "an older default in a directive", mod: "go 1.24", program: directive("default=go1.21"), why: "//go:debug default=go1.21"},
+		{name: "a workspace of another version", mod: "go 1.21", program: emptyProgram, work: "go 1.24\n\nuse ./program\n", why: "settings are those of Go 1.24 when its module is for Go 1.21"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			files := map[string]string{"program/go.mod": module(test.mod), "program/main.go": test.program}
+			if test.work != "" {
+				files["go.work"] = test.work
+			}
+			dir := filesIn(t, files)
+			_, err := printedBy(t, func() error {
+				return writeProgram(filepath.Join(dir, "program"), filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+			})
+			if test.why == "" && err != nil || test.why != "" && (err == nil || !strings.Contains(err.Error(), test.why)) {
+				t.Errorf("it says %v, not %q", err, test.why)
+			}
+		})
+	}
+}
+
+func TestAProgramWithItsOwnSettingsKeepsTheLibrary(t *testing.T) {
 	src := writeModule(t, map[string]string{
-		"go.mod":  "module example.org/seeded\n\ngo 1.21\n",
-		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"math/rand\"\n\t\"time\"\n)\n\nfunc main() {\n\trand.Seed(time.Now().UnixNano())\n\tn := rand.Intn(6)\n\tfmt.Println(n >= 0, n < 6)\n}\n",
+		"go.mod":  "module example.org/settings\n\ngo 1.27\n\ngodebug panicnil=1\n",
+		"main.go": "package main\n\nimport \"fmt\"\n\nfunc half(n int) int { return n / 2 }\n\nfunc main() { fmt.Println(half(6)) }\n",
 	})
-	comparePlain(t, map[string]string{"seeded": src}, []plainInput{{}}, "dev")
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
+		t.Fatal(printed, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "vendor")); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestPlainNumbersSeededFromTheClock(t *testing.T) {
+	programs := map[string]string{}
+	for name, version := range map[string]string{"old": "1.21", "new": "1.24"} {
+		programs[name] = writeModule(t, map[string]string{
+			"go.mod": "module example.org/" + name + "\n\ngo " + version + "\n",
+			"main.go": `package main
+
+import (
+	"fmt"
+	"math/rand"
+	"time"
+)
+
+func roll() int {
+	rand.Seed(time.Now().Unix())
+	return rand.Intn(1000000000)
+}
+
+func main() {
+	rolls := map[int]bool{}
+	for i := 0; i < 1000; i++ {
+		rolls[roll()] = true
+	}
+	fmt.Println(len(rolls) < 10, len(rolls) > 900)
+	r := rand.New(rand.NewSource(time.Now().UnixNano()))
+	seen := map[int]bool{}
+	inside := 0
+	for i := 0; i < 1000; i++ {
+		n := r.Intn(6)
+		seen[n] = true
+		if n >= 0 && n < 6 {
+			inside++
+		}
+	}
+	fmt.Println(len(seen), inside)
+}
+`,
+		})
+	}
+	comparePlain(t, programs, []plainInput{{}}, "dev")
 }
 
 func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {
@@ -869,6 +958,20 @@ func TestPlainInputIsReadByItsPackage(t *testing.T) {
 	files := readTree(t, out)
 	if len(files) != 4 || !strings.HasSuffix(files["Cargo.toml"], "\n[dependencies]\ngo_input = \"0.1.0\"\n") || !strings.Contains(files["src/main.rs"], "io::stdout()") {
 		t.Errorf("unexpected files %v with %s", slices.Sorted(maps.Keys(files)), files["Cargo.toml"])
+	}
+}
+
+func TestPlainInputReadTwoWaysByTwoPackages(t *testing.T) {
+	scan := "package main\nimport(\"fmt\";\"example.org/example/ask\")\nfunc main(){var n int;fmt.Scan(&n);fmt.Println(n,ask.Agrees())}\n"
+	line := "package ask\nimport(\"bufio\";\"os\")\nfunc Agrees()bool{r:=bufio.NewReader(os.Stdin);s,_:=r.ReadString('\\n');return s==\"y\"}\n"
+	swapped := strings.NewReplacer("package main", "package ask", "func main()", "func Count()", `;"example.org/example/ask"`, "", ",ask.Agrees()", "").Replace(scan)
+	reader := "package main\nimport(\"bufio\";\"fmt\";\"os\";\"example.org/example/ask\")\nfunc main(){ask.Count();r:=bufio.NewReader(os.Stdin);s,_:=r.ReadString('\\n');fmt.Println(s==\"y\")}\n"
+	for _, files := range [][2]string{{scan, line}, {reader, swapped}} {
+		src := writeModule(t, map[string]string{"go.mod": "module example.org/example\n\ngo 1.27\n", "main.go": files[0], "ask/ask.go": files[1]})
+		err := writeProgram(src, filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+		if err == nil || !strings.Contains(err.Error(), "both a reader and fmt.Scan") {
+			t.Errorf("%v for\n%s\n%s", err, files[0], files[1])
+		}
 	}
 }
 

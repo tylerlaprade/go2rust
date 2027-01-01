@@ -29,7 +29,6 @@ func TestPrintsToStandardError(t *testing.T) {
 		`fmt.Fprintln(os.Stdin,"a")`,
 		`fmt.Fprintln(os.Stderr,os.Stderr)`,
 		`fmt.Fprintf(os.Stderr,"%x\n",10)`,
-		`fmt.Fprint(os.Stderr,1)`,
 	} {
 		if len(Check(checked(t, "package main\nimport (\"fmt\";\"os\")\nfunc main(){"+code+"}"))) == 0 {
 			t.Errorf("accepted %s", code)

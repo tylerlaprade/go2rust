@@ -12,13 +12,16 @@ const nameMark = "\u2068"
 func unmarked(name string) string { return strings.ReplaceAll(name, nameMark, "") }
 
 var libraryPaths = map[string]string{
+	"Box":        "std::boxed::Box",
 	"Cell":       "std::cell::Cell",
 	"Clone":      "std::clone::Clone",
 	"Copy":       "std::marker::Copy",
 	"Default":    "std::default::Default",
 	"Duration":   "std::time::Duration",
+	"Error":      "std::error::Error",
 	"HashMap":    "std::collections::HashMap",
 	"HashSet":    "std::collections::HashSet",
+	"OsString":   "std::ffi::OsString",
 	"Option":     "std::option::Option",
 	"PartialEq":  "std::cmp::PartialEq",
 	"PartialOrd": "std::cmp::PartialOrd",

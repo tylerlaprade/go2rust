@@ -38,12 +38,14 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 	}
 	switch f.Pkg().Path() + "." + f.Name() {
 	case "strconv.Atoi":
-		if !j.parsed[c] && !j.stringsOf(c.Args[0]).known(plainQuoted) {
+		if !j.onlyTested(c) && !j.stringsOf(c.Args[0]).known(plainQuoted) {
 			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")
 		}
 	case "fmt.Errorf":
-		if _, ok := j.wrapPrefix(c); !ok {
-			j.no(c, "fmt.Errorf needs a fixed prefix followed by one wrapped error")
+		if j.boxes.made[c] {
+			j.prints(c, "Sprintf")
+		} else if _, ok := j.wrapPrefix(c); !ok {
+			j.noError(c, "fmt.Errorf needs a fixed prefix followed by one wrapped error")
 		}
 		return true
 	case "errors.New":
@@ -56,6 +58,11 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 		}
 	}
 	return false
+}
+
+func (j *judge) noError(at ast.Node, why string) {
+	j.no(at, why)
+	j.whys = append(j.whys, j.boxes.against...)
 }
 
 func plainQuoted(s string) bool {
@@ -82,7 +89,7 @@ func (j *judge) wrapPrefix(c *ast.CallExpr) (string, bool) {
 func (j *judge) compareErrors(v *ast.BinaryExpr) {
 	t := j.TypesInfo.Types
 	if (failure(t[v.X].Type) || failure(t[v.Y].Type)) && !t[v.X].IsNil() && !t[v.Y].IsNil() {
-		j.no(v, "comparing two non-nil errors requires their identity")
+		j.noError(v, "comparing two non-nil errors requires their identity")
 	}
 }
 
@@ -93,6 +100,12 @@ func (e *writer) errorCheck(v *ast.BinaryExpr) string {
 	}
 	if !failure(e.typ(x)) {
 		return ""
+	}
+	if e.boxed(x) || e.boxes.held[e.object(x)] {
+		if v.Op == token.NEQ {
+			return e.expr(x) + ".is_err()"
+		}
+		return e.expr(x) + ".is_ok()"
 	}
 	if v.Op == token.NEQ {
 		return e.expr(x) + ".is_some()"
@@ -163,8 +176,12 @@ func (e *writer) sentinelFunc(name, message string) string {
 }
 
 func (e *writer) parseInt(c *ast.CallExpr) string {
-	if e.parsed[c] {
+	if e.onlyTested(c) {
 		return e.expr(c.Args[0]) + ".parse::<isize>()"
+	}
+	if e.boxes.numbers {
+		e.helpers["atoi"] = boxedAtoi
+		return "atoi(" + e.ref(c.Args[0]) + ")"
 	}
 	e.failureType()
 	e.helpers["context"] = contextError
