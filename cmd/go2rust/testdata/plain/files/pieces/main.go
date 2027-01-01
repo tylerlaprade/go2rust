@@ -16,6 +16,20 @@ func printBytes(s string) {
 		fmt.Println("<" + s[2:] + ">")
 	}
 }
+
+func gaps(s string) {
+	if s[:0] == "" {
+		fmt.Print("empty ")
+	}
+	if s[1:] != "" {
+		fmt.Print("more ")
+	}
+	if s+s[:0] == "" || s+"." != "" {
+		fmt.Print("joined ")
+	}
+	fmt.Println(s[:1] == "", s+s != "")
+}
+
 func main() {
 	delay := -time.Second
 	time.Sleep(delay)
@@ -33,6 +47,9 @@ func main() {
 	for lines.Scan() {
 		text := lines.Text()
 		printBytes(text)
+		if len(text) > 0 {
+			gaps(text)
+		}
 		time.Sleep(pause)
 	}
 	fmt.Scanln()

@@ -110,10 +110,11 @@ func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
 	if text != "" {
 		return e.expr(b.X) + " " + b.Op.String() + " " + bytesLiteral(text)
 	}
+	empty := strings.TrimPrefix(e.expr(b.X), "&") + ".is_empty()"
 	if b.Op == token.NEQ {
-		return "!" + e.expr(b.X) + ".is_empty()"
+		return "!" + empty
 	}
-	return e.expr(b.X) + ".is_empty()"
+	return empty
 }
 
 func (e *writer) ownsBytes(x ast.Expr) bool {

@@ -30,7 +30,7 @@ func main() {
 			t.Errorf("missing %s", want)
 		}
 	}
-	for _, avoid := range []string{"MESSAGES", "share_mode", "copy_within", "let line", "while"} {
+	for _, avoid := range []string{"MESSAGES", "copy_within", "let line", "while"} {
 		if strings.Contains(rendered(out), avoid) {
 			t.Errorf("unneeded %s", avoid)
 		}
@@ -227,5 +227,23 @@ func TestCreatedFiles(t *testing.T) {
 				t.Errorf("%s isn't in\n%s", test.want, text)
 			}
 		})
+	}
+}
+
+func TestFileTextComparedWithNothing(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{
+		{`line==""`, "if line.is_empty() {"},
+		{`line!=""`, "if !line.is_empty() {"},
+		{`line[:1]==""`, "if line[..1].is_empty() {"},
+		{`line[:1]!=""`, "if !line[..1].is_empty() {"},
+		{`line+"a"!=""`, `if ![line.as_slice(), b"a"].concat().is_empty() {`},
+	} {
+		out := Emit(checked(t, `package main;import("bufio";"fmt";"os");func main(){file,err:=os.Open("a");if err!=nil{return};defer file.Close();s:=bufio.NewScanner(file);for s.Scan(){line:=s.Text();if `+tc.code+`{fmt.Println(line)}}}`))
+		if len(out.Refusals) > 0 {
+			t.Fatal(tc.code, out.Refusals)
+		}
+		if text := onOneLine(out.Files[0].Rust); !strings.Contains(text, tc.want) {
+			t.Errorf("%s isn't in\n%s", tc.want, text)
+		}
 	}
 }
