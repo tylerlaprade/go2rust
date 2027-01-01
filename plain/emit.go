@@ -56,6 +56,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		}
 	}
 	forbidScanComparisons(judges)
+	logPrefix := planLog(judges)
 	for _, j := range judges {
 		reasons = append(reasons, j.whys...)
 	}
@@ -108,7 +109,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	for i, j := range judges {
 		p := j.Package
 		order.Package(p.TypesInfo, p.Types, p.Syntax)
-		e := writer{judge: j, looks: plan, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
+		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -296,6 +297,7 @@ func finish(files []File) bool {
 
 type writer struct {
 	looks
+	logPrefix  string
 	leaves     map[*ast.ReturnStmt]string
 	dimensions map[types.Object]bool
 	counting

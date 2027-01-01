@@ -63,6 +63,17 @@ func libraryFunctions() map[string]libraryRule {
 		"fmt.Fprintf":        (*writer).printError,
 		"fmt.Fprintln":       (*writer).printError,
 		"fmt.Sprintf":        (*writer).sprintf,
+		"log.SetFlags":       (*writer).setsLog,
+		"log.SetPrefix":      (*writer).setsLog,
+		"log.Print":          (*writer).log,
+		"log.Printf":         (*writer).log,
+		"log.Println":        (*writer).log,
+		"log.Fatal":          (*writer).log,
+		"log.Fatalf":         (*writer).log,
+		"log.Fatalln":        (*writer).log,
+		"log.Panic":          (*writer).log,
+		"log.Panicf":         (*writer).log,
+		"log.Panicln":        (*writer).log,
 	}
 }
 
@@ -162,6 +173,10 @@ func (d *display) write(macro string) string {
 	return macro + "!(" + strings.Join(args, ", ") + ")"
 }
 
+func (d *display) fixed() (string, bool) {
+	return plainBraces.Replace(d.String()), len(d.args) == 0 && !strings.Contains(braces.Replace(d.String()), "{")
+}
+
 func (e *writer) println(c *ast.CallExpr) string {
 	if parts := e.bytePrint(c.Args, true); parts != nil {
 		return e.writeBytes(parts, false)
@@ -209,7 +224,7 @@ func (e *writer) patternBytes(args []ast.Expr) []string {
 		if d.Len() == 0 {
 			return
 		}
-		if text := plainBraces.Replace(d.String()); len(d.args) == 0 && !strings.Contains(braces.Replace(d.String()), "{") {
+		if text, fixed := d.fixed(); fixed {
 			parts = append(parts, bytesLiteral(text))
 		} else {
 			parts = append(parts, d.write("format")+".as_bytes()")

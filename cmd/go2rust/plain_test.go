@@ -111,6 +111,18 @@ func TestPlainFiles(t *testing.T) {
 	comparePlain(t, plainPrograms(t, "files"), inputs, "dev", "release")
 }
 
+func TestPlainLog(t *testing.T) {
+	inputs := []plainInput{{}}
+	for _, path := range []string{"", ".", "missing", "input", "terminated", "long"} {
+		inputs = append(inputs, plainInput{args: []string{path}})
+	}
+	inputs = append(inputs, plainInput{args: []string{"two", "files"}})
+	if runtime.GOOS != "windows" {
+		inputs = append(inputs, plainInput{args: []string{"missing\xff"}})
+	}
+	comparePlain(t, plainPrograms(t, "log"), inputs, "dev")
+}
+
 func TestPlainAnswersLeaveWhatGoLeaves(t *testing.T) {
 	var numbers strings.Builder
 	for n := range 6000 {
@@ -338,7 +350,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 				if !maps.Equal(rustFiles, goFiles) {
 					return fmt.Errorf("built for %s with input %+v, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
 				}
-				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !strings.HasPrefix("\n"+rustErr, printed+"\n") {
+				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !panicsAfter("\n"+rustErr, printed+"\n") {
 					return fmt.Errorf("built for %s with input %+v, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}
@@ -346,6 +358,11 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 
 		return nil
 	})
+}
+
+func panicsAfter(stderr, printed string) bool {
+	rest, ok := strings.CutPrefix(stderr, printed)
+	return ok && strings.HasPrefix(strings.TrimPrefix(rest, "\n"), "thread '")
 }
 
 var (
@@ -400,7 +417,7 @@ func TestOnlyALoweredLintIsLetThrough(t *testing.T) {
 
 func TestNoSmallProgramHidesAWarning(t *testing.T) {
 	host := []string{runtime.GOOS + "/" + runtime.GOARCH}
-	for _, kind := range []string{"accepted", "values", "files", "input"} {
+	for _, kind := range []string{"accepted", "values", "files", "input", "log"} {
 		eachProgram(t, plainPrograms(t, kind), func(name, dir string) error {
 			out := filepath.Join(dir, "in-rust")
 			if err := writeProgram(dir, out, nil, host, false); err != nil {

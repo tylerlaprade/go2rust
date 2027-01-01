@@ -742,6 +742,10 @@ func (j *judge) call(c *ast.CallExpr) {
 	if j.returnsList(c) && !j.oneOwner(c) {
 		j.no(c, "a returned list is shared")
 	}
+	if name, ok := strings.CutPrefix(j.functionName(c), "log."); ok {
+		j.logCall(c, name)
+		return
+	}
 	if s, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
 		if f, ok := j.TypesInfo.Uses[s.Sel].(*types.Func); ok && f.Pkg() != nil && f.Pkg().Path() == "fmt" {
 			if f.Name() == "Scan" || f.Name() == "Scanln" {
