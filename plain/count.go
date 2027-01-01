@@ -109,12 +109,34 @@ func (e *writer) stableLoop(loop *ast.ForStmt) types.Object {
 				return nil
 			}
 		}
+		if _, field := ast.Unparen(bound).(*ast.SelectorExpr); field {
+			if !e.keepsBound(loop.Body, bound) {
+				return nil
+			}
+			return obj
+		}
 		value := e.object(bound)
 		if value == nil || e.assigns(loop.Body, value) {
 			return nil
 		}
 	}
 	return obj
+}
+
+func (e *writer) keepsBound(body *ast.BlockStmt, bound ast.Expr) bool {
+	at := e.placeOf(bound)
+	if at == nil || at.field == nil || e.assigns(body, at.root) || !e.keepsField(at, []ast.Node{body}) {
+		return false
+	}
+	for n := range ast.Preorder(body) {
+		if slices.ContainsFunc(e.writes(n), func(place ast.Expr) bool {
+			sel, ok := ast.Unparen(place).(*ast.SelectorExpr)
+			return ok && e.TypesInfo.Uses[sel.Sel] == types.Object(at.field)
+		}) {
+			return false
+		}
+	}
+	return true
 }
 
 func (e *writer) positiveBound(x ast.Expr) bool {
