@@ -31,6 +31,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return lets.String()
 	}
 	var names, typs []string
+	var replaced strings.Builder
 	for _, x := range left {
 		id := x.(*ast.Ident)
 		if id.Name == "_" {
@@ -39,6 +40,17 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			continue
 		}
 		v := e.TypesInfo.ObjectOf(id)
+		if e.keepsItsPlace(id) {
+			name := e.temp("value")
+			names = append(names, name)
+			typs = append(typs, e.held(e.variable(id)))
+			if e.replacesShared(id) {
+				replaced.WriteString(e.store(id, token.ASSIGN, name, nil))
+			} else {
+				replaced.WriteString(put(e.name(v), "", name))
+			}
+			continue
+		}
 		names = append(names, e.changeable(v)+e.name(v))
 		typ := e.held(e.variable(id))
 		if e.unsigned[v] {
@@ -74,7 +86,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 	}
 	for i, x := range left {
-		if e.shared(e.TypesInfo.ObjectOf(x.(*ast.Ident))) {
+		if e.shared(e.TypesInfo.Defs[x.(*ast.Ident)]) {
 			values[i] = e.newShared(values[i])
 		}
 	}
@@ -87,13 +99,27 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return "let " + names[0] + " = " + values[0] + ";\n"
 	}
 	if len(right) == 1 && (len(names) > 1 || names[0] != "_") && (e.view(left[0]) || e.infers(right[0])) {
-		return "let " + tuple(names) + " = " + values[0] + ";\n"
+		return "let " + tuple(names) + " = " + values[0] + ";\n" + replaced.String()
 	}
-	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n"
+	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n" + replaced.String()
+}
+
+func (e *writer) replacesShared(x ast.Expr) bool {
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	return ok && e.shared(e.TypesInfo.Uses[id])
+}
+
+func (e *writer) keepsItsPlace(x ast.Expr) bool {
+	id, ok := ast.Unparen(x).(*ast.Ident)
+	if !ok {
+		return false
+	}
+	v, ok := e.TypesInfo.Uses[id].(*types.Var)
+	return ok && (v.Kind() == types.RecvVar || e.shared(v))
 }
 
 func (e *writer) apart(left, right []ast.Expr) bool {
-	if len(left) < 2 || len(right) != 0 && len(right) != len(left) {
+	if len(left) < 2 || len(right) != 0 && len(right) != len(left) || slices.ContainsFunc(left, e.keepsItsPlace) {
 		return false
 	}
 	declared := map[string]bool{}
@@ -146,6 +172,8 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		name := e.temp("value")
 		if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
 			name = "_"
+		} else if e.replacesShared(x) {
+			post.WriteString(e.store(x, token.ASSIGN, name, nil))
 		} else {
 			place, key := e.destination(x, &targets)
 			post.WriteString(put(place, key, name))

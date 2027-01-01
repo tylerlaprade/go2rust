@@ -223,8 +223,6 @@ func (j *judge) addressedPlace(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.IndexExpr:
 		return j.view(v.X)
-	case *ast.Ident:
-		return j.owners[j.TypesInfo.Uses[v]]
 	case *ast.SelectorExpr:
 		return j.projectedField(v) != nil || j.cellField(v) != nil
 	case *ast.StarExpr:

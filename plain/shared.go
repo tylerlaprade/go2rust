@@ -252,7 +252,7 @@ func (j *judge) readCells() {
 			case *ast.AssignStmt:
 				for _, x := range v.Lhs {
 					written[ast.Unparen(x)] = true
-					if v.Tok == token.ASSIGN {
+					if setsOld(info, v, x) {
 						j.marksReplaced(x)
 					}
 				}
@@ -282,6 +282,11 @@ func (j *judge) readCells() {
 			return true
 		})
 	}
+}
+
+func setsOld(info *types.Info, set *ast.AssignStmt, x ast.Expr) bool {
+	id, ok := x.(*ast.Ident)
+	return set.Tok == token.ASSIGN || set.Tok == token.DEFINE && ok && info.Uses[id] != nil
 }
 
 func (j *judge) marksReplaced(x ast.Expr) {
