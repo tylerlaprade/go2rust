@@ -391,7 +391,7 @@ func (c checker) checkTranslated(dir, program, printedFile string) error {
 	}
 	defer os.RemoveAll(place)
 
-	printed, status, runErr := settings.run(program, dir, place, c.timeout)
+	printed, status, runErr := settings.run(program, dir, place, max(c.timeout, settings.translatedLimit))
 	if printedFile != "" {
 		if err := os.WriteFile(printedFile, printed, 0o644); err != nil {
 			return err

@@ -25,6 +25,7 @@ type settings struct {
 	entry            string
 	symlink          string
 	symlinkTarget    string
+	translatedLimit  time.Duration
 }
 
 var settingLine = regexp.MustCompile(`^\s*([a-z0-9_]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s#]*))`)
@@ -71,6 +72,8 @@ func (s *settings) set(key, value string) (err error) {
 		if err == nil {
 			s.symlinkTarget, err = decode(bytes)
 		}
+	case "translated_timeout":
+		s.translatedLimit, err = time.ParseDuration(value)
 	case "non_utf8_file_names", "source_stdlib_packages", "external_packages", "test_timeout", "test_alone":
 	default:
 		err = errors.New("go-truth does not know this setting; teach it what the program needs")

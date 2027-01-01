@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"go2rust/tools/internal/host"
 )
 
 func fixture(t *testing.T, program, expected, settings string) string {
@@ -187,6 +190,55 @@ func TestProgramThatHangsFails(t *testing.T) {
 	err := checker{runs: 1, timeout: 200 * time.Millisecond}.check(fixture(t, program, "", ""))
 	if err == nil || !strings.Contains(err.Error(), "still running") {
 		t.Errorf("got %v", err)
+	}
+}
+
+func TestOnlyATranslatedProgramGetsItsFixturesLimit(t *testing.T) {
+	const program = "package main\n\nimport \"time\"\n\nfunc main() { time.Sleep(time.Second) }\n"
+	const short = 200 * time.Millisecond
+	dir := fixture(t, program, "", "translated_timeout = '60s'\n")
+	translated := filepath.Join(t.TempDir(), host.Executable("translated"))
+	build := exec.Command("go", "build", "-o", translated, ".")
+	build.Dir = dir
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := (checker{timeout: short}).checkTranslated(dir, translated, ""); err != nil {
+		t.Errorf("the translated program does not get its fixture's limit: %v", err)
+	}
+	for what, err := range map[string]error{
+		"Go's program":                checker{runs: 1, timeout: short}.check(dir),
+		"a fixture with test_timeout": checker{timeout: short}.checkTranslated(fixture(t, program, "", "test_timeout = '60s'\n"), translated, ""),
+	} {
+		if err == nil || !strings.Contains(err.Error(), "still running after 200ms") {
+			t.Errorf("%s ends with %v", what, err)
+		}
+	}
+}
+
+func TestOneFixtureHasItsOwnLimit(t *testing.T) {
+	want := map[string]time.Duration{
+		"stacks_that_overflow_at_the_same_moment_end_the_program": 2 * time.Minute,
+	}
+	got := map[string]time.Duration{}
+	for _, pattern := range []string{"../../tests/*/.go2rust.toml", "../../tests/XFAIL/*/.go2rust.toml"} {
+		files, err := filepath.Glob(pattern)
+		if err != nil || len(files) == 0 {
+			t.Fatalf("%s: %v, %v", pattern, files, err)
+		}
+		for _, file := range files {
+			dir := filepath.Dir(file)
+			s, err := readSettings(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s.translatedLimit != 0 {
+				got[filepath.Base(dir)] = s.translatedLimit
+			}
+		}
+	}
+	if !maps.Equal(got, want) {
+		t.Errorf("fixtures with a limit of their own: %v, want %v", got, want)
 	}
 }
 
