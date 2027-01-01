@@ -406,14 +406,15 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 	}
 	list := loop.Body.List
 	if len(reads) == 1 {
-		if line := e.newLocal(reads[0]); line != nil && list[0] == e.parents[reads[0]] {
-			first := list[0]
+		if line := e.newLocal(reads[0]); line != nil && onlyDeclares(list, e.parents[reads[0]], line.Name()) {
+			at := slices.Index(list, e.parents[reads[0]].(ast.Stmt))
+			first := list[at]
 			e.ownedBytes[line] = true
 			if e.assigns(loop.Body, line) {
 				head = "mut "
 			}
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
-			return "for " + head + e.name(line) + " in " + from, marks + e.statements(list[1:]) + rules.CommentMark(loop.Body.Rbrace)
+			return "for " + head + e.name(line) + " in " + from, e.statements(list[:at]) + marks + e.statements(list[at+1:]) + rules.CommentMark(loop.Body.Rbrace)
 		}
 		if set, ok := e.parents[reads[0]].(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
 			e.bytesOnlyRead[reads[0]] = true
@@ -428,6 +429,29 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 	}
 	e.lines[scanner] = line
 	return "for " + line + " in " + from, e.body(loop.Body)
+}
+
+func onlyDeclares(list []ast.Stmt, until ast.Node, name string) bool {
+	for _, s := range list {
+		if s == until {
+			return true
+		}
+		declared, ok := s.(*ast.DeclStmt)
+		if !ok || declared.Decl.(*ast.GenDecl).Tok != token.VAR {
+			return false
+		}
+		for n := range ast.Preorder(declared) {
+			if id, ok := n.(*ast.Ident); ok && id.Name == name {
+				return false
+			}
+		}
+		for _, spec := range declared.Decl.(*ast.GenDecl).Specs {
+			if len(spec.(*ast.ValueSpec).Values) > 0 {
+				return false
+			}
+		}
+	}
+	return false
 }
 
 func (e *writer) scansOnly(made *ast.AssignStmt, loop *ast.ForStmt) bool {

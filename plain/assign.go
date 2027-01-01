@@ -109,6 +109,25 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	return "let " + tuple(names) + ": " + tuple(typs) + " = " + tuple(values) + ";\n" + replaced.String()
 }
 
+func (e *writer) plainLocals(places []ast.Expr) bool {
+	named := false
+	for _, x := range places {
+		if isBlank(x) {
+			continue
+		}
+		id, ok := x.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		v := e.variable(id)
+		if v == nil || packageVariable(v) || e.shared(v) || e.expr(id) != e.name(v) {
+			return false
+		}
+		named = true
+	}
+	return named
+}
+
 func (e *writer) replacesShared(x ast.Expr) bool {
 	id, ok := ast.Unparen(x).(*ast.Ident)
 	return ok && e.shared(e.TypesInfo.Uses[id])
@@ -173,6 +192,16 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 	}
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
+	}
+	if e.plainLocals(s.Lhs) {
+		names := make([]string, len(s.Lhs))
+		for i, x := range s.Lhs {
+			names[i] = "_"
+			if !isBlank(x) {
+				names[i] = e.expr(x)
+			}
+		}
+		return tuple(names) + " = " + tuple(e.values(s.Rhs)) + ";\n"
 	}
 	var targets, post strings.Builder
 	var temps []string
