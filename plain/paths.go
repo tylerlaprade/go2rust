@@ -250,24 +250,29 @@ pub(super) fn executable() -> Result<std::path::PathBuf, TEXT> {
         }
     }
     #[cfg(target_os = "macos")]
-    if path.is_relative() {
+    {
         use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
-        let id = |folder: &std::path::Path| {
+        use std::path::{Path, PathBuf};
+        let id = |folder: &Path| {
             let found = std::fs::metadata(folder).ok()?;
             Some((found.dev(), found.ino()))
         };
-        let named = std::env::var_os("PWD")
-            .map(std::path::PathBuf::from)
-            .filter(|folder| folder.is_absolute() && id(folder) == id(".".as_ref()));
-        let mut full = match named {
-            Some(folder) => folder,
-            None => std::env::current_dir().map_err(|error| format!("getwd: {}", message(&error)))?,
+        let called = std::env::args_os().next().unwrap_or_default();
+        let name = called.as_bytes();
+        if name.contains(&b'/') && !name.starts_with(b"/") {
+            let folder = std::env::var_os("PWD")
+                .map(PathBuf::from)
+                .filter(|folder| folder.is_absolute() && id(folder) == id(".".as_ref()))
+                .or_else(|| std::env::current_dir().ok());
+            let mut full = folder.unwrap_or_default().into_os_string();
+            full.push("/");
+            full.push(std::ffi::OsStr::from_bytes(name.strip_prefix(b"./").unwrap_or(name)));
+            let full = PathBuf::from(full);
+            let place = |path: &Path| Some((id(path.parent()?)?, path.file_name()?.to_owned()));
+            if place(&full).is_some_and(|found| Some(found) == place(&path)) {
+                return Ok(full);
+            }
         }
-        .into_os_string();
-        let name = path.as_os_str().as_bytes();
-        full.push("/");
-        full.push(std::ffi::OsStr::from_bytes(name.strip_prefix(b"./").unwrap_or(name)));
-        return Ok(full.into());
     }
     Ok(path)
 }
