@@ -197,8 +197,9 @@ func (e *writer) joinPath(c *ast.CallExpr) string {
 
 const folderOf = `
 pub(super) fn dir(path: impl AsRef<std::path::Path>) -> std::path::PathBuf {
+    let path = path.as_ref();
     let mut folder = std::path::PathBuf::new();
-    for part in path.as_ref().parent().into_iter().flat_map(std::path::Path::components) {
+    for part in path.parent().unwrap_or(path).components() {
         if part == std::path::Component::ParentDir {
             folder.pop();
         } else {

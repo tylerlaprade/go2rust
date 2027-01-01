@@ -26,6 +26,13 @@ func above() string {
 	return filepath.Join(folder, "no such", "今.txt")
 }
 
+func top() string {
+	near := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(home())))))
+	middle := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(near)))))
+	far := filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(middle)))))
+	return filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(filepath.Dir(far)))))
+}
+
 func write() {
 	file, err := os.Create(input())
 	if err != nil {
@@ -78,4 +85,5 @@ func main() {
 		fmt.Println(err)
 	}
 	still()
+	fmt.Println(top(), filepath.Join(top(), "in.txt"))
 }
