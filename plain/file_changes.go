@@ -14,7 +14,7 @@ type fileTest struct {
 	err  *types.Var
 }
 
-var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.MkdirAll": true, "os.WriteFile": true}
+var takesPath = map[string]bool{"os.Open": true, "os.ReadFile": true, "os.Create": true, "os.Remove": true, "os.Lstat": true, "os.Stat": true, "os.MkdirAll": true, "os.WriteFile": true}
 
 func (j *judge) fixedPath(path ast.Expr) {
 	if j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath {
@@ -101,7 +101,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 		return nil, nil
 	}
 	cmp, ok := test.Cond.(*ast.BinaryExpr)
-	if !ok || cmp.Op != token.NEQ || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
+	if !ok || cmp.Op != token.NEQ && cmp.Op != token.EQL || j.object(cmp.X) != err || !j.TypesInfo.Types[cmp.Y].IsNil() {
 		return nil, nil
 	}
 	used := false
@@ -111,7 +111,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 			continue
 		}
 		call, ok := j.parents[id].(*ast.CallExpr)
-		if !ok || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
+		if !ok || cmp.Op == token.EQL || id.Pos() < test.Body.Pos() || id.Pos() > test.Body.End() || !j.printsText(call) {
 			return nil, nil
 		}
 		used = true
@@ -126,7 +126,11 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 	t := e.fileTests[test]
 	call := e.expr(t.call)
 	if t.err == nil {
-		return "if " + call + ".is_err() " + e.stmt(test.Body)
+		tested := ".is_err() "
+		if test.Cond.(*ast.BinaryExpr).Op == token.EQL {
+			tested = ".is_ok() "
+		}
+		return "if " + call + tested + e.stmt(test.Body)
 	}
 	action, path := "write", ""
 	switch e.functionName(t.call) {

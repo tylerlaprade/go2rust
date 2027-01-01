@@ -147,7 +147,7 @@ func (j *judge) onlyLooks(plan looks, id *ast.Ident) bool {
 		if v := j.parameter(p, x); v != nil {
 			return plan.lent[v]
 		}
-		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
+		return !whole && j.logs(p) || !whole && slices.Contains([]string{"fmt.Print", "fmt.Println", "fmt.Printf", "fmt.Sprintf", "fmt.Errorf", "errors.New", "strings.Contains", "strings.HasPrefix", "strings.HasSuffix", "strings.TrimSpace", "strings.ToUpper", "strconv.Atoi", pathDir, pathJoin}, j.functionName(p)) || !whole && slices.Contains(writesText, j.functionName(p))
 	}
 	return part
 }
@@ -166,7 +166,7 @@ func (j *judge) written(place ast.Expr) bool {
 
 func (j *judge) parameter(c *ast.CallExpr, x ast.Expr) *types.Var {
 	fn := j.callee(c)
-	if fn == nil || fn.Pkg() == nil || fn.Pkg() != j.Types && j.local[fn.Pkg().Path()] == "" {
+	if !j.ownFunction(fn) {
 		return nil
 	}
 	i := slices.Index(c.Args, x)

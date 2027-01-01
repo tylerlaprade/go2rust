@@ -85,9 +85,11 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		case *types.Struct:
 			return true
 		}
-		switch e.parents[p].(type) {
+		switch to := e.parents[p].(type) {
 		case *ast.AssignStmt, *ast.ValueSpec, *ast.ReturnStmt:
 			return true
+		case *ast.CallExpr:
+			return e.ownFunction(e.callee(to))
 		}
 	case *ast.KeyValueExpr:
 		lit, ok := e.parents[p].(*ast.CompositeLit)
@@ -109,7 +111,7 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 		if e.builtin(p) == "append" || e.functionName(p) == "math/rand.Intn" {
 			return true
 		}
-		if f := e.callee(p); f != nil && f.Pkg() != nil && (f.Pkg() == e.Package.Types || e.local[f.Pkg().Path()] != "") {
+		if e.ownFunction(e.callee(p)) {
 			return true
 		}
 	}
@@ -493,6 +495,9 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		case "delete":
 			return e.expr(c.Args[0]) + ".remove(" + e.ref(c.Args[1]) + ")"
 		}
+	}
+	if err := e.boxes.words[c]; err != nil {
+		return e.expr(err) + ".to_string()"
 	}
 	var name string
 	switch f := ast.Unparen(c.Fun).(type) {

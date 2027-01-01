@@ -2,8 +2,12 @@ package plain
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"unicode"
 )
 
 func TestAProgramsNameNeverStandsForRustsOwn(t *testing.T) {
@@ -39,5 +43,62 @@ func TestAnImportLeavesOutWhatTheProgramNames(t *testing.T) {
 		if got := f.importOf(from); got != to {
 			t.Errorf("%s became %s", from, got)
 		}
+	}
+}
+
+func helperNames(t *testing.T) []string {
+	t.Helper()
+	sources, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := regexp.MustCompile("(?m)^`?pub\\(super\\) (?:fn|struct|type) (\\w+)")
+	var names []string
+	for _, source := range sources {
+		if strings.HasSuffix(source, "_test.go") {
+			continue
+		}
+		text, err := os.ReadFile(source)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, found := range item.FindAllStringSubmatch(string(text), -1) {
+			names = append(names, found[1])
+		}
+	}
+	if len(names) < 25 {
+		t.Fatalf("found only %q", names)
+	}
+	return names
+}
+
+func TestAPackageMayHaveAHelpersName(t *testing.T) {
+	for _, name := range helperNames(t) {
+		if unicode.IsUpper(firstLetter(name)) {
+			continue
+		}
+		f := File{helperModule: "helpers", helperItems: []string{name}, taken: map[string]bool{name: true}}
+		list, _ := parse("mod " + name + "; fn main() { " + name + "::show(&" + name + "(1)); " + name + "::<u8>(2) }")
+		f.writePaths(list)
+		var got strings.Builder
+		write(&got, list)
+		want := "mod " + name + "; fn main() { " + name + "::show(&helpers::" + name + "(1)); helpers::" + name + "::<u8>(2) }"
+		if got.String() != want {
+			t.Errorf("wrote %s, want %s", &got, want)
+		}
+		only, _ := parse("fn main() { " + name + "::show(1) }")
+		if names(only, name) {
+			t.Errorf("a package named %s counts as a use of the helper", name)
+		}
+	}
+}
+
+func TestATypeOfTheHelpersKeepsItsPath(t *testing.T) {
+	f := File{helperModule: "helpers", helperItems: []string{"LineReader"}, taken: map[string]bool{"LineReader": true}}
+	list, _ := parse("LineReader::default()")
+	f.writePaths(list)
+	var got strings.Builder
+	if write(&got, list); got.String() != "helpers::LineReader::default()" {
+		t.Errorf("wrote %s", &got)
 	}
 }

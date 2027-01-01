@@ -12,11 +12,13 @@ const nameMark = "\u2068"
 func unmarked(name string) string { return strings.ReplaceAll(name, nameMark, "") }
 
 var libraryPaths = map[string]string{
+	"Box":        "std::boxed::Box",
 	"Cell":       "std::cell::Cell",
 	"Clone":      "std::clone::Clone",
 	"Copy":       "std::marker::Copy",
 	"Default":    "std::default::Default",
 	"Duration":   "std::time::Duration",
+	"Error":      "std::error::Error",
 	"HashMap":    "std::collections::HashMap",
 	"HashSet":    "std::collections::HashSet",
 	"LazyLock":   "std::sync::LazyLock",
@@ -60,6 +62,14 @@ func (f *File) path(name string) string {
 	return libraryPaths[name]
 }
 
+func namesAModule(list []*node, i int) bool {
+	if unicode.IsUpper(firstLetter(list[i].text)) {
+		return false
+	}
+	declared := i > 0 && list[i-1].text == "mod"
+	return declared || i+2 < len(list) && list[i+1].text == "::" && list[i+2].text != "<"
+}
+
 func (f *File) writePaths(list []*node) {
 	for i, n := range list {
 		if isGroup(n) {
@@ -68,7 +78,7 @@ func (f *File) writePaths(list []*node) {
 			}
 			continue
 		}
-		if i > 0 && (list[i-1].text == "." || list[i-1].text == "::") {
+		if i > 0 && (list[i-1].text == "." || list[i-1].text == "::") || namesAModule(list, i) {
 			continue
 		}
 		switch path := f.path(n.text); {

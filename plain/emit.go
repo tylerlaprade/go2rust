@@ -56,8 +56,12 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	}
 	underscores := map[types.Object]int{}
 	for i, p := range pkgs {
-		j := inspectProgram(p, local, underscores)
-		judges[i] = j
+		judges[i] = openProgram(p, local, underscores)
+	}
+	planBoxes(judges)
+	for i, p := range pkgs {
+		j := judges[i]
+		j.inspect()
 		if len(p.Syntax) > 0 {
 			name := names[i]
 			if slices.Contains(names[:i], name) {
@@ -214,7 +218,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	case e.clock:
 		imports = append(imports, "use std::time::UNIX_EPOCH;")
 	}
-	for _, key := range []string{"write", "os_string", "path", "cells"} {
+	for _, key := range []string{"error", "write", "os_string", "path", "cells"} {
 		if use := e.helpers[key]; use != "" {
 			imports = append(imports, use)
 			delete(e.helpers, key)
@@ -646,11 +650,14 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 		args = append(args, name+": "+typ)
 	}
+	boxed := e.boxes.functions[e.TypesInfo.Defs[d.Name].(*types.Func)]
 	for v := range sig.Results().Variables() {
 		if e.fixed[e.TypesInfo.Defs[d.Name].(*types.Func)] {
 			results = append(results, "&'static str")
 		} else if e.pathFunctions[e.TypesInfo.Defs[d.Name]] != notPath {
 			results = append(results, e.pathType(e.pathFunctions[e.TypesInfo.Defs[d.Name]]))
+		} else if boxed && failure(v.Type()) {
+			continue
 		} else {
 			results = append(results, e.rust(v.Type()))
 		}
@@ -659,7 +666,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 	}
 	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + "(" + strings.Join(args, ", ") + ")"
-	if e.results.functions[sig] {
+	if boxed {
+		head += " -> " + e.boxedType(results)
+	} else if e.results.functions[sig] {
 		head += " -> Result<" + results[0] + ", Failure>"
 	} else if len(results) > 0 {
 		head += " -> " + tuple(results)
@@ -690,7 +699,12 @@ type File struct {
 const fileStart = rules.FileHeader
 
 func names(list []*node, name string) bool {
-	return slices.ContainsFunc(list, func(n *node) bool { return n.text == name || names(n.kids, name) })
+	for i, n := range list {
+		if n.text == name && !namesAModule(list, i) || names(n.kids, name) {
+			return true
+		}
+	}
+	return false
 }
 
 var (

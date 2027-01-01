@@ -5,6 +5,7 @@ import (
 	"go/constant"
 	"go/token"
 	"go/types"
+	"maps"
 	"slices"
 
 	"go2rust/rules"
@@ -23,7 +24,7 @@ type results struct {
 }
 
 func (e *writer) proveResults() {
-	e.results = results{functions: map[*types.Signature]bool{}, calls: map[*ast.AssignStmt]errorBranch{}, bound: map[types.Object]bool{}}
+	e.results = results{functions: map[*types.Signature]bool{}, calls: map[*ast.AssignStmt]errorBranch{}, bound: maps.Clone(e.boxes.errors)}
 	calls := map[*types.Func][]*ast.CallExpr{}
 	for _, f := range e.Syntax {
 		var stack []ast.Node
@@ -53,7 +54,7 @@ func (e *writer) proveResults() {
 			}
 			fn := e.TypesInfo.Defs[f.Name].(*types.Func)
 			sites := calls[fn]
-			if len(sites) == 0 || !e.exclusiveReturns(f, fn.Signature()) {
+			if len(sites) == 0 || e.boxes.functions[fn] || !e.exclusiveReturns(f, fn.Signature()) {
 				continue
 			}
 			branches := map[*ast.AssignStmt]errorBranch{}

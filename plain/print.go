@@ -30,6 +30,9 @@ func libraryFunctions() map[string]libraryRule {
 		"os.Create":          (*writer).openFile,
 		"os.Getenv":          (*writer).environment,
 		"os.Lstat":           (*writer).findFile,
+		"os.Stat":            (*writer).askAboutFile,
+		"io/fs.Size":         (*writer).fileSize,
+		"io/fs.IsDir":        (*writer).isFolder,
 		"os.MkdirAll":        (*writer).createFolders,
 		"os.WriteFile":       (*writer).writeFile,
 		"os.Remove":          (*writer).removeFile,
@@ -121,6 +124,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	x = ast.Unparen(x)
+	if c, ok := x.(*ast.CallExpr); ok && e.boxes.words[c] != nil {
+		x = e.boxes.words[c]
+	}
 	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:
