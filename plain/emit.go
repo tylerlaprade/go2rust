@@ -557,6 +557,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 				if e.fn == nil && e.sentinel(v) {
 					arg := v.Values[0].(*ast.CallExpr).Args[0]
 					out.WriteString(e.visibility(e.TypesInfo.Defs[v.Names[0]]) + e.sentinelFunc(e.name(e.TypesInfo.Defs[v.Names[0]]), constant.StringVal(e.TypesInfo.Types[arg].Value)))
+				} else if d.Tok == token.VAR && e.fn != nil && e.nobodyReads(v) {
+					continue
 				} else if d.Tok == token.VAR {
 					out.WriteString(e.bind(identsOf(v.Names), v.Values))
 				} else {
