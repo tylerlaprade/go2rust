@@ -93,7 +93,7 @@ func rendered(out Translation) string {
 	return s
 }
 
-var mark = regexp.MustCompile(`/\*\w+(:\w+)?\*/`)
+var mark = regexp.MustCompile(`/\*\x01\w+(:\w+)?\*/`)
 
 func onOneLine(rust string) string {
 	return strings.Join(strings.Fields(mark.ReplaceAllString(rust, " ")), " ")
