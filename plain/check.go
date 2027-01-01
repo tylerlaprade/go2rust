@@ -196,7 +196,7 @@ func (j *judge) file(f *ast.File) {
 	for _, group := range f.Comments {
 		for _, c := range group.List {
 			if strings.HasPrefix(c.Text, "//go:") && !strings.HasPrefix(c.Text, "//go:build") {
-				j.no(c, "it tells Go's compiler something")
+				j.no(c, "it tells Go's compiler something: "+c.Text)
 			}
 		}
 	}

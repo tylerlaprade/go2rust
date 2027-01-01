@@ -478,6 +478,54 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	}
 }
 
+func TestPlainProgramKeepsGoSettings(t *testing.T) {
+	t.Setenv("GOWORK", "")
+	const older = "no rule covers a program whose settings are those of Go 1.21 when its module is for Go 1.24"
+	module := func(lines string) string { return "module example.org/settings\n\n" + lines + "\n" }
+	directive := func(setting string) string { return "//go:debug " + setting + "\n" + emptyProgram }
+	for _, test := range []struct {
+		name, mod, program, work, why string
+	}{
+		{name: "nothing set", mod: "go 1.24", program: emptyProgram},
+		{name: "no go line", program: emptyProgram},
+		{name: "the value it has anyway", mod: "go 1.24\n\ngodebug randseednop=1", program: emptyProgram, why: "sets Go's own settings: randseednop=1"},
+		{name: "a directive", mod: "go 1.24", program: directive("randseednop=0"), why: "main.go:1: it tells Go's compiler something: //go:debug randseednop=0"},
+		{name: "a line in go.mod", mod: "go 1.24\n\ngodebug randautoseed=0", program: emptyProgram, why: "sets Go's own settings: randautoseed=0"},
+		{name: "a block in go.mod", mod: "go 1.23\n\ngodebug (\n\tpanicnil=1\n\trandseednop=1\n)", program: emptyProgram, why: "sets Go's own settings: panicnil=1, randseednop=1"},
+		{name: "an older default in go.mod", mod: "go 1.24\n\ngodebug default=go1.21", program: emptyProgram, why: older},
+		{name: "an older default in a directive", mod: "go 1.24", program: directive("default=go1.21"), why: "//go:debug default=go1.21"},
+		{name: "a workspace of another version", mod: "go 1.21", program: emptyProgram, work: "go 1.24\n\nuse ./program\n", why: "settings are those of Go 1.24 when its module is for Go 1.21"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			files := map[string]string{"program/go.mod": module(test.mod), "program/main.go": test.program}
+			if test.work != "" {
+				files["go.work"] = test.work
+			}
+			dir := filesIn(t, files)
+			_, err := printedBy(t, func() error {
+				return writeProgram(filepath.Join(dir, "program"), filepath.Join(t.TempDir(), "out"), nil, oneOfEach[:1], false)
+			})
+			if test.why == "" && err != nil || test.why != "" && (err == nil || !strings.Contains(err.Error(), test.why)) {
+				t.Errorf("it says %v, not %q", err, test.why)
+			}
+		})
+	}
+}
+
+func TestAProgramWithItsOwnSettingsKeepsTheLibrary(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":  "module example.org/settings\n\ngo 1.27\n\ngodebug panicnil=1\n",
+		"main.go": "package main\n\nimport \"fmt\"\n\nfunc half(n int) int { return n / 2 }\n\nfunc main() { fmt.Println(half(6)) }\n",
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if printed, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, oneOfEach[:1], false) }); err != nil {
+		t.Fatal(printed, err)
+	}
+	if _, err := os.Stat(filepath.Join(out, "vendor")); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestPlainNumbersSeededFromTheClock(t *testing.T) {
 	programs := map[string]string{}
 	for name, version := range map[string]string{"old": "1.21", "new": "1.24"} {

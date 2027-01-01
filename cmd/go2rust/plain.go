@@ -92,6 +92,9 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		return plainOutcome{reason: strings.Join(reasons, "\n")}, nil
 	}
+	if reason, err := t.changedGoSettings(pkgs); err != nil || reason != "" {
+		return plainOutcome{changed: true, reason: reason}, err
+	}
 	written := result.Helpers
 	for _, file := range result.Files {
 		for _, at := range slices.Sorted(maps.Keys(file.Comments)) {
@@ -114,6 +117,34 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		written[name] += text
 	}
 	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice}, nil
+}
+
+func (t *translator) changedGoSettings(pkgs []*packages.Package) (string, error) {
+	for _, p := range pkgs {
+		if !isCommand(p) {
+			continue
+		}
+		linked, err := t.godebugOf(p)
+		if err != nil {
+			return "", err
+		}
+		if len(linked.chosen) > 0 {
+			return "no rule covers a program that sets Go's own settings: " + strings.Join(linked.chosen, ", "), nil
+		}
+		changed, err := changedSettings(t.rt)
+		if err != nil {
+			return "", err
+		}
+		language := strings.TrimPrefix(languageOf(p), "go")
+		if !maps.Equal(changed.before(linked.version), changed.before(minorVersion(language))) {
+			settings := "the newest Go"
+			if linked.version != "" {
+				settings = "Go " + linked.version
+			}
+			return fmt.Sprintf("no rule covers a program whose settings are those of %s when its module is for Go %s", settings, language), nil
+		}
+	}
+	return "", nil
 }
 
 const plainManifest = `[package]
