@@ -154,7 +154,7 @@ func (e *writer) byteParts(x ast.Expr, borrow string) []string {
 		s = fmt.Sprintf(borrow, s)
 	case e.byteValue(x):
 	case is(e.typ(x), types.IsString):
-		if strings.HasPrefix(s, `"`) {
+		if isText(s) {
 			s = textBytes(s)
 		} else {
 			s += ".as_bytes()"

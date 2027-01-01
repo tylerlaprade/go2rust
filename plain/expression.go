@@ -173,6 +173,9 @@ func (e *writer) expr(x ast.Expr) string {
 		if is(tv.Type, types.IsInteger) && e.numberInContext(x) {
 			return constant.ToInt(tv.Value).ExactString()
 		}
+		if tv.Value.Kind() == constant.String && writtenOnLines(x) {
+			return linesLiteral(constant.StringVal(tv.Value))
+		}
 		text := literal(tv.Value, tv.Type)
 		if is(tv.Type, types.IsFloat) && e.startsStatic(x) {
 			return strings.TrimSuffix(withoutParens(text), e.rust(types.Default(tv.Type)))

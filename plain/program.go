@@ -92,7 +92,7 @@ func (p *program) calculates() bool {
 	return somewhere(func(list []*node, i int) bool {
 		switch text := list[i].text; text {
 		case "+", "+=":
-			return !matches(list[i+1:], "&") && !strings.HasPrefix(list[i+1].text, `"`)
+			return !matches(list[i+1:], "&") && !isText(list[i+1].text)
 		case "-=", "*=":
 			return true
 		case "*":

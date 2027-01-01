@@ -192,10 +192,14 @@ func (e *writer) declaredValue(c *types.Const, v *ast.ValueSpec) string {
 		nanos, _ := constant.Int64Val(c.Val())
 		return e.wait(nanos)
 	}
+	i := slices.IndexFunc(v.Names, func(id *ast.Ident) bool { return e.TypesInfo.Defs[id] == c })
+	if c.Val().Kind() == constant.String && i < len(v.Values) && writtenOnLines(v.Values[i]) {
+		return linesLiteral(constant.StringVal(c.Val()))
+	}
 	if !is(t, types.IsInteger) {
 		return literal(c.Val(), c.Type())
 	}
-	if i := slices.IndexFunc(v.Names, func(id *ast.Ident) bool { return e.TypesInfo.Defs[id] == c }); i < len(v.Values) {
+	if i < len(v.Values) {
 		x := ast.Unparen(v.Values[i])
 		if lit, ok := x.(*ast.BasicLit); ok && lit.Kind == token.CHAR {
 			if text := e.characterAs(lit, t); text != "" {

@@ -114,7 +114,8 @@ func (e *writer) libraryCall(key string, c *ast.CallExpr) string {
 
 type display struct {
 	strings.Builder
-	args []string
+	args    []string
+	onLines bool
 }
 
 func (d *display) show(e *writer, x ast.Expr, form string) {
@@ -130,6 +131,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 	if k := e.TypesInfo.Types[x].Value; k != nil && form == "{}" && !e.keepsAName(x) {
 		switch k.Kind() {
 		case constant.String:
+			d.onLines = d.onLines || writtenOnLines(x)
 			d.WriteString(braced(constant.StringVal(k)))
 			return
 		case constant.Bool, constant.Int:
@@ -178,7 +180,11 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 func (d *display) write(macro string) string {
 	args := d.args
 	if d.Len() != 0 || macro == "format" {
-		args = append([]string{rules.TextLiteral(d.String())}, args...)
+		format := rules.TextLiteral(d.String())
+		if d.onLines {
+			format = linesLiteral(d.String())
+		}
+		args = append([]string{format}, args...)
 	}
 	return macro + "!(" + strings.Join(args, ", ") + ")"
 }
@@ -222,7 +228,7 @@ func (e *writer) eachVerb(args []ast.Expr, text func(string), value func(ast.Exp
 }
 
 func (e *writer) pattern(args []ast.Expr) *display {
-	d := &display{}
+	d := &display{onLines: writtenOnLines(args[0])}
 	e.eachVerb(args, func(s string) { d.WriteString(s) }, func(x ast.Expr, form string) { d.show(e, x, form) })
 	return d
 }
