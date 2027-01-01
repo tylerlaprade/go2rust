@@ -946,3 +946,54 @@ func TestPlainGoNotice(t *testing.T) {
 		}
 	}
 }
+
+func TestAPlainProgramSaysWhatItLeavesOut(t *testing.T) {
+	main, err := os.ReadFile("testdata/plain/files/reused_error/main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	module := writeModule(t, map[string]string{"go.mod": "module program\n\ngo 1.27\n", "main.go": string(main)})
+	printed, err := printedBy(t, func() error {
+		return writeProgram(module, filepath.Join(t.TempDir(), "out"), nil, []string{"linux/amd64"}, false)
+	})
+	if err != nil {
+		t.Fatal(printed, err)
+	}
+	want := "Go code left out: main.go:45: if err != nil is never true here, because err was last set on line 37 and tested right after\n"
+	if !strings.Contains(printed, want) {
+		t.Errorf("printed %q without %q", printed, want)
+	}
+}
+
+func TestWhatOneSystemLeavesOutIsSaidOnce(t *testing.T) {
+	work := func(again string) string {
+		return "package main\n\nimport (\n\t\"fmt\"\n\t\"os\"\n)\n\nfunc work() {\n\terr := os.Remove(\"none\")\n\tif err != nil {\n\t\tfmt.Println(err)\n\t\treturn\n\t}\n" + again + "\tfmt.Println(\"done\")\n}\n"
+	}
+	again := "\tif err != nil {\n\t\treturn\n\t}\n"
+	for _, test := range []struct {
+		files map[string]string
+		said  []string
+	}{
+		{map[string]string{"work.go": work(again)}, []string{"work.go:14: "}},
+		{map[string]string{"work_windows.go": work(again), "work_linux.go": work("")}, []string{"work_windows.go:14: "}},
+		{map[string]string{"work_windows.go": work(again), "work_linux.go": work(again)}, []string{"work_linux.go:14: ", "work_windows.go:14: "}},
+	} {
+		test.files["go.mod"] = "module program\n\ngo 1.27\n"
+		test.files["main.go"] = "package main\n\nfunc main() {\n\twork()\n}\n"
+		module := writeModule(t, test.files)
+		printed, err := printedBy(t, func() error {
+			return writeProgram(module, filepath.Join(t.TempDir(), "out"), nil, []string{"linux/amd64", "windows/amd64"}, false)
+		})
+		if err != nil {
+			t.Fatal(printed, err)
+		}
+		if strings.Count(printed, "Go code left out: ") != len(test.said) {
+			t.Errorf("not said once each: %q", printed)
+		}
+		for _, place := range test.said {
+			if !strings.Contains(printed, "Go code left out: "+place) {
+				t.Errorf("nothing about %s in %q", place, printed)
+			}
+		}
+	}
+}

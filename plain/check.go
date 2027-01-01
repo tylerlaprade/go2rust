@@ -81,6 +81,7 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
 	j.separateNames()
+	j.separateErrors()
 	j.planRecords()
 	j.planLoans()
 	j.planSlices()
@@ -140,6 +141,8 @@ type judge struct {
 	functions   map[string]libraryRule
 	text        map[types.Object]*textSources
 	sources     []*textSources
+	restores    []func()
+	leftOut     []Refusal
 }
 
 func (j *judge) no(at interface{ Pos() token.Pos }, why string) {

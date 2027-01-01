@@ -25,10 +25,24 @@ type Translation struct {
 	Random    bool
 	GoInput   bool
 	GoNotice  bool
+	LeftOut   []Refusal
 	Refusals  []Refusal
 }
 
 func Emit(pkgs ...*packages.Package) Translation {
+	judges := make([]*judge, len(pkgs))
+	out := emit(pkgs, judges)
+	if len(out.Refusals) > 0 {
+		for _, j := range judges {
+			for _, restore := range slices.Backward(j.restores) {
+				restore()
+			}
+		}
+	}
+	return out
+}
+
+func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	local := map[string]string{}
 	var names []string
 	var reasons []Refusal
@@ -40,7 +54,6 @@ func Emit(pkgs ...*packages.Package) Translation {
 		local[p.PkgPath] = name
 		names = append(names, name)
 	}
-	judges := make([]*judge, len(pkgs))
 	underscores := map[types.Object]int{}
 	for i, p := range pkgs {
 		j := inspectProgram(p, local, underscores)
@@ -103,6 +116,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	}
 	plan := planLooks(judges)
 	var files []File
+	var leftOut []Refusal
 	helpers := map[string]string{}
 	var random, goInput, notice bool
 	durations := durationsAreRusts(judges)
@@ -150,6 +164,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 		e.modules(&files[start], names, helpers)
 		notice = notice || e.methods.growth
 		reasons = append(reasons, j.whys...)
+		leftOut = append(leftOut, j.leftOut...)
 	}
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
@@ -163,7 +178,7 @@ func Emit(pkgs ...*packages.Package) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice}
+	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
