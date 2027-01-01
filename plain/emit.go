@@ -168,7 +168,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 				}
 			}
 			for i, d := range f.Decls {
-				b.WriteString(e.declaration(d))
+				b.WriteString(e.opensMethods(f.Decls, i) + e.declaration(d) + e.closesMethods(f.Decls, i))
 				if i+1 < len(f.Decls) && !(e.constantGroup(d) && e.constantGroup(f.Decls[i+1]) && e.line(d.End())+1 == e.line(f.Decls[i+1].Pos())) {
 					b.WriteString("\n")
 				}
@@ -624,12 +624,42 @@ func representable(c *types.Const) bool {
 	return true
 }
 
+func (e *writer) receiver(list []ast.Decl, i int) types.Type {
+	if i < 0 || i == len(list) {
+		return nil
+	}
+	d, ok := list[i].(*ast.FuncDecl)
+	if !ok || d.Recv == nil {
+		return nil
+	}
+	return e.Funcs[d].Sig.Recv().Type()
+}
+
+func (e *writer) opensMethods(list []ast.Decl, i int) string {
+	t := e.receiver(list, i)
+	if t == nil || types.Identical(t, e.receiver(list, i-1)) {
+		return ""
+	}
+	start, doc := list[i].Pos(), list[i].(*ast.FuncDecl).Doc
+	if doc != nil {
+		start = doc.Pos()
+	}
+	return rules.CommentMark(start) + "impl " + e.rust(t) + " {\n"
+}
+
+func (e *writer) closesMethods(list []ast.Decl, i int) string {
+	t := e.receiver(list, i)
+	if t == nil || types.Identical(t, e.receiver(list, i+1)) {
+		return ""
+	}
+	return "}\n"
+}
+
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
 	prefix := e.visibility(e.TypesInfo.Defs[d.Name])
 	if sig.Recv() != nil {
-		prefix = "impl " + e.rust(sig.Recv().Type()) + " {\n" + prefix
 		if e.lent[sig.Recv()] {
 			args = append(args, "&self")
 		} else {
@@ -686,9 +716,6 @@ func (e *writer) function(d *ast.FuncDecl) string {
 	body := strings.Join(locals, "") + e.body(d.Body)
 	if e.name(e.TypesInfo.Defs[d.Name]) == "main" && sig.Recv() == nil {
 		body = e.startFirst() + body
-	}
-	if sig.Recv() != nil {
-		body += "}\n"
 	}
 	return head + " {\n" + body + "}\n"
 }

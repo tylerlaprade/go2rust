@@ -729,6 +729,92 @@ fn main() {
 	}
 }
 
+func TestNeighboringMethodsShareAnImplBlock(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod": "module example.org/methods\n\ngo 1.27\n",
+		"main.go": `package main
+
+import "fmt"
+
+type point struct{ x, y int }
+
+// sum adds both parts.
+func (p point) sum() int {
+	return p.x + p.y
+} // beside sum
+
+// Between two methods.
+
+// double doubles the sum.
+func (p point) double() int { return p.sum() * 2 }
+
+type size struct{ n int }
+
+func (s size) half() int { return s.n / 2 }
+
+func (p point) first() int { return p.x }
+
+// Between two types' methods.
+
+func (s size) twice() int { return s.n * 2 }
+
+func main() {
+	p, s := point{1, 2}, size{4}
+	fmt.Println(p.sum(), p.double(), p.first(), s.half(), s.twice())
+}
+`,
+	})
+	out := filepath.Join(t.TempDir(), "out")
+	if _, err := printedBy(t, func() error { return runWhole(src, out, savedForTests, nil, false) }); err != nil {
+		t.Fatal(err)
+	}
+	want := `
+impl Point {
+    /// sum adds both parts.
+    fn sum(self) -> isize {
+        self.x + self.y
+    } // beside sum
+
+    // Between two methods.
+
+    /// double doubles the sum.
+    fn double(self) -> isize {
+        self.sum() * 2
+    }
+}
+
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Size {
+    n: isize,
+}
+
+impl Size {
+    fn half(self) -> isize {
+        self.n / 2
+    }
+}
+
+impl Point {
+    fn first(self) -> isize {
+        self.x
+    }
+}
+
+// Between two types' methods.
+
+impl Size {
+    fn twice(self) -> isize {
+        self.n * 2
+    }
+}
+
+fn main() {
+`
+	if got := readTree(t, out)["src/main.rs"]; !strings.Contains(got, want) {
+		t.Errorf("main.rs is\n%s", got)
+	}
+}
+
 func TestAPlainOutputKeepsTheCommentsOfAScannersError(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod": "module example.org/comments\n\ngo 1.27\n",
