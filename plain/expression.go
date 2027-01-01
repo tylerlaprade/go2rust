@@ -44,7 +44,7 @@ func (e *writer) plainValue(x ast.Expr) string {
 		}
 		return s + ".to_string()"
 	}
-	if e.borrowed(x) == textLiteral {
+	if e.holding(x).form == fixed {
 		return s + ".to_string()"
 	}
 	if at := e.boundAt(x); at != nil {
@@ -67,17 +67,20 @@ func (e *writer) cloned(t types.Type, place, ref string) string {
 }
 
 func (e *writer) ref(x ast.Expr) string {
-	if words, built := e.wordsOf(x); words != "" {
-		if built {
-			return "&" + words
+	if words, text := e.wordsOf(x); words != "" {
+		switch {
+		case !text.built:
+			return words
+		case text.named:
+			return "&*" + words
 		}
-		return words
+		return "&" + words
 	}
 	s := e.expr(x)
 	if tv := e.TypesInfo.Types[x]; tv.Value != nil && tv.Value.Kind() == constant.String {
 		return s
 	}
-	if e.borrowed(x) != owned {
+	if e.holding(x).lent() {
 		return s
 	}
 	return "&" + s
@@ -271,7 +274,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return e.whole(v.X)
 		}
 		if e.record(e.typ(v)) || e.sharedPointer(e.typ(v.X)) {
-			return "(" + e.stars(v.X) + e.pointed(v.X) + ")"
+			return "(" + e.starred(v.X) + ")"
 		}
 		return e.expr(v.X) + ".get()"
 	case *ast.UnaryExpr:
@@ -280,7 +283,7 @@ func (e *writer) expr(x ast.Expr) string {
 				return e.newPointer(v)
 			}
 			if e.lentPointer(tv.Type) {
-				if e.borrowed(v.X) == byRef {
+				if e.holding(v.X).form == reference {
 					return e.cloned(e.typ(v.X), e.expr(v.X), e.expr(v.X))
 				}
 				return e.expr(v.X)
@@ -334,7 +337,7 @@ func (e *writer) expr(x ast.Expr) string {
 			return err
 		}
 		if e.textOf(e.typ(v.X)) != nil {
-			return binary(v.Op, e.typ(v.X), e.expr(v.X), e.expr(v.Y), nil)
+			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), nil)
 		}
 		if e.unsigned[e.object(v.X)] || e.unsigned[e.object(v.Y)] {
 			return "(" + e.index(v.X) + " " + v.Op.String() + " " + e.index(v.Y) + ")"
@@ -353,15 +356,16 @@ func (e *writer) expr(x ast.Expr) string {
 				return words
 			}
 		}
+		if !is(e.typ(v.X), types.IsString) {
+			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), e.TypesInfo.Types[v.Y].Value)
+		}
 		left, right := e.expr(v.X), e.expr(v.Y)
-		if is(e.typ(v.X), types.IsString) {
-			if e.TypesInfo.Types[v.X].Value != nil || e.TypesInfo.Types[v.Y].Value != nil || e.borrowed(v.X) != e.borrowed(v.Y) {
-				if e.TypesInfo.Types[v.X].Value == nil && e.borrowed(v.X) != textLiteral {
-					left += ".as_str()"
-				}
-				if e.TypesInfo.Types[v.Y].Value == nil && e.borrowed(v.Y) != textLiteral {
-					right += ".as_str()"
-				}
+		if one, two := e.holding(v.X).form, e.holding(v.Y).form; one != two {
+			if one != fixed {
+				left += ".as_str()"
+			}
+			if two != fixed {
+				right += ".as_str()"
 			}
 		}
 		return binary(v.Op, e.typ(v.X), left, right, e.TypesInfo.Types[v.Y].Value)
@@ -569,18 +573,12 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			if sel.Kind() == types.MethodExpr {
 				name = e.rust(sel.Recv()) + "::" + e.name(obj)
 			} else {
-				path := sel.Index()
-				base := e.receiverOf(c, f.X)
-				if e.textOf(sel.Recv()) != nil {
-					base = e.expr(f.X)
-				}
-				name = e.fields(base, sel.Recv(), path[:len(path)-1]) + "." + e.name(obj)
-				if fn := obj.(*types.Func); e.takesPointer(fn) && e.hiddenByRust(fn) {
-					name = e.rust(pointedRecord(fn.Signature().Recv().Type())) + "::" + e.name(obj)
-					first = e.lendRecord(f.X, fn.Signature().Recv())
-					if len(path) > 1 {
-						first = e.reference(fn.Signature().Recv()) + e.fields(base, sel.Recv(), path[:len(path)-1])
-					}
+				fn := obj.(*types.Func)
+				receiver := e.receiverOf(c, f)
+				if e.hiddenByRust(fn) {
+					name, first = e.rust(receiverType(fn))+"::"+e.name(obj), receiver.exact
+				} else {
+					name = receiver.place + "." + e.name(obj)
 				}
 			}
 		} else {

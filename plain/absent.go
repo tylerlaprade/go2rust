@@ -370,9 +370,11 @@ func (e *writer) boundName(at *present) string {
 
 func (e *writer) namePresent(at *present) {
 	if at.fresh {
-		named := pointedRecord(at.root.Type()).Obj().Name()
+		var named string
 		if at.field != nil {
 			named = at.field.Name()
+		} else {
+			named = pointedRecord(at.root.Type()).Obj().Name()
 		}
 		at.name = e.unused(named)
 		e.active[at.name] = true
@@ -397,7 +399,7 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 	}
 	place := besideNil(e.TypesInfo, all[0].(*ast.BinaryExpr))
 	from := e.expr(place)
-	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.refers(place) {
+	if h := e.holding(place); h.form != reference && !h.passing {
 		from += ".as_ref()"
 	}
 	e.namePresent(at)
@@ -412,7 +414,7 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 func (e *writer) bindPresent(at *present, place ast.Expr) string {
 	e.namePresent(at)
 	from := e.expr(place)
-	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.refers(place) {
+	if h := e.holding(place); !h.lent() && !h.passing {
 		from = "&" + from
 	}
 	return "let Some(" + e.boundName(at) + ") = " + from
@@ -477,32 +479,6 @@ func (e *writer) guard(v *ast.IfStmt) string {
 		from = "&" + from
 	}
 	return "let Some(" + e.changeable(at.root) + e.name(at.root) + ") = " + from + " else " + strings.TrimSuffix(e.stmt(v.Body), "\n") + ";\n"
-}
-
-func (e *writer) certain(x ast.Expr, text string) string {
-	switch {
-	case !e.sharedPointer(e.typ(x)) || !e.optional(x):
-		return text
-	case e.refers(x) || e.passing(x):
-		return text + ".unwrap()"
-	}
-	return text + ".as_ref().unwrap()"
-}
-
-func (e *writer) stars(x ast.Expr) string {
-	v, at := e.variable(x), e.boundAt(x)
-	switch {
-	case !e.sharedPointer(e.typ(x)) || e.refers(x):
-		return "*"
-	case at != nil && !at.owned, e.optional(x) && !e.passing(x), e.borrows[v] == byRef:
-		return "**"
-	}
-	return "*"
-}
-
-func (e *writer) passing(x ast.Expr) bool {
-	_, call := ast.Unparen(x).(*ast.CallExpr)
-	return call
 }
 
 func (e *writer) wrapped(x ast.Expr, text string) string {
@@ -697,5 +673,5 @@ func (e *writer) referenceTo(x ast.Expr) string {
 	if e.refers(x) {
 		return e.expr(x)
 	}
-	return "&*" + e.expr(x)
+	return "&" + e.holding(x).stars() + e.expr(x)
 }

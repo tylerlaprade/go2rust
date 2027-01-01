@@ -196,7 +196,8 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 		}
 		cell = e.expr(v.X)
 		if e.sharedPointer(e.typ(v.X)) {
-			return e.pointed(v.X) + ".replace(" + right + ");\n"
+			place, _ := e.pointed(v.X)
+			return place + ".replace(" + right + ");\n"
 		}
 		if e.record(e.typ(x)) {
 			return cell + ".replace(" + right + ");\n"

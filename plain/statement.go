@@ -273,7 +273,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 			if pointer := e.handsBack(x); pointer != "" {
 				return "return " + pointer + ";\n"
 			}
-			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && e.textOf(obj.Type()) == nil && obj.Parent() != e.Package.Types.Scope() && e.borrowed(x) == owned {
+			if obj, ok := e.object(x).(*types.Var); ok && is(obj.Type(), types.IsString) && e.textOf(obj.Type()) == nil && obj.Parent() != e.Package.Types.Scope() && e.holding(x).form == itself {
 				return "return " + e.expr(x) + ";\n"
 			}
 		}
@@ -560,7 +560,7 @@ func (e *writer) matched(v *ast.SwitchStmt) (string, bool) {
 
 func (e *writer) tagText(tag ast.Expr) string {
 	text := e.expr(tag)
-	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.borrowed(tag) != textLiteral {
+	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.holding(tag).form != fixed {
 		text += ".as_str()"
 	}
 	return text
@@ -660,19 +660,6 @@ const (
 	textLiteral
 )
 
-func (e *writer) borrowed(x ast.Expr) borrow {
-	if idx, ok := ast.Unparen(x).(*ast.IndexExpr); ok && e.items[idx] != "" && e.needsClone(e.typ(idx)) {
-		return byRef
-	}
-	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" || e.givesFixedText(x) {
-		return textLiteral
-	}
-	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
-		return e.borrows[e.TypesInfo.ObjectOf(id)]
-	}
-	return owned
-}
-
 func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string {
 	obj := e.TypesInfo.ObjectOf(loop.Value.(*ast.Ident))
 	if e.raw[obj] {
@@ -706,7 +693,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		}
 	}
 	e.borrows[obj] = byRef
-	if e.loans[e.object(loop.X)] || e.borrowed(loop.X) == byRef {
+	if e.loans[e.object(loop.X)] || e.holding(loop.X).form == reference {
 		return s
 	}
 	return "&" + s

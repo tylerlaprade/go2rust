@@ -135,8 +135,8 @@ func (e *writer) errorIs(c *ast.CallExpr) string {
 	e.failureType()
 	e.helpers["is_failure"] = isFailure
 	err, target := c.Args[0], c.Args[1]
-	if e.borrowed(err) == byRef {
-		if e.borrowed(target) == byRef {
+	if e.holding(err).form == reference {
+		if e.holding(target).form == reference {
 			return "is_failure(" + e.expr(err) + ", " + e.expr(target) + ")"
 		}
 		if sentinel := e.sentinelRef(target); sentinel != "" {
@@ -260,7 +260,7 @@ func (e *judge) messageGuard(branch *ast.IfStmt) types.Object {
 }
 
 func (e *writer) errorRef(x ast.Expr) string {
-	if e.borrowed(x) == byRef {
+	if e.holding(x).form == reference {
 		return "Some(" + e.expr(x) + ")"
 	}
 	if e.TypesInfo.Types[x].IsNil() {

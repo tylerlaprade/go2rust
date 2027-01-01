@@ -373,16 +373,16 @@ func (e *writer) textConversion(c *ast.CallExpr) string {
 	return value
 }
 
-func (e *writer) wordsOf(x ast.Expr) (string, bool) {
+func (e *writer) wordsOf(x ast.Expr) (string, *textType) {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
 	if !ok || !e.TypesInfo.Types[c.Fun].IsType() || e.TypesInfo.Types[c].Value != nil || e.textOf(e.typ(c)) != nil {
-		return "", false
+		return "", nil
 	}
 	text := e.textOf(e.typ(c.Args[0]))
 	if text == nil {
-		return "", false
+		return "", nil
 	}
-	return e.expr(c.Args[0]) + ".0", text.built
+	return e.expr(c.Args[0]) + ".0", text
 }
 
 func (e *writer) compareWords(v *ast.BinaryExpr) string {
@@ -390,7 +390,7 @@ func (e *writer) compareWords(v *ast.BinaryExpr) string {
 		if words, _ := e.wordsOf(x); words != "" {
 			return words, true
 		}
-		if e.TypesInfo.Types[x].Value == nil && e.borrowed(x) == byRef {
+		if e.holding(x).form == reference {
 			return "*" + e.expr(x), false
 		}
 		return e.expr(x), false
@@ -414,7 +414,7 @@ func (e *writer) receiver(v *types.Var) string {
 	if e.lentPointer(v.Type()) {
 		return e.reference(v) + "self"
 	}
-	if e.lent[v] || e.lendsShared(v) {
+	if e.lent[v] || e.lendsShared(v) || e.sharedPointer(v.Type()) && e.pointsInside(v) {
 		return "&self"
 	}
 	if e.sharedPointer(v.Type()) {
@@ -428,11 +428,11 @@ func (e *writer) compareFailures(v *ast.BinaryExpr) string {
 	if e.failure == nil || !failure(e.typ(v.X)) && !failure(e.typ(v.Y)) {
 		return ""
 	}
-	borrows := e.borrowed(v.X) == byRef || e.borrowed(v.Y) == byRef
+	borrows := e.holding(v.X).form == reference || e.holding(v.Y).form == reference
 	side := func(x ast.Expr) string {
 		s := e.expr(x)
 		switch {
-		case e.borrowed(x) == byRef:
+		case e.holding(x).form == reference:
 			return "Some(" + s + ")"
 		case !failure(e.typ(x)) && borrows:
 			return "Some(&" + s + ")"

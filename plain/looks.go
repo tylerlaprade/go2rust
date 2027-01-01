@@ -7,10 +7,6 @@ import (
 	"slices"
 )
 
-func (j *judge) hiddenByRust(fn *types.Func) bool {
-	name := unmarked(j.rustName(fn))
-	return name == "into" || name == "try_into" || j.mutable[fn.Signature().Recv()] && slices.Contains([]string{"clone", "to_owned", "eq", "ne"}, name)
-}
 func (l *lender) lendValues(judges []*judge) {
 	l.lent, l.fixed = map[*types.Var]bool{}, map[*types.Func]bool{}
 	of := map[*types.Package]*judge{}
@@ -19,7 +15,7 @@ func (l *lender) lendValues(judges []*judge) {
 	}
 	for fn := range l.returns {
 		j, sig := of[fn.Pkg()], fn.Signature()
-		if recv := sig.Recv(); recv != nil && j.mayLend(recv) && !j.hiddenByRust(fn) {
+		if recv := sig.Recv(); recv != nil && j.mayLend(recv) {
 			l.lent[recv] = true
 		}
 		for v := range sig.Params().Variables() {
@@ -203,35 +199,4 @@ func (e *writer) mayChange(c *ast.CallExpr) bool {
 		v := e.parameter(c, x)
 		return v == nil || !e.loans[v]
 	})
-}
-
-func (e *writer) receiverOf(c *ast.CallExpr, x ast.Expr) string {
-	fn, place := e.callee(c), pointee(x)
-	recv := fn.Signature().Recv()
-	if e.lendsShared(recv) {
-		return e.base(x)
-	}
-	if e.sharedPointer(e.typ(x)) && !e.sharedPointer(recv.Type()) {
-		if e.lent[recv] || !e.needsClone(recv.Type()) {
-			return e.base(x)
-		}
-		return e.cloned(recv.Type(), "(*"+e.base(x)+")", "&*"+e.base(x))
-	}
-	if e.sharedPointer(recv.Type()) && !e.sharedPointer(e.typ(x)) {
-		return e.base(x) + ".clone()"
-	}
-	if e.takesPointer(fn) || e.lent[recv] && !e.changesDuring(c, x) {
-		return e.expr(place)
-	}
-	if t := e.typ(x); e.lentPointer(t) {
-		if record := pointedRecord(t); e.needsClone(record) {
-			ref := e.expr(place)
-			if !e.holdsReference(place) {
-				ref = "&" + ref
-			}
-			return e.cloned(record, e.expr(place), ref)
-		}
-		return e.expr(place)
-	}
-	return e.value(x)
 }

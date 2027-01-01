@@ -397,26 +397,24 @@ func (e *writer) base(x ast.Expr) string {
 	return e.certain(place, e.expr(place))
 }
 
-func (e *writer) pointed(x ast.Expr) string {
+func (e *writer) pointed(x ast.Expr) (string, holding) {
 	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && address.Op == token.AND {
-		return e.base(address.X)
+		return e.base(address.X), holding{form: counted}
 	}
-	return e.certain(x, e.expr(x))
+	return e.proven(x, e.expr(x))
+}
+
+func (e *writer) starred(x ast.Expr) string {
+	text, held := e.pointed(x)
+	return held.stars() + text
 }
 
 func (e *writer) lendPointer(x ast.Expr) string {
-	if e.refers(x) {
-		return e.certain(x, e.expr(x))
+	text, held := e.pointed(x)
+	if held.lent() {
+		return text
 	}
-	if v, ok := e.object(x).(*types.Var); ok && e.bound[ast.Unparen(x)] != nil {
-		if e.bound[ast.Unparen(x)].owned {
-			return "&" + e.expr(x)
-		}
-		return e.expr(x)
-	} else if ok && e.borrows[v] == byRef {
-		return e.name(v)
-	}
-	return "&" + e.pointed(x)
+	return "&" + text
 }
 
 func (e *writer) lendTo(x ast.Expr, to *types.Var) string {
@@ -449,10 +447,7 @@ func (e *writer) handsBack(x ast.Expr) string {
 		return ""
 	}
 	v, ok := e.object(pointee(x)).(*types.Var)
-	if !ok || e.borrows[v] != owned || e.sharedPointer(v.Type()) && e.form(v) != countedForm {
-		return ""
-	}
-	if at := e.bound[ast.Unparen(x)]; at != nil && !at.owned {
+	if !ok || e.holding(x).form != counted {
 		return ""
 	}
 	name := e.name(v)
@@ -495,7 +490,7 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 		}
 		fmt.Fprintf(&replace, "self.%s.replace(other.%s.%s());\n", key, key, taken)
 		if e.used.accessors[f] {
-			fmt.Fprintf(&methods, "%sfn %s(&self) -> %s {\nself.%s.borrow().clone()\n}\n", access, key, typ, key)
+			fmt.Fprintf(&methods, "%sfn %s(&self) -> %s {\n%s\n}\n", access, key, typ, e.cloned(f.Type(), "self."+key+".borrow()", "&*self."+key+".borrow()"))
 		}
 	}
 	if e.used.replaced[named] {

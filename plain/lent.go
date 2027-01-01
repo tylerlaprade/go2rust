@@ -10,6 +10,7 @@ import (
 
 type lentPlace struct {
 	place   ast.Expr
+	to      *types.Var
 	mutable bool
 }
 
@@ -39,11 +40,11 @@ func (j *judge) lentTo(c *ast.CallExpr) []lentPlace {
 	}
 	var all []lentPlace
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && (j.takesPointer(fn) || j.lendsShared(fn.Signature().Recv())) {
-		all = append(all, lentPlace{pointee(sel.X), j.takesPointer(fn) && j.mutable[fn.Signature().Recv()]})
+		all = append(all, lentPlace{pointee(sel.X), fn.Signature().Recv(), j.takesPointer(fn) && j.mutable[fn.Signature().Recv()]})
 	}
 	for _, x := range c.Args {
 		if to := j.parameter(c, x); j.lendsRecord(to) || j.lendsShared(to) {
-			all = append(all, lentPlace{pointee(x), j.lendsRecord(to) && j.mutable[to]})
+			all = append(all, lentPlace{pointee(x), to, j.lendsRecord(to) && j.mutable[to]})
 		}
 	}
 	return all
@@ -199,14 +200,9 @@ func (e *writer) changeable(v types.Object) string {
 	return "mut "
 }
 
-func (e *writer) holdsReference(x ast.Expr) bool {
-	obj, _ := e.object(x).(*types.Var)
-	return obj != nil && e.borrowing[obj] || e.borrowed(x) == byRef
-}
-
 func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	place := pointee(x)
-	if e.holdsReference(place) {
+	if e.holding(place).form == reference {
 		return e.expr(place)
 	}
 	return e.reference(to) + e.expr(place)
@@ -214,7 +210,7 @@ func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 
 func (e *writer) whole(p ast.Expr) string {
 	place := pointee(p)
-	if e.holdsReference(place) {
+	if e.holding(place).form == reference {
 		return "(*" + e.expr(place) + ")"
 	}
 	return e.expr(place)
@@ -258,7 +254,7 @@ func (j *judge) heldFirst(c *ast.CallExpr) []bool {
 	var lent []lentPlace
 	receiver := 0
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) {
-		lent = append(lent, lentPlace{pointee(sel.X), j.mutable[fn.Signature().Recv()]})
+		lent = append(lent, lentPlace{pointee(sel.X), fn.Signature().Recv(), j.mutable[fn.Signature().Recv()]})
 		if !j.insideList(pointee(sel.X)) && !j.hiddenByRust(fn) {
 			receiver = 1
 		}
@@ -266,7 +262,7 @@ func (j *judge) heldFirst(c *ast.CallExpr) []bool {
 	held, last := make([]bool, len(c.Args)), -1
 	for i, x := range c.Args {
 		if to := j.parameter(c, x); j.lendsRecord(to) {
-			lent = append(lent, lentPlace{pointee(x), j.mutable[to]})
+			lent = append(lent, lentPlace{pointee(x), to, j.mutable[to]})
 			continue
 		}
 		for k, one := range lent {

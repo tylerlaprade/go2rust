@@ -39,7 +39,7 @@ func (e *writer) sum(x *ast.BinaryExpr) string {
 }
 
 func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
-	if !left.Pos().IsValid() || e.borrowed(left) != owned || e.TypesInfo.Types[left].Value != nil || e.fn == nil {
+	if !left.Pos().IsValid() || e.holding(left).lent() || e.fn == nil {
 		return false
 	}
 	set, ok := e.parents[sum].(*ast.AssignStmt)
@@ -57,7 +57,7 @@ func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
 		base = ast.Unparen(s.X)
 	}
 	v, ok := e.object(base).(*types.Var)
-	if !ok || e.owners[v] || e.sharedPointer(v.Type()) || e.borrows[v] != owned || v.Parent() == e.Package.Types.Scope() {
+	if !ok || e.owners[v] || e.holding(base).form != itself || v.Parent() == e.Package.Types.Scope() {
 		return false
 	}
 	if v == e.fn.Sig.Recv() || slices.ContainsFunc(e.fn.Results, func(r *types.Var) bool { return r == v }) {
@@ -184,7 +184,7 @@ func (e *writer) format(parts []ast.Expr) string {
 }
 
 func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
-	if op != token.ADD_ASSIGN && op != token.ASSIGN || !is(e.typ(x), types.IsString) || e.borrowed(x) != owned || e.byteValue(x) || e.byteValue(operand) {
+	if op != token.ADD_ASSIGN && op != token.ASSIGN || !is(e.typ(x), types.IsString) || e.holding(x).lent() || e.byteValue(x) || e.byteValue(operand) {
 		return ""
 	}
 	var field types.Object
