@@ -23,9 +23,39 @@ import (
 
 var updateUses = flag.Bool("update-uses", false, "write the uses a plain program refuses")
 
+const howToAddARow = `To add a row, put a holder or a use in one of the families in families(), or add a family of your own.
+A holder is a program with BODY where the use goes, and the Go that names the value it holds.
+A use is the Go for BODY, with VALUE where that value goes.
+Each holder is tried with each use of its family, alone, inside other statements and mixed at random.
+A name found in the family's parts brings its declaration along, and the imports are added for you.
+A program that fits no family goes in toldPrograms, whole. Any program can read lines.txt.
+Then run this test with -update-uses, and read what changed in testdata/plain_uses_refused.txt.`
+
 type holder struct{ name, program, field, value, pointer string }
 
 type heldUse struct{ name, body string }
+
+type family struct {
+	prefix  string
+	holders []holder
+	uses    []heldUse
+	parts   map[string]string
+	leaves  bool
+}
+
+func families() []family {
+	return []family{
+		{prefix: "", holders: recordHolders, uses: recordUses, parts: recordParts},
+		{prefix: "text: ", holders: textHolders(), uses: textUses, parts: textParts},
+		{prefix: "list: ", holders: listHolders, uses: listUses, parts: listParts},
+		{prefix: "map: ", holders: mapHolders, uses: mapUses, parts: mapParts},
+		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts},
+		{prefix: "return: ", holders: wordFunctions, uses: wordReturns, parts: wordParts, leaves: true},
+		{prefix: "crowd: ", holders: crowdHolders, uses: crowdUses, parts: crowdParts},
+	}
+}
+
+var filesToRead = map[string]string{"lines.txt": "a\nbb\n\nlast"}
 
 type heldCase struct{ name, use, source string }
 
@@ -475,6 +505,7 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"the lines of a file":                    "func size() {\n\tfile, err := os.Open(\"lines.txt\")\n\tif err != nil {\n\t\tfmt.Println(err)\n\t\treturn\n\t}\n\tdefer file.Close()\n\ttotal := 0\n\tlines := bufio.NewScanner(file)\n\tfor lines.Scan() {\n\t\ttotal += len(lines.Text()) + 1\n\t}\n\tfmt.Println(total)\n}\n\nfunc main() {\n\tsize()\n}",
 	"a switch on an error for nil":           "import \"strconv\"\n\nfunc main() {\n\tfor _, s := range []string{\"1\", \"x\"} {\n\t\t_, err := strconv.Atoi(s)\n\t\tswitch err {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tdefault:\n\t\t\tfmt.Println(\"bad\")\n\t\t}\n\t}\n}",
 	"a switch on the program's own error":    "type failure string\n\nfunc (f failure) Error() string { return string(f) }\n\nconst far = failure(\"far\")\n\nfunc try(n int) error {\n\tif n > 1 {\n\t\treturn far\n\t}\n\treturn nil\n}\n\nfunc main() {\n\tfor n := range 3 {\n\t\tswitch try(n) {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tcase far:\n\t\t\tfmt.Println(\"far\")\n\t\t}\n\t}\n}",
 	"a switch on records with pointers":      "type badge struct{ count int }\ntype link struct {\n\tb *badge\n\tn int\n}\n\nfunc main() {\n\tp := &badge{1}\n\ta, b := link{p, 1}, link{p, 1}\n\tswitch a {\n\tcase b:\n\t\tfmt.Println(\"equal\")\n\t}\n}",
@@ -517,11 +548,13 @@ func written(program string, parts map[string]string) string {
 			}
 		}
 	}
-	imports := "import \"fmt\"\n"
-	if strings.Contains(text, "strings.") {
-		imports = "import (\n\t\"fmt\"\n\t\"strings\"\n)\n"
+	imports := ""
+	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings"} {
+		if path == "fmt" || regexp.MustCompile(`\b`+path+`\.[A-Z]`).MatchString(text) && !strings.Contains(text, "import \""+path+"\"") {
+			imports += "\t\"" + path + "\"\n"
+		}
 	}
-	return "package main\n\n" + imports + "\n" + text + "\n"
+	return "package main\n\nimport (\n" + imports + ")\n\n" + text + "\n"
 }
 
 func filled(h holder, body string) string {
@@ -566,7 +599,14 @@ type ending struct {
 
 func runsEveryCase(t *testing.T, path string) map[string]ending {
 	t.Helper()
-	out, err := exec.Command(path).Output()
+	run := exec.Command(path)
+	run.Dir = t.TempDir()
+	for name, text := range filesToRead {
+		if err := writeBelow(run.Dir, name, []byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, err := run.Output()
 	if err != nil {
 		t.Errorf("%s stopped early: %v", filepath.Base(path), err)
 	}
@@ -582,6 +622,9 @@ func runsEveryCase(t *testing.T, path string) map[string]ending {
 func TestPlainUsesOfWhatIsHeld(t *testing.T) {
 	cases := heldCases()
 	results := ranCases(t, cases)
+	for _, row := range neverGo(cases, results) {
+		t.Errorf("%s\n%s", row, howToAddARow)
+	}
 	translated := map[[2]string]bool{}
 	for i, one := range cases {
 		translated[[2]string{one.name, one.use}] = results[i] == caseResult{}
@@ -603,7 +646,7 @@ func TestPlainUsesOfWhatIsHeld(t *testing.T) {
 			}
 			return
 		}
-		t.Errorf("the refused uses changed. Read them, then run this test with -update-uses:\n%s", got)
+		t.Errorf("the refused uses changed. Read them, then run this test with -update-uses:\n%s\n%s", got, howToAddARow)
 	}
 }
 
@@ -633,7 +676,7 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 			t.Fatalf("%s isn't loaded", ids[i])
 		}
 		if len(p.Errors) > 0 {
-			results[i].refused = "not Go: " + p.Errors[0].Msg
+			results[i].refused = notGo + p.Errors[0].Msg
 			continue
 		}
 		results[i].refused, results[i].wrong = translatedInto(filepath.Join(rust, ids[i]), p)
@@ -641,6 +684,51 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 	}
 	compareHeld(t, rust, files, ids, accepted, results)
 	return results
+}
+
+const notGo = "not Go: "
+
+func neverGo(cases []heldCase, results []caseResult) []string {
+	complaints, fine := map[string]string{}, map[string]bool{}
+	for i, one := range cases {
+		for _, row := range []string{"the holder " + one.name, "the use " + one.use} {
+			if why, bad := strings.CutPrefix(results[i].refused, notGo); bad {
+				complaints[row] = why + "\n" + one.source
+			} else {
+				fine[row] = true
+			}
+		}
+	}
+	var rows []string
+	for _, row := range slices.Sorted(maps.Keys(complaints)) {
+		if !fine[row] {
+			rows = append(rows, row+" is never Go: "+complaints[row])
+		}
+	}
+	return rows
+}
+
+func TestARowThatIsNeverGoIsNamed(t *testing.T) {
+	cases := []heldCase{{"good", "good", ""}, {"good", "bad", ""}, {"bad", "good", ""}, {"bad", "bad", ""}}
+	results := []caseResult{{}, {refused: notGo + "x"}, {refused: "a rule"}, {refused: notGo + "x"}}
+	if got := neverGo(cases, results); len(got) != 1 || !strings.HasPrefix(got[0], "the use bad is never Go: x") {
+		t.Errorf("only the use bad should be named: %q", got)
+	}
+}
+
+func TestAWayToHoldIsSaidAsItWasTried(t *testing.T) {
+	tried := map[string]bool{"a": true, "a, others shared": true, "b": true, "b, others shared": true, "a, in an if": true}
+	got := strings.Join(heldBothWays([]string{"a", "a, in an if", "b", "b, others shared"}, tried), "; ")
+	if want := "a (only when nothing is shared); a, in an if; b"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestWrittenProgramsImportWhatTheyUse(t *testing.T) {
+	got := written("func main() {\n\tfmt.Println(errors.New(\"a\"), strconv.Itoa(1), mylog.Print)\n}", nil)
+	if !strings.Contains(got, "import (\n\t\"errors\"\n\t\"fmt\"\n\t\"strconv\"\n)") {
+		t.Error(got)
+	}
 }
 
 func reportWrong(t *testing.T, cases []heldCase, results []caseResult) {
@@ -682,11 +770,12 @@ func refusedBefore(t *testing.T) string {
 
 func refusedUses(cases []heldCase, results []caseResult) string {
 	ran := 0
-	tried := map[string]int{}
+	tried, names := map[string]int{}, map[string]bool{}
 	byUse := map[string]map[string][]string{}
 	var uses []string
 	for i, one := range cases {
 		tried[one.use]++
+		names[one.name] = true
 		if results[i].refused == "" {
 			ran++
 			continue
@@ -704,25 +793,25 @@ func refusedUses(cases []heldCase, results []caseResult) string {
 		for _, why := range slices.Sorted(maps.Keys(byUse[use])) {
 			everywhere := len(byUse[use][why]) == tried[use]
 			if !strings.Contains(use, ": ") && use != "told" {
-				byUse[use][why] = heldBothWays(byUse[use][why])
+				byUse[use][why] = heldBothWays(byUse[use][why], names)
 			}
-			names := strings.Join(byUse[use][why], "; ")
+			ways := strings.Join(byUse[use][why], "; ")
 			if everywhere {
-				names = "every way to hold it"
+				ways = "every way to hold it"
 			}
-			fmt.Fprintf(&out, "\t%s\n\t\t%s\n", why, names)
+			fmt.Fprintf(&out, "\t%s\n\t\t%s\n", why, ways)
 		}
 	}
 	return out.String()
 }
 
-func heldBothWays(names []string) []string {
+func heldBothWays(names []string, tried map[string]bool) []string {
 	const shared = ", others shared"
 	var short []string
 	for _, name := range names {
 		alone, others := strings.CutSuffix(name, shared)
 		switch {
-		case !others && slices.Contains(names, name+shared):
+		case !others && (slices.Contains(names, name+shared) || !tried[name+shared]):
 			short = append(short, name)
 		case !others:
 			short = append(short, name+" (only when nothing is shared)")

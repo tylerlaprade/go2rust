@@ -25,25 +25,6 @@ var randomSurroundings = append([]surrounding{
 
 func (s surrounding) around(body string) string { return s.before + body + s.after }
 
-type family struct {
-	prefix  string
-	holders []holder
-	uses    []heldUse
-	parts   map[string]string
-}
-
-func families() []family {
-	return []family{
-		{"", recordHolders, recordUses, recordParts},
-		{"text: ", textHolders(), textUses, textParts},
-		{"list: ", listHolders, listUses, listParts},
-		{"map: ", mapHolders, mapUses, mapParts},
-		{"word: ", wordHolders(), wordUses, wordParts},
-		{"return: ", wordFunctions, wordReturns, wordParts},
-		{"crowd: ", crowdHolders, crowdUses, crowdParts},
-	}
-}
-
 func randomCases(accepted func(holder, use string) bool) []heldCase {
 	var all []heldCase
 	groups := families()
@@ -58,7 +39,7 @@ func randomCases(accepted func(holder, use string) bool) []heldCase {
 					open = append(open, use)
 				}
 			}
-			if len(open) == 0 || from.prefix == "return: " {
+			if len(open) == 0 || from.leaves {
 				continue
 			}
 			var steps, names []string
@@ -99,7 +80,7 @@ func wordHolders() []holder {
 		{"word of a linked record when others are shared", "func main() {\n\tlinked()\n\tn := node{name: \"a\"}\n\tBODY\n\tfmt.Println(n.name)\n}", "", "n.name", ""},
 		{"word of the next record", "func main() {\n\tn := &node{\"b\", &node{\"a\", nil}}\n\tBODY\n\tfmt.Println(n.next.name)\n}", "", "n.next.name", ""},
 	}
-	for _, name := range []string{"drop", "clone", "eq", "ne", "into", "as_ref", "borrow", "default", "crate", "self", "super", "deref"} {
+	for _, name := range []string{"drop", "clone", "eq", "ne", "into", "as_ref", "borrow", "Default", "crate", "self", "super", "deref"} {
 		all = append(all,
 			holder{"field named " + name, "type foe struct {\n\t" + name + " string\n\tn int\n}\n\nfunc main() {\n\tf := foe{\"a\", 1}\n\tBODY\n\tfmt.Println(f." + name + ", f.n)\n}", "", "f." + name, ""},
 			holder{"shared field named " + name, "type foe struct {\n\t" + name + " string\n\tn int\n}\n\nfunc main() {\n\tf := &foe{\"a\", 1}\n\tg := f\n\tg." + name + " = \"b\"\n\tBODY\n\tfmt.Println(f." + name + ", g.n)\n}", "", "f." + name, ""})
