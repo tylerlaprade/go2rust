@@ -298,7 +298,7 @@ esac
 				if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
 					t.Fatal(err)
 				}
-				cmd := exec.Command("bash", "red.sh")
+				cmd := exec.Command("bash", "red.sh", "rules.yml", "go-truth.yml", "release.yml", "slow-checks.yml")
 				cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "GITHUB_REPOSITORY=o/r", "BIN="+bin, "WORKFLOW="+workflow)
 				out, err := cmd.Output()
 				if test.red == "stops" {
@@ -315,27 +315,58 @@ esac
 
 func TestWhatWaitsForAYes(t *testing.T) {
 	const larger, fails, changes, judged = "makes a program larger", "would land while master fails", "changes the gate", "was judged more than once"
-	commit := strings.Repeat("a", 40)
+	const checks = "changes master's checks"
+	const rules, jobs = ".github/workflows/rules.yml", "on:\n    paths:\n      - \"rt/**\"\n    paths-ignore:\n      - \"docs/**\"\njobs:\n  fixtures:\n    run: >-\n      tools/rules_fixtures.sh\n        hello_world\n    skipped: >-\n        slow_one\n"
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git("init", "-q")
+	before := commitTo(t, repo, "before", map[string]string{rules: jobs, ".github/workflows/speed.yml": jobs, ".github/actions/setup/action.yml": jobs})
+	git("update-ref", "refs/heads/base", before)
+	edited := func(file, old, now string) string {
+		commit := commitTo(t, repo, "change", map[string]string{file: strings.Replace(jobs, old, now, 1)}, before)
+		write(t, repo, map[string]string{file: jobs})
+		return commit
+	}
+	const fixture, folder = "        hello_world\n", "      - \"rt/**\"\n"
+	commit := edited("main.go", "", "")
 	for _, test := range []struct {
 		name, scope, result, attempt string
 		grew, red                    string
 		state, says                  string
+		commit                       string
 	}{
-		{"nothing to ask", "code", "success", "1", "", "success", "success", "Passed"},
-		{"documents", "docs", "success", "1", "", "failure", "success", "Passed"},
-		{"documents that fail a check", "docs", "failure", "1", "", "success", "failure", "Refused"},
-		{"documents that nothing checked", "docs", "skipped", "1", "", "success", "failure", "Refused"},
-		{"its files may not land together", "", "skipped", "1", "", "success", "failure", "Refused"},
-		{"a part refused it", "code", "failure", "1", "true", "success", "failure", "Refused"},
-		{"it grew", "code", "success", "1", "true", "success", "pending", larger},
-		{"it changes the gate", "judge", "success", "1", "", "failure", "pending", changes},
-		{"it was judged again", "code", "success", "2", "", "success", "pending", judged},
-		{"master began to fail", "code", "success", "1", "", "failure", "pending", fails},
-		{"it grew while master fails", "code", "success", "1", "true", "failure", "pending", fails + ", " + larger},
-		{"nobody can tell whether master fails", "code", "success", "1", "", "", "", ""},
+		{"nothing to ask", "code", "success", "1", "", "success", "success", "Passed", commit},
+		{"documents", "docs", "success", "1", "", "failure", "success", "Passed", commit},
+		{"documents that fail a check", "docs", "failure", "1", "", "success", "failure", "Refused", commit},
+		{"documents that nothing checked", "docs", "skipped", "1", "", "success", "failure", "Refused", commit},
+		{"its files may not land together", "", "skipped", "1", "", "success", "failure", "Refused", commit},
+		{"a part refused it", "code", "failure", "1", "true", "success", "failure", "Refused", commit},
+		{"it grew", "code", "success", "1", "true", "success", "pending", larger, commit},
+		{"it changes the gate", "judge", "success", "1", "", "failure", "pending", changes, commit},
+		{"it was judged again", "code", "success", "2", "", "success", "pending", judged, commit},
+		{"master began to fail", "code", "success", "1", "", "failure", "pending", fails, commit},
+		{"it grew while master fails", "code", "success", "1", "true", "failure", "pending", fails + ", " + larger, commit},
+		{"nobody can tell whether master fails", "code", "success", "1", "", "", "", "", commit},
+		{"it switches a check off", "code", "success", "1", "", "success", "pending", checks, edited(rules, "    run:", "    if: false\n    run:")},
+		{"it switches an action's step off", "code", "success", "1", "", "success", "pending", checks, edited(".github/actions/setup/action.yml", "    run:", "    if: false\n    run:")},
+		{"it takes a fixture out", "code", "success", "1", "", "success", "pending", checks, edited(rules, fixture, "")},
+		{"it skips a folder", "code", "success", "1", "", "success", "pending", checks, edited(rules, folder, folder+"      - \"!rt/src/**\"\n")},
+		{"it ignores a folder", "code", "success", "1", "", "success", "pending", checks, edited(rules, "      - \"docs/**\"\n", "      - \"docs/**\"\n      - \"rt/**\"\n")},
+		{"it skips a fixture", "code", "success", "1", "", "success", "pending", checks, edited(rules, "        slow_one\n", "        slow_one\n        hello_world\n")},
+		{"it ends a script early", "code", "success", "1", "", "success", "pending", checks, edited(rules, "      tools/", "      exit;\n      tools/")},
+		{"it adds fixtures", "code", "success", "1", "", "success", "success", "Passed", edited(rules, fixture, fixture+"        XFAIL/go_s_order\n        two_maps\n")},
+		{"it adds a folder", "code", "success", "1", "", "success", "success", "Passed", edited(rules, folder, folder+"      - \"prints/**\"\n")},
+		{"it changes a workflow that holds nothing", "code", "success", "1", "", "success", "success", "Passed", edited(".github/workflows/speed.yml", "    run:", "    if: false\n    run:")},
+		{"nobody can tell what it changes", "code", "success", "1", "", "success", "", "", strings.Repeat("a", 40)},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			bin := t.TempDir()
+			bin, checkout := t.TempDir(), filepath.Join(t.TempDir(), "checkout")
+			git("clone", "-q", "--depth=1", "--branch=base", "file://"+filepath.ToSlash(repo), checkout)
 			write(t, bin, map[string]string{"gh": `#!/bin/sh
 case "$2" in
   *workflows/rules.yml/*) [ -n "$RED" ] && echo "1 $RED url" ;;
@@ -351,10 +382,15 @@ esac
 			if test.scope == "" {
 				plan = "failure"
 			}
-			cmd := exec.Command("bash", "verdict.sh", commit)
-			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "BIN="+bin, "RED="+test.red, "COMMIT="+commit,
+			verdict, err := filepath.Abs("verdict.sh")
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command("bash", verdict, test.commit)
+			cmd.Dir = checkout
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "BIN="+bin, "RED="+test.red, "COMMIT="+test.commit, "BEFORE="+before,
 				"GITHUB_REPOSITORY=o/r", "GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_RUN_ATTEMPT="+test.attempt, "GITHUB_RUN_ID=1", "GITHUB_SERVER_URL=url", "GITHUB_STEP_SUMMARY="+filepath.Join(bin, "summary"),
-				"POST=true", "PLAN="+plan, "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
+				"RUNNER_TEMP="+bin, "POST=true", "PLAN="+plan, "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
 			log, err := cmd.CombinedOutput()
 			if passes := test.state == "success" || test.state == "pending"; (err == nil) != passes {
 				t.Errorf("it passes should be %t: %v, %s", passes, err, log)

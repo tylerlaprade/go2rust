@@ -150,6 +150,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           POST: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && inputs.commit != '' }}
+          BEFORE: ${{ needs.plan.outputs.before }}
           PLAN: ${{ needs.plan.result }}
           SCOPE: ${{ needs.plan.outputs.scope }}
           RESULT: ${{ needs.check.result }}
