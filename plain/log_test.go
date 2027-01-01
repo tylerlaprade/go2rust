@@ -31,10 +31,13 @@ func TestLogWithoutTheTime(t *testing.T) {
 		`log.Panic("gone")`:                   `log("gone"); panic!("gone");`,
 		`log.Panicln("gone")`:                 `log("gone"); panic!("gone\n");`,
 		`log.Panicf("gone %d",n)`:             `let message = format!("gone {n}"); log(&message); panic!("{message}");`,
+		`log.Panic(strings.TrimSpace(s))`:     `let message = s.trim(); log_message(message); panic!("{message}");`,
+		`log.Panic(strings.TrimSpace(s+"b"))`: `.trim().to_string(); log_message(&message); panic!("{message}");`,
+		`log.Panicf("%s",strings.TrimSpace(strings.TrimSpace(strings.ToUpper("b")+s)))`: `.trim().to_string(); log_message(&message); panic!("{message}");`,
 		`log.Panic(s)`:                        `let message = &s; log_message(message); panic!("{message}");`,
 		`message:=1;log.Panicf("%d",message)`: `panic!("{message1}");`,
 	} {
-		out := Emit(checked(t, logged("", "log.SetFlags(0)", code)))
+		out := Emit(checked(t, logged(`;"strings"`, "log.SetFlags(0);_=strings.TrimSpace(\"a\")", code)))
 		if len(out.Refusals) > 0 {
 			t.Errorf("%s: %v", code, out.Refusals)
 		} else if text := onOneLine(out.Files[0].Rust); !strings.Contains(text, want) {

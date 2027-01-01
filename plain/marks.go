@@ -61,6 +61,14 @@ func (f *File) path(name string) string {
 	return libraryPaths[name]
 }
 
+func namesAModule(list []*node, i int) bool {
+	if unicode.IsUpper(firstLetter(list[i].text)) {
+		return false
+	}
+	declared := i > 0 && list[i-1].text == "mod"
+	return declared || i+2 < len(list) && list[i+1].text == "::" && list[i+2].text != "<"
+}
+
 func (f *File) writePaths(list []*node) {
 	for i, n := range list {
 		if isGroup(n) {
@@ -69,7 +77,7 @@ func (f *File) writePaths(list []*node) {
 			}
 			continue
 		}
-		if i > 0 && (list[i-1].text == "." || list[i-1].text == "::") {
+		if i > 0 && (list[i-1].text == "." || list[i-1].text == "::") || namesAModule(list, i) {
 			continue
 		}
 		switch path := f.path(n.text); {

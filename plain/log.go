@@ -197,8 +197,18 @@ func (e *writer) logsPanic(c *ast.CallExpr) string {
 	ref := "&" + message
 	if x := e.onlyText(c); x != nil && !line {
 		text, ref = e.ref(x), message
+		if e.borrowed(x) != owned && !e.lasts(x) {
+			text, ref = e.value(x), "&"+message
+		}
 	}
 	return "let " + message + " = " + text + ";\n" + e.logWith(helper, ref) + ";\npanic!(\"{" + message + "}\")"
+}
+
+func (e *writer) lasts(x ast.Expr) bool {
+	if c, ok := ast.Unparen(x).(*ast.CallExpr); ok && e.functionName(c) == "strings.TrimSpace" {
+		return e.lasts(c.Args[0])
+	}
+	return e.object(x) != nil || e.TypesInfo.Types[x].Value != nil || e.givesFixedText(e.looks, x)
 }
 
 func (e *writer) logsBytes(c *ast.CallExpr) string {
