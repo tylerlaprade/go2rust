@@ -493,7 +493,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			pattern = tuple([]string{k, a})
 			if e.unsigned[e.object(v.Key)] {
 				if strings.HasPrefix(over, "&") {
-					over = over[1:] + ".iter()"
+					over = strings.TrimPrefix(over[1:], "*") + ".iter()"
 				} else if (e.loans[e.object(v.X)] || e.lentWhole(v.X)) && over == s {
 					over += ".iter()"
 				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") {

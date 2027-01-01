@@ -397,6 +397,9 @@ func (e *writer) expr(x ast.Expr) string {
 
 func binary(op token.Token, t types.Type, left, right string, k constant.Value) string {
 	if (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0) {
+		if strings.HasPrefix(left, "*") {
+			left = "(" + left + ")"
+		}
 		if op == token.QUO {
 			return left + ".wrapping_div(" + right + ")"
 		}
@@ -616,7 +619,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			} else {
 				fn := declared(obj).(*types.Func)
 				receiver := e.receiverOf(c, f)
-				if e.hiddenByRust(fn) {
+				if e.hiddenByRust(f, fn) {
 					name, first = e.typePath(receiverType(fn))+"::"+e.name(obj), receiver.exact
 				} else {
 					name = receiver.place + "." + e.name(obj)

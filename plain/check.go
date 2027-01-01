@@ -745,6 +745,9 @@ func (j *judge) expression(e ast.Expr) {
 			reason := "a record that holds a list is copied or passed"
 			if j.holdsLock(t) {
 				reason = "a record that holds a lock is copied, compared or passed"
+				if address, ok := j.parents[j.reader.outer(e)].(*ast.UnaryExpr); ok && address.Op == token.AND {
+					reason = "a pointer to a record that holds a lock is kept or returned"
+				}
 			}
 			j.no(e, reason)
 		}

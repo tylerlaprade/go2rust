@@ -21,6 +21,7 @@ type lockTaken struct {
 	owner   *ast.Ident
 	value   *types.Var
 	changed bool
+	whole   bool
 }
 
 type locker struct {
@@ -186,6 +187,57 @@ func (l *locker) function(d *ast.FuncDecl) {
 			}
 		}
 	}
+	for v, taken := range l.through {
+		if at != nil && taken == at && l.readsWhileChanging(v, at) {
+			at.whole = true
+		}
+	}
+}
+
+func (l *locker) readsWhileChanging(x ast.Expr, at *lockTaken) bool {
+	reads := func(all ...ast.Expr) bool {
+		return slices.ContainsFunc(all, func(x ast.Expr) bool {
+			for n := range ast.Preorder(x) {
+				if sel, ok := n.(*ast.SelectorExpr); ok && l.through[sel] == at {
+					return true
+				}
+			}
+			return false
+		})
+	}
+	found, entry := false, false
+	for {
+		switch p := l.parents[x].(type) {
+		case *ast.ParenExpr:
+			x = p
+			continue
+		case *ast.IndexExpr:
+			if p.X != x {
+				return false
+			}
+			found = found || reads(p.Index)
+			_, entry = l.info.TypeOf(p.X).Underlying().(*types.Map)
+			x = p
+			continue
+		case *ast.SelectorExpr:
+			if method, ok := l.info.Selections[p].Obj().(*types.Func); ok {
+				_, pointer := types.Unalias(method.Signature().Recv().Type()).(*types.Pointer)
+				c, called := l.parents[p].(*ast.CallExpr)
+				return pointer && (found || called && reads(c.Args...))
+			}
+			x, entry = p, false
+			continue
+		case *ast.AssignStmt:
+			text := p.Tok != token.ASSIGN && is(l.info.TypeOf(x), types.IsString)
+			return slices.Contains(p.Lhs, x) && (found || (entry || text) && reads(p.Rhs...))
+		case *ast.IncDecStmt:
+			return found
+		case *ast.CallExpr:
+			id, ok := ast.Unparen(p.Fun).(*ast.Ident)
+			return ok && (id.Name == "append" || id.Name == "delete") && p.Args[0] == x && (found || reads(p.Args[1:]...))
+		}
+		return false
+	}
 }
 
 func (l *locker) replaced(body ast.Node, v types.Object) bool {
@@ -285,7 +337,7 @@ func (l *locker) checkUse(n ast.Node) {
 		}
 	case *ast.AssignStmt:
 		for _, x := range v.Lhs {
-			if _, value := lockedValue(l.info.TypeOf(x)); value != nil && v.Tok == token.ASSIGN {
+			if _, value := lockedValue(l.info.TypeOf(x)); value != nil && setsOld(l.info, v, x) {
 				l.broken[value] = true
 			}
 		}
@@ -434,11 +486,14 @@ func (e *writer) namesALocal(name string) bool {
 }
 
 func (e *writer) takeLock(at *lockTaken) string {
-	change := ""
-	if at.changed {
+	change, taken := "", e.base(at.owner)+"."+e.name(at.value)+".lock().unwrap();\n"
+	switch {
+	case at.whole:
+		taken = "&mut *" + taken
+	case at.changed:
 		change = surelyMut
 	}
-	return "let " + change + e.lockName(at) + " = " + e.base(at.owner) + "." + e.name(at.value) + ".lock().unwrap();\n"
+	return "let " + change + e.lockName(at) + " = " + taken
 }
 
 func (e *writer) locked(x ast.Expr) bool {

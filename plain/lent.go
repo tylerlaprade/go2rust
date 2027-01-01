@@ -288,7 +288,7 @@ func (j *judge) heldFirst(c *ast.CallExpr) []bool {
 	receiver := 0
 	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && j.takesPointer(fn) {
 		lent = append(lent, lentPlace{pointee(sel.X), fn.Signature().Recv(), j.mutable[fn.Signature().Recv()]})
-		if !j.insideList(pointee(sel.X)) && !j.hiddenByRust(fn) {
+		if !j.insideList(pointee(sel.X)) && !j.hiddenByRust(sel, fn) {
 			receiver = 1
 		}
 	}

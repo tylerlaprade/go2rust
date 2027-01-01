@@ -9,6 +9,7 @@ import (
 var (
 	rustsOnValues = []string{"clone", "clone_from", "clone_into", "eq", "into", "ne", "to_owned", "try_into"}
 	rustsOnShared = []string{"as_ref", "drop"}
+	rustsOnGuards = []string{"drop"}
 )
 
 func receiverType(fn *types.Func) types.Type {
@@ -19,8 +20,11 @@ func receiverType(fn *types.Func) types.Type {
 	return t
 }
 
-func (j *judge) hiddenByRust(fn *types.Func) bool {
+func (j *judge) hiddenByRust(call *ast.SelectorExpr, fn *types.Func) bool {
 	name := unmarked(j.rustName(fn))
+	if place, ok := pointee(call.X).(*ast.SelectorExpr); ok && j.locks.through[place] != nil && slices.Contains(rustsOnGuards, name) {
+		return true
+	}
 	return slices.Contains(rustsOnValues, name) || slices.Contains(rustsOnShared, name) && j.sharedPointer(types.NewPointer(receiverType(fn)))
 }
 
@@ -53,6 +57,9 @@ func (e *writer) receiverOf(c *ast.CallExpr, f *ast.SelectorExpr) receiver {
 	case e.takesPointer(fn):
 		if held.form != reference {
 			lent = e.reference(recv) + value
+		}
+		if held.form == guarded {
+			lent = e.reference(recv) + "*" + value
 		}
 		return receiver{value, lent}
 	case e.lendsShared(recv) || e.sharedPointer(recv.Type()) && e.pointsInside(recv):
