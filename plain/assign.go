@@ -130,6 +130,9 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		}
 		return base + ".extend([" + strings.Join(items, ", ") + "]);\n"
 	}
+	if e.shrinks(s) {
+		return e.expr(s.Lhs[0]) + ".pop().unwrap();\n"
+	}
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
 	}

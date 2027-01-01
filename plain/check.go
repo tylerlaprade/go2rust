@@ -564,7 +564,7 @@ func (j *judge) expression(e ast.Expr) {
 		if j.fillsFromInput(e) {
 			return
 		}
-		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e)) || e.Slice3 {
+		if (!j.byteValue(e.X) && !j.view(e.X) && !j.rangeTail(e) && !j.leavesOutLast(e)) || e.Slice3 {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
@@ -660,7 +660,7 @@ func (j *judge) isMap(e ast.Expr) bool {
 
 func (j *judge) oneOwner(e ast.Expr) bool {
 	if view, ok := e.(*ast.SliceExpr); ok {
-		if j.rangeTail(view) {
+		if j.rangeTail(view) || j.leavesOutLast(view) {
 			return true
 		}
 		switch j.parents[e].(type) {
@@ -679,7 +679,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	case *ast.KeyValueExpr:
 		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && j.freshList(e) && j.fillsField(e)
 	case *ast.SliceExpr:
-		return p.X == e && j.rangeTail(p)
+		return p.X == e && (j.rangeTail(p) || j.leavesOutLast(p))
 	case *ast.ReturnStmt:
 		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
 	case *ast.Field:
@@ -702,7 +702,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return j.lends(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
-		return j.grows(p) && p.Lhs[0] == e || j.replaces(p) && p.Rhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
+		return (j.grows(p) || j.shrinks(p)) && p.Lhs[0] == e || j.replaces(p) && p.Rhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
 	case *ast.ValueSpec:
 		return literal || j.returnsList(e) || p.Values == nil && !j.isMap(e) || j.madeHere(identsOf(p.Names), p.Values, e)
 	}

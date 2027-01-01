@@ -17,12 +17,15 @@ func main() { t := tally{name: "a"}; t.add("b"); fmt.Println(longest(t.seen), t.
 
 func TestRecordsHoldLists(t *testing.T) {
 	for source, wants := range map[string][]string{
-		`func (t *tally) use() { t.seen = append(t.seen, t.seen[0]) }`:                          {"seen: Vec<String>", "self.seen.push(self.seen[0].clone())", "longest(&t.seen)"},
-		`func (t *tally) use() { t.rows = make([][]int, t.count); t.rows[0] = make([]int, 2) }`: {"self.rows = vec![", "self.rows[0] = vec![0; 2]"},
-		`func (t *tally) use() { t.rows[1][t.count] = t.size() }`:                               {"self.rows[1]["},
-		`func (t *tally) use() { for _, w := range t.seen { t.count += len(w) } }`:              {"in &self.seen"},
-		`func (t *tally) use() { *t = tally{seen: []string{"x"}} }`:                             {"*self = Tally {"},
-		`func (t *tally) use() { t.seen = append(t.seen, t.name+"!") }`:                         {"self.seen.push("},
+		`func (t *tally) use() { t.seen = append(t.seen, t.seen[0]) }`:                                {"seen: Vec<String>", "self.seen.push(self.seen[0].clone())", "longest(&t.seen)"},
+		`func (t *tally) use() { t.rows = make([][]int, t.count); t.rows[0] = make([]int, 2) }`:       {"self.rows = vec![", "self.rows[0] = vec![0; 2]"},
+		`func (t *tally) use() { t.rows[1][t.count] = t.size() }`:                                     {"self.rows[1]["},
+		`func (t *tally) use() { for _, w := range t.seen { t.count += len(w) } }`:                    {"in &self.seen"},
+		`func (t *tally) use() { *t = tally{seen: []string{"x"}} }`:                                   {"*self = Tally {"},
+		`func (t *tally) use() { t.seen = append(t.seen, t.name+"!") }`:                               {"self.seen.push("},
+		`func (t *tally) use() { t.seen = t.seen[:len(t.seen)-1] }`:                                   {"self.seen.pop().unwrap();"},
+		`func (t *tally) use() { t.rows[0] = t.rows[0][:len(t.rows[0])-1] }`:                          {"self.rows[0].pop().unwrap();"},
+		`func (t *tally) use() { all := []int{1, 2}; all = all[:len(all)-1]; fmt.Println(len(all)) }`: {"let mut all", "all.pop().unwrap();"},
 	} {
 		out := Emit(checked(t, tally+source))
 		if len(out.Refusals) > 0 {

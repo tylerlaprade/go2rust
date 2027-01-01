@@ -60,7 +60,9 @@ func (j *judge) heldListUse(e ast.Expr) bool {
 		name := j.builtin(p)
 		return j.lends(p, e) || (name == "len" || name == "append") && p.Args[0] == e
 	case *ast.AssignStmt:
-		return p.Lhs[0] == e && (j.grows(p) || j.replaces(p))
+		return p.Lhs[0] == e && (j.grows(p) || j.shrinks(p) || j.replaces(p))
+	case *ast.SliceExpr:
+		return p.X == e && j.leavesOutLast(p)
 	}
 	return false
 }

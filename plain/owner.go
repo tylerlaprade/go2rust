@@ -58,6 +58,47 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 	return named && same && j.TypesInfo.Uses[to] == j.TypesInfo.Uses[from] && len(c.Args) > 1 && !c.Ellipsis.IsValid() && unnamed(j.TypesInfo.TypeOf(to))
 }
 
+func lastLeftOut(part *ast.SliceExpr) ast.Expr {
+	if part.Low != nil || part.High == nil || part.Slice3 {
+		return nil
+	}
+	high, ok := ast.Unparen(part.High).(*ast.BinaryExpr)
+	if !ok || high.Op != token.SUB {
+		return nil
+	}
+	length, ok := ast.Unparen(high.X).(*ast.CallExpr)
+	one, literal := ast.Unparen(high.Y).(*ast.BasicLit)
+	if !ok || len(length.Args) != 1 || !literal || one.Value != "1" {
+		return nil
+	}
+	return length
+}
+
+func (j *judge) shrinks(s *ast.AssignStmt) bool {
+	if s.Tok != token.ASSIGN || len(s.Lhs) != 1 || len(s.Rhs) != 1 {
+		return false
+	}
+	to := s.Lhs[0]
+	part, ok := ast.Unparen(s.Rhs[0]).(*ast.SliceExpr)
+	if !ok || !j.samePart(to, part.X) || borrowedList(j.TypesInfo.TypeOf(to)) == nil || !j.many(j.TypesInfo.TypeOf(to)) {
+		return false
+	}
+	length := lastLeftOut(part)
+	if length == nil || j.builtin(length) != "len" || !j.samePart(to, length.(*ast.CallExpr).Args[0]) {
+		return false
+	}
+	if j.heldList(to) {
+		return !j.foundByReading(to, to)
+	}
+	id, ok := ast.Unparen(to).(*ast.Ident)
+	return ok && !j.loans[j.object(id)] && j.object(id).Parent() != j.Types.Scope() && unnamed(j.TypesInfo.TypeOf(id))
+}
+
+func (j *judge) leavesOutLast(part *ast.SliceExpr) bool {
+	s, ok := j.reader.parents[j.reader.outer(part)].(*ast.AssignStmt)
+	return ok && j.shrinks(s)
+}
+
 func (j *judge) renews(s *ast.AssignStmt) bool {
 	if s.Tok != token.ASSIGN || len(s.Lhs) != 1 || len(s.Rhs) != 1 || !j.returnsList(s.Rhs[0]) {
 		return false
@@ -120,7 +161,7 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	}
 	if borrowedList(j.TypesInfo.TypeOf(at)) != nil {
 		set, ok := j.parents[place].(*ast.AssignStmt)
-		if !ok || !j.grows(set) && !j.replaces(set) {
+		if !ok || !j.grows(set) && !j.shrinks(set) && !j.replaces(set) {
 			j.no(at, "a row is replaced by a list that could be shared")
 		}
 	}
