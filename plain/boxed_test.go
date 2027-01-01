@@ -34,6 +34,8 @@ func TestReturnedErrors(t *testing.T) {
 		"a value that changes":        {`func main(){if h,err:=half(1);err!=nil{fmt.Println(err)}else{h++;fmt.Println(h)}}`, `Ok(mut h) => {`},
 		"a branch for each":           {`func main(){if h,err:=half(1);err!=nil{fmt.Println(err)}else{fmt.Println(h)}}`, `match half(1) { Err(err) => { println!("{err}"); } Ok(h) => { println!("{h}"); } }`},
 		"set, then a branch for each": {`func main(){h,err:=half(1);if err!=nil{fmt.Println(err)}else{fmt.Println(h)};fmt.Println("end")}`, `match half(1) { Err(err) => { println!("{err}"); } Ok(h) => { println!("{h}"); } } println!("end");`},
+		"made from text in a header":  {`func f(all []string)error{if s:=all[0];s!=""{return errors.New(s)};return nil};func main(){_=f([]string{"a"})}`, `return Err(s.clone().into());`},
+		"text from a header":          {`func f(all []string)(string,error){if s:=all[0];s!=""{return s,nil};return "",errors.New("no")};func main(){f([]string{"a"})}`, `return Ok(s.clone());`},
 		"set, then the value first":   {`func main(){h,err:=half(1);if err==nil{fmt.Println(h)}}`, `if let Ok(h) = half(1) {`},
 		"the value first":             {`func main(){if h,err:=half(1);err==nil{fmt.Println(h)}}`, `if let Ok(h) = half(1) {`},
 		"made from text it joins":     {`func f(a,b string)error{return errors.New(a+b)};func main(){_=f("a","b")}`, `{ Err(format!("{a}{b}").into()) }`},
