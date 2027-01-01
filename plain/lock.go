@@ -461,10 +461,7 @@ func (e *writer) lockName(at *lockTaken) string {
 	}
 	name := e.name(at.value)
 	if e.namesALocal(unmarked(name)) {
-		name = "guard"
-		if e.taken(name) {
-			name = e.temp(name)
-		}
+		name = e.temp("guard", "locked")
 	}
 	e.lockNames[at] = name
 	return name

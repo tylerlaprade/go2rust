@@ -14,7 +14,7 @@ func TestAPackageVariableThatNeverChangesIsAStatic(t *testing.T) {
 		{"text", `var note = "a"`, `s:=note;s+="b";fmt.Println(s,note,note==s)`, `static NOTE: &str = "a";|= NOTE.to_string()|NOTE == s`},
 		{"text lent", `var note = "a";func show(s string){fmt.Println(s)}`, `show(note)`, `show(NOTE)`},
 		{"a wait", `var pause = 2*time.Second`, `time.Sleep(pause);fmt.Println("done")`, `static PAUSE: Duration = Duration::from_secs(2);|sleep(PAUSE)`},
-		{"a list", `var names = []string{"a","b"}`, `for _,n:=range names{fmt.Println(n)};for i:=range names{fmt.Println(names[i])}`, `static NAMES: LazyLock<Vec<String>> = LazyLock::new(|for n in NAMES.iter()|for item1 in NAMES.iter()`},
+		{"a list", `var names = []string{"a","b"}`, `for _,n:=range names{fmt.Println(n)};for i:=range names{fmt.Println(names[i])}`, `static NAMES: LazyLock<Vec<String>> = LazyLock::new(|for n in NAMES.iter()|for name in NAMES.iter()`},
 		{"a list passed", `var sizes = []int{1,2};func count(l []int)int{return len(l)}`, `fmt.Println(count(sizes))`, `count(&SIZES)`},
 		{"a map", `var ages = map[string]int{"a":1}`, `for k,v:=range ages{fmt.Println(k,v)}`, `static AGES: LazyLock<HashMap<String, isize>>|in AGES.iter()`},
 		{"an array", `var table = [2][2]int{{1,2},{3,4}}`, `fmt.Println(table[1][0])`, `static TABLE: [[isize; 2]; 2] = [|TABLE[1][0]`},

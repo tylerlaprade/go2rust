@@ -44,7 +44,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		}
 		v := e.TypesInfo.ObjectOf(id)
 		if e.keepsItsPlace(id) {
-			name := e.temp("value")
+			name := e.temp("value", "result", "saved")
 			names = append(names, name)
 			typs = append(typs, e.held(e.variable(id)))
 			if e.replacesShared(id) {
@@ -209,10 +209,12 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 	var targets, post strings.Builder
 	var temps []string
 	for _, x := range s.Lhs {
-		name := e.temp("value")
-		if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
-			name = "_"
-		} else if e.replacesShared(x) {
+		if isBlank(x) {
+			temps = append(temps, "_")
+			continue
+		}
+		name := e.temp("value", "result", "saved")
+		if e.replacesShared(x) {
 			post.WriteString(e.store(x, token.ASSIGN, name, nil))
 		} else {
 			place, key := e.destination(x, &targets)
@@ -274,13 +276,13 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 			base, _ = e.destination(v.X, pre)
 		}
 		if e.isMap(v.X) {
-			key := e.temp("key")
+			key := e.temp("key", "lookup")
 			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index))
 			return base, key
 		}
 		index := e.index(v.Index)
 		if pre != nil && e.TypesInfo.Types[v.Index].Value == nil {
-			name := e.temp("index")
+			name := e.temp("index", "position")
 			fmt.Fprintf(pre, "let %s = %s;\n", name, index)
 			index = name
 		}
@@ -294,7 +296,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		return "let _ = " + right + ";\n"
 	}
 	if slot := e.slotAt(x); (slot == nil || e.throughMap(slot.X) || len(e.changesWithin(operand)) > 0) && e.valueFirst(x, op, operand) {
-		name := e.temp("value")
+		name := e.temp("value", "result", "saved")
 		defer e.keep(operand, name)()
 		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
 	}
@@ -358,7 +360,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		return pre.String() + put(place, key, right)
 	}
 	if key != "" || pre.Len() > 0 {
-		tmp := e.temp("value")
+		tmp := e.temp("value", "result", "saved")
 		fmt.Fprintf(&pre, "let %s = %s;\n", tmp, right)
 		return "{\n" + pre.String() + put(place, key, tmp) + "}\n"
 	}

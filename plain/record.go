@@ -185,7 +185,7 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 		if e.view(v.X) {
 			cell = e.expr(v.X) + "[" + e.index(v.Index) + "]"
 			if op != token.ASSIGN && e.TypesInfo.Types[v.Index].Value == nil {
-				tmp := e.temp("cell")
+				tmp := e.temp("cell", "slot")
 				pre = "let " + tmp + " = &" + cell + ";\n"
 				cell = tmp
 			}

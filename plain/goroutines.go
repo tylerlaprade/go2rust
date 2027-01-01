@@ -1,7 +1,6 @@
 package plain
 
 import (
-	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -413,11 +412,10 @@ func (j *judge) startedHere(lit *ast.FuncLit) bool {
 }
 
 func (e *writer) scopeName() string {
-	name := "scope"
-	for i := 1; e.taken(name); i++ {
-		name = fmt.Sprintf("scope_%d", i)
+	if e.scope == "" {
+		e.scope = e.temp("scope", "group", "workers")
 	}
-	return name
+	return e.scope
 }
 
 func (e *writer) starts(g *ast.GoStmt) string {

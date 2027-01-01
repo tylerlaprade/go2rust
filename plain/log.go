@@ -186,10 +186,7 @@ func (e *writer) logsPanic(c *ast.CallExpr) string {
 	if _, fixed := d.fixed(); fixed {
 		return e.logsText(c) + ";\n" + d.write("panic")
 	}
-	message := "message"
-	if e.taken(message) {
-		message = e.temp(message)
-	}
+	message := e.temp("message", "text", "details")
 	helper, text := "log", d.write("format")
 	if line || strings.HasSuffix(d.String(), "\n") || e.mayEndLine(c) {
 		helper = "log_message"

@@ -162,7 +162,9 @@ func (e *writer) failing(c *ast.CallExpr) string {
 		path = e.namedPath(e.writtenFile(c))
 	}
 	e.namesFailedFile()
-	return call + ".map_err(|error| file_error(\"" + action + "\", " + path + ", &error))"
+	cause := e.temp("error", "cause", "failure")
+	defer delete(e.active, cause)
+	return call + ".map_err(|" + cause + "| file_error(\"" + action + "\", " + path + ", &" + cause + "))"
 }
 
 func (e *writer) pathRef(path ast.Expr) string {
@@ -233,10 +235,7 @@ func (e *writer) keepPath(file types.Object) string {
 	if e.keptPath[file] == "" {
 		return ""
 	}
-	name := e.name(file) + "_path"
-	if e.taken(unmarked(name)) {
-		name = e.temp("path")
-	}
+	name := e.temp(unmarked(e.name(file))+"_path", "path", "file_name")
 	e.keptPath[file] = name
 	return "let " + name + " = " + e.value(e.filePaths[file]) + ";\n"
 }

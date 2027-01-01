@@ -305,7 +305,7 @@ func (e *writer) scan(loop ast.Stmt, body *ast.BlockStmt, list ast.Expr, index t
 }
 
 func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object, scan scanLoop) string {
-	item := e.temp("item")
+	item := e.elementName(e.object(scan.list))
 	for _, at := range scan.reads {
 		e.items[at] = item
 	}

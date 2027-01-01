@@ -40,7 +40,7 @@ func main() {
 func TestLinesReadMoreThanOnce(t *testing.T) {
 	for _, tc := range []struct{ body, loop string }{
 		{"fmt.Println(s.Text());fmt.Println(s.Text())", "for line in scan_lines(&file) {"},
-		{"line:=1;fmt.Println(line,s.Text())", "for line1 in scan_lines(&file) {"},
+		{"line:=1;fmt.Println(line,s.Text())", "for input in scan_lines(&file) {"},
 		{"fmt.Println(1)", "for _ in scan_lines(&file) {"},
 	} {
 		out := Emit(checked(t, `package main
@@ -64,7 +64,7 @@ func main() {
 func TestLinesAreLentToOtherNames(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
 		{"line:=s.Text();whole:=line;fmt.Println(line,whole)", "let whole = line.as_slice();"},
-		{"line:=s.Text();fmt.Println(line,s.Text())", "let line = line1.as_slice();"},
+		{"line:=s.Text();fmt.Println(line,s.Text())", "let line = input.as_slice();"},
 		{"line:=s.Text();rest:=line[1:];fmt.Println(line,rest)", "let rest = &line[1..];"},
 	} {
 		out := Emit(checked(t, `package main

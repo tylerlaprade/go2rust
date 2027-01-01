@@ -8,8 +8,8 @@ import (
 func TestFunctionsCalledAtOnce(t *testing.T) {
 	for _, test := range []struct{ name, code, want string }{
 		{"no return", `func main(){func(){fmt.Println("a")}()}`, "fn main() { { println!(\"a\"); } }"},
-		{"a return", `func f(b bool){func(){if b{return};fmt.Println("a")}();fmt.Println("b")};func main(){f(true)}`, "break 'once_1;"},
-		{"a function of text", `func f()string{s:="a";func(){if s=="a"{return};fmt.Println(s)}();return s};func main(){fmt.Println(f())}`, "break 'once_1;"},
+		{"a return", `func f(b bool){func(){if b{return};fmt.Println("a")}();fmt.Println("b")};func main(){f(true)}`, "break 'once;"},
+		{"a function of text", `func f()string{s:="a";func(){if s=="a"{return};fmt.Println(s)}();return s};func main(){fmt.Println(f())}`, "break 'once;"},
 		{"a function of fixed text", `func f(n int)string{func(){if n>1{return};fmt.Println(n)}();return "a"};func main(){fmt.Println(f(1))}`, "fn f(n: isize) -> &'static str {"},
 
 		{"a kept function", `func f()string{g:=func(){return};g();return "a"};func main(){fmt.Println(f())}`, ""},

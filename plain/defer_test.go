@@ -11,7 +11,7 @@ func TestDeferredCalls(t *testing.T) {
 		{"a number", `func main(){n:=1;defer fmt.Println(n);n++;os.Exit(n)}`, `let _guard = defer(move || println!("{n}"));`},
 		{"a text", `func main(){s:="a";defer fmt.Println(s);s+="b";fmt.Println(s);os.Exit(0)}`, "let s = s.clone();"},
 		{"a fixed path", `func main(){defer os.Remove("a");fmt.Println()}`, `let _guard = defer(|| { remove("a"); });`},
-		{"a variable with the guard's name", `func main(){_guard:=1;defer fmt.Println("a");os.Exit(_guard)}`, `let _guard1 = defer(|| println!("a"));`},
+		{"a variable with the guard's name", `func main(){_guard:=1;defer fmt.Println("a");os.Exit(_guard)}`, `let _deferred = defer(|| println!("a"));`},
 		{"an argument", `func main(){defer os.Remove(os.Args[1]);fmt.Println()}`, "let path = env::args_os().nth(1).unwrap();"},
 
 		{"in a test", `func main(){if len(os.Args)>1{defer fmt.Println("a")}}`, ""},

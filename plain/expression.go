@@ -556,7 +556,19 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 
 func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) string {
 	items := make([]string, length)
-	keyed := slices.ContainsFunc(x.Elts, func(el ast.Expr) bool { _, ok := el.(*ast.KeyValueExpr); return ok })
+	reordered := false
+	next := 0
+	for _, el := range x.Elts {
+		if pair, ok := el.(*ast.KeyValueExpr); ok {
+			pos, _ := constant.Int64Val(constant.ToInt(e.TypesInfo.Types[pair.Key].Value))
+			if int(pos) < next {
+				reordered = true
+				break
+			}
+			next = int(pos)
+		}
+		next++
+	}
 	i := 0
 	var pre strings.Builder
 	for _, expr := range x.Elts {
@@ -566,8 +578,8 @@ func (e *writer) elements(x *ast.CompositeLit, elem types.Type, length int64) st
 			expr = kv.Value
 		}
 		s := e.value(expr)
-		if keyed && e.TypesInfo.Types[expr].Value == nil && !e.startsStatic(expr) {
-			name := e.temp("element")
+		if reordered && e.TypesInfo.Types[expr].Value == nil && !e.startsStatic(expr) {
+			name := e.temp("element", "item", "value")
 			fmt.Fprintf(&pre, "let %s = %s;\n", name, s)
 			s = name
 		}

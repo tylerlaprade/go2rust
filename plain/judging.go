@@ -20,6 +20,7 @@ type judging struct {
 }
 
 type programPlans struct {
+	ordered   map[types.Object]string
 	logPrefix string
 	starts    startPlan
 }
@@ -28,18 +29,27 @@ func (g judging) settle() (programPlans, []Refusal) {
 	if _, reasons := g.run(false); len(reasons) > 0 {
 		return programPlans{}, reasons
 	}
-	g.order()
-	return g.run(true)
+	ordered := g.order()
+	plans, reasons := g.run(true)
+	plans.ordered = ordered
+	return plans, reasons
 }
 
-func (g judging) order() {
+func (g judging) order() map[types.Object]string {
+	ordered := map[types.Object]string{}
 	for i, p := range g.pkgs {
 		j := g.judges[i]
 		j.restores = append(j.restores, restorePackage(p))
 		known := knownVariables(p)
 		order.Package(p.TypesInfo, p.Types, p.Syntax, j.standardError())
 		j.keepListsInPlace(known)
+		for _, obj := range p.TypesInfo.Defs {
+			if _, ok := obj.(*types.Var); ok && !known[obj] {
+				ordered[obj] = ""
+			}
+		}
 	}
+	return ordered
 }
 
 func (g judging) run(named bool) (programPlans, []Refusal) {

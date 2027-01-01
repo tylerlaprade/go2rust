@@ -191,27 +191,35 @@ func (e *writer) parallelRows(plan parallelLoop) string {
 	thread := e.library("thread")
 	scope := e.scopeName()
 	output, index := e.name(plan.output), e.name(plan.index)
-	share, part, rows := e.temp("share"), e.temp("part"), e.temp("rows")
-	offset, item := e.temp("offset"), e.temp("item")
+	chunk := e.temp("chunk", "rows", "portion")
+	item := e.elementName(plan.output)
 	for _, x := range plan.elements {
 		defer e.keep(x, "(*"+item+")")()
 	}
-	count := part + " * " + share + " + " + offset
-	if !e.unsigned[plan.index] {
-		count = "(" + count + ") as isize"
-	}
 	run := e.goroutines[plan.worker]
-	return fmt.Sprintf(`let %s = %s.len().div_ceil(%s::available_parallelism().map_or(1, usize::from)).max(1);
-%s::scope(|%s| {
-for (%s, %s) in %s.chunks_mut(%s).enumerate() {
+	size := output + ".len().div_ceil(" + thread + "::available_parallelism().map_or(1, usize::from)).max(1)"
+	before, chunks := "", chunk+" in "+output+".chunks_mut("+size+")"
+	loop := item + " in " + chunk
+	if e.judge.mentions(run.body, plan.index) > len(plan.elements) {
+		share := e.temp("share", "chunk_size", "width")
+		part := e.temp("part", "section", "batch")
+		before = "let " + share + " = " + size + ";\n"
+		chunks = "(" + part + ", " + chunk + ") in " + output + ".chunks_mut(" + share + ").enumerate()"
+		start := "(" + part + " * " + share + ")"
+		if !e.unsigned[plan.index] {
+			start += " as isize"
+		}
+		loop = "(" + index + ", " + item + ") in (" + start + "..).zip(" + chunk + ")"
+	}
+	return before + fmt.Sprintf(`%s::scope(|%s| {
+for %s {
 %s.spawn(move || {
-for (%s, %s) in %s.iter_mut().enumerate() {
-let %s = %s;
+for %s {
 %s}
 });
 }
 });
-`, share, output, thread, thread, scope, part, rows, output, share, scope, offset, item, rows, index, count, e.body(run.body))
+`, thread, scope, chunks, scope, loop, e.body(run.body))
 }
 
 func checkParallelExits(judges []*judge) {

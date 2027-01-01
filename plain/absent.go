@@ -396,37 +396,6 @@ func (j *judge) movesParameter(set *ast.AssignStmt) {
 
 func (j *judge) sharer() *sharer { return &sharer{j.reader, j.sharing, j.TypesInfo} }
 
-func (e *writer) unused(name string) string {
-	name = snakeCase(name)
-	if e.namedHere(name) || e.active[name] || reserved(name) {
-		return e.temp(name)
-	}
-	return name
-}
-
-func (e *writer) namedHere(name string) bool {
-	for n := range ast.Preorder(e.fn.Node) {
-		id, ok := n.(*ast.Ident)
-		if !ok || snakeCase(id.Name) != name {
-			continue
-		}
-		switch obj := e.TypesInfo.ObjectOf(id).(type) {
-		case *types.Var:
-			if !obj.IsField() {
-				return true
-			}
-		case *types.Func:
-			if obj.Signature().Recv() == nil {
-				return true
-			}
-		case *types.TypeName:
-		default:
-			return true
-		}
-	}
-	return false
-}
-
 func (e *writer) boundName(at *present) string {
 	if at.fresh {
 		return at.name
@@ -440,13 +409,15 @@ func (e *writer) namePresent(at *present) {
 		switch {
 		case at.field != nil:
 			named = at.field.Name()
+			if record := pointedRecord(at.field.Type()); record != nil {
+				named += "_" + record.Obj().Name()
+			}
 		case pointedParameter(at.root.Type()) != nil:
 			named = "value"
 		default:
 			named = pointedRecord(at.root.Type()).Obj().Name()
 		}
-		at.name = e.unused(named)
-		e.active[at.name] = true
+		at.name = e.temp(snakeCase(named), "value", "record")
 	}
 }
 

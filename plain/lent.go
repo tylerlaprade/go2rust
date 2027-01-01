@@ -329,7 +329,7 @@ func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
 		if !held {
 			continue
 		}
-		name, value, start := e.temp("value"), args[i], "let "
+		name, value, start := e.temp("value", "result", "saved"), args[i], "let "
 		args[i] = name
 		if to := e.parameter(c, c.Args[i]); e.lendsRecord(to) {
 			value, args[i] = e.expr(pointee(c.Args[i])), e.reference(to)+name

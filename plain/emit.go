@@ -106,7 +106,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	onlyRead := onlyReadOutside(judges, made)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
+		e := writer{judge: j, ordered: plans.ordered, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
 		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -320,7 +320,8 @@ type writer struct {
 	*judge
 	*facts.Facts
 	fn            *facts.Func
-	next          int
+	scope         string
+	ordered       map[types.Object]string
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
@@ -346,28 +347,6 @@ type writer struct {
 	bytesOnlyRead map[*ast.CallExpr]bool
 }
 
-func (e *writer) temp(prefix string) string {
-	for {
-		e.next++
-		name := fmt.Sprintf("%s%d", prefix, e.next)
-		if !e.taken(name) {
-			return name
-		}
-	}
-}
-
-func (e *writer) taken(name string) bool {
-	if e.fn == nil {
-		return false
-	}
-	for used := range e.fn.Names {
-		if snakeCase(used) == name || used == name {
-			return true
-		}
-	}
-	return false
-}
-
 func tuple(parts []string) string {
 	if len(parts) == 1 {
 		return parts[0]
@@ -376,6 +355,9 @@ func tuple(parts []string) string {
 }
 
 func (e *writer) name(obj types.Object) string {
+	if name := e.ordered[obj]; name != "" {
+		return name + nameMark
+	}
 	if obj == nil {
 		return "_"
 	}
@@ -553,9 +535,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 	switch d := decl.(type) {
 	case *ast.FuncDecl:
 		e.fn = e.Funcs[d]
-		clear(e.active)
+		e.reserveNames(d)
 		e.countLoops(d.Body)
-		e.next = 0
 		out.WriteString(rules.DocMark(d.Pos()) + e.function(d) + rules.TrailingMark(d.Pos(), d.End()) + "\n")
 		e.fn = nil
 	case *ast.GenDecl:

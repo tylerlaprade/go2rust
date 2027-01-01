@@ -19,7 +19,7 @@ func TestGoroutines(t *testing.T) {
 		{"waited for twice", say + rest + `func main(){var wg sync.WaitGroup;wg.Add(1);go say(&wg);wg.Wait();wg.Add(1);go rest(&wg);wg.Wait()}`, `go(scope, say); }); thread::scope(|scope| { scope.spawn(rest); });`},
 		{"an argument", `func say(n int,wg*sync.WaitGroup){defer wg.Done();fmt.Println(n)};func main(){var wg sync.WaitGroup;wg.Add(1);go say(3,&wg);wg.Wait()}`, `go(scope, || say(3));`},
 		{"a function in place", `func main(){var wg sync.WaitGroup;sum:=0;wg.Add(1);go func(){defer wg.Done();for i:=range 9{sum+=i}}();wg.Wait();fmt.Println(sum)}`, `scope.spawn(|| { for i in 0..9isize { sum += i; } });`},
-		{"a name already used", say + `func main(){scope:=1;var wg sync.WaitGroup;wg.Add(1);go say(&wg);wg.Wait();fmt.Println(scope)}`, `|scope_1|`},
+		{"a name already used", say + `func main(){scope:=1;var wg sync.WaitGroup;wg.Add(1);go say(&wg);wg.Wait();fmt.Println(scope)}`, `|group|`},
 		{"one that sleeps", `func main(){var wg sync.WaitGroup;wg.Add(1);go func(){defer wg.Done();time.Sleep(time.Second)}();wg.Wait()}`, `thread::sleep(Duration::from_secs(1))`},
 
 		{"one that divides", `func main(){var wg sync.WaitGroup;n,sum:=0,0;wg.Add(1);go func(){defer wg.Done();sum=9/n}();wg.Wait();fmt.Println(sum)}`, `go(scope, || {`},

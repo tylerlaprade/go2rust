@@ -1,6 +1,7 @@
 package plain
 
 import (
+	"go/ast"
 	"strings"
 	"testing"
 )
@@ -97,4 +98,83 @@ func TestLabelsStayApart(t *testing.T) {
 			t.Errorf("missing %s in %s", c.want, rust)
 		}
 	}
+}
+
+func TestLoopNamesComeFromTheList(t *testing.T) {
+	for _, test := range []struct{ setup, list, element string }{
+		{"", "grid", "item"},
+		{"", "rows", "row"},
+		{"", "deviceIDs", "device_id"},
+		{"item:=1;fmt.Println(item);", "grid", "element"},
+		{"type bag struct{ Item int };b:=bag{};fmt.Println(b.Item);", "grid", "element"},
+		{"item,element,entry:=1,2,3;fmt.Println(item,element,entry);", "grid", "item1"},
+	} {
+		code := `func main(){` + test.setup + test.list + `:=[]int{1,2};for i:=range ` + test.list + `{fmt.Println(` + test.list + `[i])}}`
+		if rust := onOneLine(translated(t, code)); !strings.Contains(rust, "for &"+test.element+" in &"+snakeCase(test.list)) {
+			t.Errorf("%s: %s", test.element, rust)
+		}
+	}
+}
+
+func TestGeneratedNamesStayApart(t *testing.T) {
+	out := translated(t, `func item()int{return 3};func main(){grid:=[]int{1};for i:=range grid{fmt.Println(item(),grid[i])}}`)
+	if !strings.Contains(out, "for &element in &grid") {
+		t.Fatal(out)
+	}
+}
+
+func TestKeyedValuesStayInlineInOrder(t *testing.T) {
+	rust := translated(t, `func n()int{return 3};func main(){v:=[]int{2:n()};fmt.Println(v[2])}`)
+	if strings.Contains(rust, "let element") {
+		t.Error(rust)
+	}
+}
+
+func TestTemporaryNamesRespectTheProgram(t *testing.T) {
+	words := strings.Fields("share chunk_size width part section batch chunk rows portion item element entry row start offset scope group workers key lookup value result saved cell slot index position tag choice line input text path saved_path file_name error cause failure message details guard locked once block record _guard _deferred")
+	for _, word := range words {
+		t.Run(word, func(t *testing.T) {
+			for _, sample := range []struct{ where, code string }{
+				{"variable", "func main(){" + word + ":=1;println(" + word + ")}"},
+				{"field", "type box struct{" + word + " int};func main(){b:=box{};println(b." + word + ")}"},
+				{"function", "func " + word + "()int{return 1};func main(){println(" + word + "())}"},
+				{"module", "func main(){}"},
+			} {
+				p := checked(t, "package main;"+sample.code)
+				j := inspect(p)
+				if sample.where == "module" {
+					j.local = map[string]string{"example.org/module": word}
+				}
+				e := writer{judge: j}
+				e.reserveNames(p.Syntax[0].Decls[len(p.Syntax[0].Decls)-1].(*ast.FuncDecl))
+				if got := e.temp(word, "alternative"); got != "alternative" {
+					t.Errorf("%s %s was hidden by %s", sample.where, word, got)
+				}
+			}
+		})
+	}
+}
+
+func TestOneUseOfTheChunkSizeNeedsNoLocal(t *testing.T) {
+	out := Emit(checked(t, `package main
+import "sync"
+func main(){n:=2;values:=make([]int,n);var wg sync.WaitGroup;wg.Add(n);for i:=range n{go func(){defer wg.Done();values[i]=7}()};wg.Wait();println(values[0])}`))
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	if text := onOneLine(rendered(out)); !strings.Contains(text, "for chunk in values.chunks_mut(values.len()") || strings.Contains(text, "let share") || strings.Contains(text, ".enumerate()") {
+		t.Error(text)
+	}
+}
+
+func TestNumericStemIsNotARustBinding(t *testing.T) {
+	rust := translated(t, `func main(){_2rows:=[]int{1};for i:=range _2rows{fmt.Println(_2rows[i])}}`)
+	if strings.Contains(rust, "for &2row ") {
+		t.Error(rust)
+	}
+}
+
+func TestPathNameDoesNotBecomeTheError(t *testing.T) {
+	writes(t, `func main(){error:="out";if err:=os.Remove(error);err!=nil{fmt.Println(err)}}`, `map_err(|cause| file_error("remove", &error, &cause))`)
+	writes(t, `func main(){path:="out";defer os.Remove(path);fmt.Println(path)}`, "let saved_path =")
 }

@@ -65,3 +65,19 @@ func main(){result:=fill([]int{1,2});println(result[0])}
 		})
 	}
 }
+
+func TestParallelNames(t *testing.T) {
+	const code = `package main
+import "sync"
+func main(){rows:=3;out:=make([]int,rows);var wg sync.WaitGroup;wg.Add(rows);for i:=range rows{go func(){defer wg.Done();out[i]=i+1}()};wg.Wait();println(out[1])}`
+	out := Emit(checked(t, code))
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	rust := onOneLine(rendered(out))
+	for _, part := range []string{"let share =", "for (part, chunk) in out.chunks_mut(share).enumerate()", "for (i, item) in"} {
+		if !strings.Contains(rust, part) {
+			t.Errorf("missing %s in %s", part, rust)
+		}
+	}
+}

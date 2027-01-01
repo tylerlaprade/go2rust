@@ -12,8 +12,8 @@ func TestVariablesAssignedTogether(t *testing.T) {
 		{"into a list", `func two(a,b int)(int,int){return b,a};func main(){l:=[]int{1,2};a:=3;l[0],a=two(l[1],a);fmt.Println(l[0],a)}`, `l[0] = value`},
 		{"into a field", `type box struct{n int};func two(a,b int)(int,int){return b,a};func main(){b:=box{1};a:=3;b.n,a=two(b.n,a);fmt.Println(b.n,a)}`, `b.n = value`},
 		{"a line after a variable", process + read + `var skip bool;line:=lines.Text();line,skip=process(line);if skip{continue};fmt.Println(line)}}`, `for mut line in scan_lines(&file) {`},
-		{"a line after a print", read + `fmt.Println("a");line:=lines.Text();fmt.Println(line)}}`, `for line1 in scan_lines(&file) {`},
-		{"a line after a variable with a value", read + `var n=len(os.Args);line:=lines.Text();fmt.Println(line,n)}}`, `for line1 in scan_lines(&file) {`},
+		{"a line after a print", read + `fmt.Println("a");line:=lines.Text();fmt.Println(line)}}`, `for input in scan_lines(&file) {`},
+		{"a line after a variable with a value", read + `var n=len(os.Args);line:=lines.Text();fmt.Println(line,n)}}`, `for input in scan_lines(&file) {`},
 		{"a line after two variables", read + `var skip,other bool;line:=lines.Text();fmt.Println(line,skip,other)}}`, `for line in scan_lines(&file) {`},
 	} {
 		t.Run(test.name, func(t *testing.T) { writes(t, test.code, test.want) })

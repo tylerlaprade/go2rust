@@ -1,7 +1,6 @@
 package plain
 
 import (
-	"fmt"
 	"go/ast"
 	"go/types"
 )
@@ -57,8 +56,7 @@ func (e *writer) once(lit *ast.FuncLit) string {
 	for n := range ast.Preorder(lit.Body) {
 		if r, ok := n.(*ast.ReturnStmt); ok && e.enclosing(r) == lit {
 			if label == "" {
-				e.next++
-				label = fmt.Sprintf("'once_%d", e.next)
+				label = "'" + e.temp("once", "block")
 			}
 			e.leaves[r] = label
 		}

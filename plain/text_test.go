@@ -43,7 +43,7 @@ func TestTextGrowsInPlace(t *testing.T) {
 		{"several parts", `s,x:="a",f("x");s+=x+"b";fmt.Println(s,x)`, `s = s + &x + "b";`, "clone"},
 		{"parts with a number", `s,n:="a",len(f("x"));s+="b"+strconv.Itoa(n)+"c";fmt.Println(s,n)`, `s += &format!(`, "clone"},
 		{"itself twice", `s:="a";s+=s;fmt.Println(s)`, `s = `, "s += "},
-		{"itself inside a call", `s:="a";s+=f(s);fmt.Println(s)`, `let value1 = f(&s);`, "clone"},
+		{"itself inside a call", `s:="a";s+=f(s);fmt.Println(s)`, `let value = f(&s);`, "clone"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			text := joinedText(t, test.body)

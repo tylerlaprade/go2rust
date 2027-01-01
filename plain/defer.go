@@ -57,8 +57,9 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 		path := d.Call.Args[0]
 		name := e.expr(path)
 		if moves != "" {
-			kept = append(kept, "let path = "+e.value(path)+";\n")
-			name = "&path"
+			saved := e.temp("path", "saved_path", "file_name")
+			kept = append(kept, "let "+saved+" = "+e.value(path)+";\n")
+			name = "&" + saved
 		}
 		call = "{ remove(" + name + "); }"
 	} else {
@@ -78,10 +79,7 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 	if len(kept) > 0 {
 		call = "{\n" + strings.Join(kept, "") + call + "\n}"
 	}
-	guard := "_guard"
-	if e.taken(guard) {
-		guard = e.temp(guard)
-	}
+	guard := e.temp("_guard", "_deferred")
 	return "let " + guard + " = defer(" + call + ");\n"
 }
 

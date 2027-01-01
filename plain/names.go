@@ -2,8 +2,10 @@ package plain
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -195,4 +197,70 @@ func (j *judge) separate(objs []types.Object) {
 		}
 		taken[key{j.rustName(obj), isTypeName(obj)}] = true
 	}
+}
+
+func (e *writer) reserveNames(d *ast.FuncDecl) {
+	e.scope = ""
+	clear(e.active)
+	for _, name := range e.local {
+		e.active[name] = true
+	}
+	for _, name := range e.Package.Types.Scope().Names() {
+		e.active[unmarked(e.rustName(e.Package.Types.Scope().Lookup(name)))] = true
+	}
+	var added []types.Object
+	for n := range ast.Preorder(d) {
+		id, ok := n.(*ast.Ident)
+		if !ok {
+			continue
+		}
+		obj := e.TypesInfo.ObjectOf(id)
+		if _, ordered := e.ordered[obj]; ordered {
+			if e.TypesInfo.Defs[id] != nil {
+				added = append(added, obj)
+			}
+			continue
+		}
+		if obj != nil && obj.Pkg() == nil {
+			continue
+		}
+		e.active[snakeCase(id.Name)] = true
+		if obj != nil {
+			e.active[unmarked(e.rustName(obj))] = true
+		}
+	}
+	for _, obj := range added {
+		base := strings.TrimRight(snakeCase(obj.Name()), "0123456789")
+		e.ordered[obj] = e.temp(base, "result", "value")
+	}
+}
+
+func (e *writer) temp(first string, alternatives ...string) string {
+	for _, name := range append([]string{first}, alternatives...) {
+		if token.IsIdentifier(name) && name != "_" && !reserved(name) && !e.active[name] {
+			e.active[name] = true
+			return name
+		}
+	}
+	if !token.IsIdentifier(first) || first == "_" {
+		first = "value"
+	}
+	for i := 1; ; i++ {
+		name := first + strconv.Itoa(i)
+		if !e.active[name] {
+			e.active[name] = true
+			return name
+		}
+	}
+}
+
+func (e *writer) elementName(list types.Object) string {
+	if list != nil {
+		name := snakeCase(list.Name())
+		base, plural := strings.CutSuffix(name, "s")
+		if plural && len(base) > 1 && !slices.ContainsFunc([]string{"ss", "us", "is", "ies", "xes", "ches", "shes"}, func(ending string) bool { return strings.HasSuffix(name, ending) }) {
+			return e.temp(base, "item", "element", "entry")
+		}
+	}
+	return e.temp("item", "element", "entry")
 }

@@ -53,7 +53,7 @@ func TestHowAValueIsHeld(t *testing.T) {
 
 func TestAValueComesBeforeItsTarget(t *testing.T) {
 	for _, test := range []struct{ name, source, before, after string }{
-		{"a map", `func main() { b := badge{}; m := map[int]int{}; m[b.count] = b.bump(); fmt.Println(len(m)) }`, "= b.bump();", "insert(b.count, value1)"},
+		{"a map", `func main() { b := badge{}; m := map[int]int{}; m[b.count] = b.bump(); fmt.Println(len(m)) }`, "= b.bump();", "insert(b.count, value)"},
 		{"a field of a shared record found by another", `type room struct { b *badge }; func swap(r *room) int { r.b = &badge{}; return 7 }; func main() { r := &room{&badge{}}; q := r; r.b.count = swap(q); fmt.Println(r.b.count) }`, "= swap(q);", "count.set("},
 		{"a whole shared record", `func next() int { return 1 }; func find() *badge { return nil }; func main() { b := find(); c := b; *b = badge{"z", next()}; fmt.Println(c.count) }`, "next()", ".replace("},
 		{"several at once", `func main() { b := badge{}; l, n := []int{0, 0}, 0; l[b.count], n = 7, b.bump(); fmt.Println(l[0], n) }`, "b.bump()", "b.count as usize"},

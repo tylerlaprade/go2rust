@@ -698,7 +698,7 @@ func fallsThrough(c *ast.CaseClause) bool {
 func (e *writer) chained(v *ast.SwitchStmt) string {
 	var pre, chain strings.Builder
 	if v.Tag != nil && !e.readsTagInPlace(v) {
-		tag, value := e.temp("tag"), ""
+		tag, value := e.temp("tag", "choice"), ""
 		if e.refers(v.Tag) {
 			value = e.expr(v.Tag)
 		} else {
