@@ -682,6 +682,9 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 	if e.view(loop.X) {
 		return s + ".iter().map(std::cell::Cell::get)"
 	}
+	if e.lendsList(loop.X) {
+		return e.eachReference(loop, s)
+	}
 	if !e.needsClone(t.Elem()) {
 		return s + ".iter().copied()"
 	}

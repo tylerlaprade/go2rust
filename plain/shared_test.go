@@ -80,7 +80,6 @@ func TestSharedRecordsThatAreRefused(t *testing.T) {
 		`func find() *badge { return nil }; func main() { find().size() }`:                                                "called on a pointer that may be nil",
 		`func (b *badge) none() bool { return b == nil }; func main() { b := &badge{}; c := b; fmt.Println(c.none()) }`:   "tests whether its receiver is nil",
 		`type tree struct { all []*tree }; func main() { a := &tree{}; b := &tree{[]*tree{a}}; fmt.Println(len(b.all)) }`: "linked through a list",
-		`type box struct { b badge }; func main() { x := box{}; p := &x.b; x.b.count = 1; show(p) }`:                      "address of a record inside another",
 		`type box struct { b badge }; func main() { x := &box{}; y := x; y.b = badge{}; x.b.count = 1; show(&y.b) }`:      "part of a shared record",
 		`type box struct { all []int }; func main() { x := &box{}; y := x; y.all = []int{1}; fmt.Println(len(x.all)) }`:   "list or map inside a shared record",
 		`type box struct { b *badge }; func main() { x := box{&badge{}}; y := x; fmt.Println(x == y) }`:                   "hold pointers are compared",

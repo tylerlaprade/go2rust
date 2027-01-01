@@ -114,6 +114,7 @@ func (j *judge) checkSharing() {
 		}
 		j.checkForm(id, v)
 	}
+	j.checkInside()
 	for _, f := range j.Syntax {
 		for _, d := range f.Decls {
 			fn, ok := d.(*ast.FuncDecl)
@@ -139,10 +140,12 @@ func (j *judge) checkForm(at ast.Node, v *types.Var) {
 	}
 	switch j.form(v) {
 	case unsettled:
+		if from := j.from[j.root(v)]; from == (origins{inside: true}) {
+			j.no(at, "the address of something inside a record is kept in another")
+			return
+		}
 		j.no(at, "a pointer comes from a place no rule follows, or leads both to a record of its own and into another")
-	case borrowedForm:
-		j.no(at, "the address of a record inside another is kept")
-	case lentForm, countedForm:
+	case borrowedForm, lentForm, countedForm:
 	}
 	if v.IsField() && leadsTo(v.Type(), v) && (borrowedList(v.Type()) != nil || j.ownerOf(v) != types.Type(pointedRecord(t))) {
 		j.no(at, "records are linked through a list or another record, which Rust would free one inside another")
@@ -198,6 +201,9 @@ func (j *judge) addressShared(x *ast.UnaryExpr) bool {
 		if j.owners[j.TypesInfo.Uses[v]] {
 			return true
 		}
+	}
+	if j.pointsInside(j.goal[x]) {
+		return !j.throughCell(x.X)
 	}
 	c, ok := j.parents[j.reader.outer(x)].(*ast.CallExpr)
 	return ok && j.lendsShared(j.parameter(c, x)) && !j.throughCell(x.X)
@@ -399,12 +405,15 @@ func (e *writer) pointed(x ast.Expr) string {
 }
 
 func (e *writer) lendPointer(x ast.Expr) string {
-	if v, ok := e.object(x).(*types.Var); ok && e.bound[ast.Unparen(x)] != nil && !e.lendsShared(v) {
+	if e.refers(x) {
+		return e.certain(x, e.expr(x))
+	}
+	if v, ok := e.object(x).(*types.Var); ok && e.bound[ast.Unparen(x)] != nil {
 		if e.bound[ast.Unparen(x)].owned {
 			return "&" + e.expr(x)
 		}
 		return e.expr(x)
-	} else if ok && (e.lendsShared(v) || e.borrows[v] == byRef) {
+	} else if ok && e.borrows[v] == byRef {
 		return e.name(v)
 	}
 	return "&" + e.pointed(x)
@@ -418,13 +427,16 @@ func (e *writer) lendTo(x ast.Expr, to *types.Var) string {
 		return e.lendPointer(x)
 	case !e.optional(x):
 		return "Some(" + e.lendPointer(x) + ")"
-	case e.lendsShared(e.variable(x)):
+	case e.refers(x):
 		return e.expr(x)
 	}
 	return e.expr(x) + ".as_deref()"
 }
 
 func (e *writer) newPointer(x *ast.UnaryExpr) string {
+	if e.pointsInside(e.goal[x]) {
+		return "&" + e.expr(x.X)
+	}
 	e.uses("Rc")
 	if _, literal := ast.Unparen(x.X).(*ast.CompositeLit); literal {
 		return "Rc::new(" + e.expr(x.X) + ")"

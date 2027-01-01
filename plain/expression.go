@@ -30,6 +30,9 @@ func (e *writer) value(x ast.Expr) string {
 }
 
 func (e *writer) plainValue(x ast.Expr) string {
+	if star, ok := ast.Unparen(x).(*ast.StarExpr); ok && e.refers(star.X) && !e.hasMethod(e.typ(x), "clone") {
+		return e.certain(star.X, e.expr(star.X)) + ".clone()"
+	}
 	s := e.expr(x)
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil && e.textOf(tv.Type) != nil {
@@ -47,7 +50,7 @@ func (e *writer) plainValue(x ast.Expr) string {
 	if at := e.boundAt(x); at != nil {
 		return e.passBound(x, at, s)
 	}
-	if e.lentPointer(tv.Type) || e.lendsShared(e.variable(x)) {
+	if e.lentPointer(tv.Type) || e.refers(x) {
 		return s
 	}
 	if tv.Addressable() && e.clone(tv.Type) && !e.byteValue(x) && !e.isArgIndex(x) {

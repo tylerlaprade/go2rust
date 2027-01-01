@@ -397,7 +397,7 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 	}
 	place := besideNil(e.TypesInfo, all[0].(*ast.BinaryExpr))
 	from := e.expr(place)
-	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.lendsShared(e.variable(place)) {
+	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.refers(place) {
 		from += ".as_ref()"
 	}
 	e.namePresent(at)
@@ -412,7 +412,7 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 func (e *writer) bindPresent(at *present, place ast.Expr) string {
 	e.namePresent(at)
 	from := e.expr(place)
-	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.lendsShared(e.variable(place)) {
+	if c, read := ast.Unparen(place).(*ast.CallExpr); (!read || !e.used.reads[c]) && !e.refers(place) {
 		from = "&" + from
 	}
 	return "let Some(" + e.boundName(at) + ") = " + from
@@ -473,7 +473,7 @@ func (e *writer) foundFirst(v *ast.IfStmt) string {
 func (e *writer) guard(v *ast.IfStmt) string {
 	at := e.guards[v]
 	from := e.name(at.root)
-	if !at.owned && !e.lendsShared(at.root) {
+	if !at.owned && !e.refersTo(at.root) {
 		from = "&" + from
 	}
 	return "let Some(" + e.changeable(at.root) + e.name(at.root) + ") = " + from + " else " + strings.TrimSuffix(e.stmt(v.Body), "\n") + ";\n"
@@ -483,7 +483,7 @@ func (e *writer) certain(x ast.Expr, text string) string {
 	switch {
 	case !e.sharedPointer(e.typ(x)) || !e.optional(x):
 		return text
-	case e.lendsShared(e.variable(x)) || e.passing(x):
+	case e.refers(x) || e.passing(x):
 		return text + ".unwrap()"
 	}
 	return text + ".as_ref().unwrap()"
@@ -492,7 +492,7 @@ func (e *writer) certain(x ast.Expr, text string) string {
 func (e *writer) stars(x ast.Expr) string {
 	v, at := e.variable(x), e.boundAt(x)
 	switch {
-	case !e.sharedPointer(e.typ(x)) || e.lendsShared(v):
+	case !e.sharedPointer(e.typ(x)) || e.refers(x):
 		return "*"
 	case at != nil && !at.owned, e.optional(x) && !e.passing(x), e.borrows[v] == byRef:
 		return "**"
@@ -523,13 +523,12 @@ func (e *writer) replacesBound(x ast.Expr) bool {
 }
 
 func (e *writer) pointerOf(x ast.Expr) string {
-	v := e.variable(x)
 	switch {
-	case e.lendsShared(v) && e.optional(x):
-		return e.name(v) + ".map(std::ptr::from_ref)"
+	case e.refers(x) && e.optional(x):
+		return e.expr(x) + ".map(std::ptr::from_ref)"
 	case e.optional(x):
 		return e.expr(x) + ".as_ref().map(Rc::as_ptr)"
-	case e.lendsShared(v):
+	case e.refers(x):
 		return "Some(std::ptr::from_ref(" + e.expr(x) + "))"
 	}
 	return "Some(Rc::as_ptr(" + e.lendPointer(x) + "))"
@@ -546,6 +545,9 @@ func (e *writer) comparePointers(v *ast.BinaryExpr) string {
 		}
 		return e.expr(place) + ".is_none()"
 	}
+	if !e.optional(v.X) && !e.optional(v.Y) && (e.refers(v.X) || e.refers(v.Y)) {
+		return not + "std::ptr::eq(" + e.referenceTo(v.X) + ", " + e.referenceTo(v.Y) + ")"
+	}
 	e.uses("Rc")
 	if !e.optional(v.X) && !e.optional(v.Y) {
 		return not + "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")"
@@ -555,16 +557,25 @@ func (e *writer) comparePointers(v *ast.BinaryExpr) string {
 
 func (e *writer) held(v *types.Var) string {
 	t := v.Type()
-	if !e.mayBeNil(v) {
+	list := borrowedList(t)
+	pointer := t
+	if list != nil {
+		pointer = list.Elem()
+	}
+	if !e.sharedPointer(pointer) {
 		return e.rust(t)
 	}
-	if list := borrowedList(t); list != nil && e.sharedPointer(list.Elem()) {
-		return "Vec<Option<" + e.rust(list.Elem()) + ">>"
+	held := e.rust(pointer)
+	if e.pointsInside(v) {
+		held = "&" + e.rust(pointer.(*types.Pointer).Elem())
 	}
-	if e.sharedPointer(t) {
-		return "Option<" + e.rust(t) + ">"
+	if e.mayBeNil(v) {
+		held = "Option<" + held + ">"
 	}
-	return e.rust(t)
+	if list != nil {
+		return "Vec<" + held + ">"
+	}
+	return held
 }
 
 func (j *judge) ownLinks(t types.Type) []*types.Var {
@@ -665,7 +676,7 @@ func (e *writer) boundAt(x ast.Expr) *present {
 }
 
 func (e *writer) passBound(x ast.Expr, at *present, text string) string {
-	if at.field == nil && e.lendsShared(at.root) {
+	if at.field == nil && e.refersTo(at.root) {
 		return text
 	}
 	set, ok := e.parents[e.reader.outer(x)].(*ast.AssignStmt)
@@ -673,4 +684,18 @@ func (e *writer) passBound(x ast.Expr, at *present, text string) string {
 		return text
 	}
 	return text + ".clone()"
+}
+
+func (e *writer) refersTo(v *types.Var) bool {
+	return e.lendsShared(v) || e.sharedPointer(v.Type()) && e.pointsInside(v)
+}
+
+func (e *writer) referenceTo(x ast.Expr) string {
+	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && !e.shared(e.object(address.X)) {
+		return "&" + e.expr(address.X)
+	}
+	if e.refers(x) {
+		return e.expr(x)
+	}
+	return "&*" + e.expr(x)
 }

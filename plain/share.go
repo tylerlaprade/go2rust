@@ -25,6 +25,9 @@ type sharing struct {
 	looping map[*types.Var]bool
 	goal    map[ast.Expr]*types.Var
 	callers map[*types.Var]bool
+	leads   []lead
+
+	leadsInto map[*types.Var]sources
 }
 
 type sharer struct {
@@ -53,6 +56,7 @@ func (l *lender) planSharing(pkgs []*packages.Package) *sharing {
 		}
 	}
 	plan.spreadAbsence()
+	l.traceLeads(plan)
 	for _, p := range pkgs {
 		s := &sharer{l, plan, p.TypesInfo}
 		for _, f := range p.Syntax {
@@ -171,6 +175,7 @@ func (s *sharer) flow(x ast.Expr, to *types.Var) {
 	}
 	x = ast.Unparen(x)
 	s.goal[x] = to
+	s.leads = append(s.leads, lead{s.info, x, 0, to})
 	if s.info.Types[x].IsNil() {
 		s.absent[to] = s.absent[to] || s.points(to.Type()) || s.points(s.info.TypeOf(x))
 		return
@@ -360,6 +365,7 @@ func (s *sharer) several(names, values []ast.Expr) {
 			s.add(to, origins{unknown: true})
 		default:
 			s.join(fn.Signature().Results().At(i), to)
+			s.leads = append(s.leads, lead{s.info, c, i, to})
 		}
 	}
 }
@@ -452,6 +458,7 @@ func (s *sharer) returned(back *ast.ReturnStmt) {
 				for i := range results.Len() {
 					if s.holdsPointers(results.At(i).Type()) {
 						s.join(inner.Signature().Results().At(i), results.At(i))
+						s.leads = append(s.leads, lead{s.info, c, i, results.At(i)})
 					}
 				}
 			}
