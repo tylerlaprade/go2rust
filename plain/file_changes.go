@@ -257,20 +257,13 @@ func (e *writer) openedPath(c *ast.CallExpr) string {
 
 func (e *writer) removeFile(c *ast.CallExpr) string {
 	e.helpers["remove"] = removeFile
-	return e.unread(c, "remove("+e.pathRef(c.Args[0])+")")
+	return "remove(" + e.pathRef(c.Args[0]) + ")"
 }
 
 func (e *writer) writeText(c *ast.CallExpr) string {
 	e.importsWrite()
 	text := e.asBytes(c.Args[0], asReference)
-	return e.unread(c, e.expr(c.Fun.(*ast.SelectorExpr).X)+".write_all("+text+")")
-}
-
-func (e *writer) unread(c *ast.CallExpr, code string) string {
-	if _, alone := e.parents[c].(*ast.ExprStmt); alone {
-		return "let _ = " + code
-	}
-	return code
+	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".write_all(" + text + ")"
 }
 
 const fileError = `

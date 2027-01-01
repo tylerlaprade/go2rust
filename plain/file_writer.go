@@ -62,7 +62,7 @@ func (e *writer) bufferedWriter(c *ast.CallExpr) string {
 
 func (e *writer) flush(c *ast.CallExpr) string {
 	e.importsWrite()
-	return e.unread(c, e.expr(c.Fun.(*ast.SelectorExpr).X)+".flush()")
+	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".flush()"
 }
 
 func (e *writer) importsWrite() {

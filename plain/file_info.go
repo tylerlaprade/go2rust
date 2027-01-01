@@ -104,9 +104,9 @@ func (e *writer) isMissing(c *ast.CallExpr) string {
 
 func (e *writer) askAboutFile(c *ast.CallExpr) string {
 	if len(c.Args) == 0 {
-		return e.unread(c, e.expr(c.Fun.(*ast.SelectorExpr).X)+".metadata()")
+		return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".metadata()"
 	}
-	return e.unread(c, e.library("fs")+"::metadata("+e.pathRef(c.Args[0])+")")
+	return e.library("fs") + "::metadata(" + e.pathRef(c.Args[0]) + ")"
 }
 
 func (e *writer) fileSize(c *ast.CallExpr) string {

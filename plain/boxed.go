@@ -147,7 +147,7 @@ func (j *judge) boxCall(c *ast.CallExpr) string {
 	pair := j.callee(c).Signature().Results().Len() == 2
 	switch p := j.parents[c].(type) {
 	case *ast.ExprStmt:
-		j.boxes.dropped[p], j.boxes.tested[c] = c, true
+		j.boxes.tested[c] = true
 		return ""
 	case *ast.ReturnStmt:
 		return ""

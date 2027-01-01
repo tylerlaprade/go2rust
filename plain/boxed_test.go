@@ -28,7 +28,7 @@ func TestReturnedErrors(t *testing.T) {
 		"passed on beside its own":    {`func f(n int)(int,error){h,err:=half(n);if err!=nil{return h,err};return h+1,nil};func main(){f(1)}`, `let h = half(n)?;`},
 		"wrapped":                     {`func f(n int)error{if err:=check(n,"a");err!=nil{return fmt.Errorf("f: %w",err)};return nil};func main(){_=f(1)}`, `if let Err(err) = check(n, "a") { return Err(format!("f: {err}").into()); }`},
 		"wrapped as text":             {`func f(n int)error{if err:=check(n,"a");err!=nil{return fmt.Errorf("f: %s",err)};return nil};func main(){_=f(1)}`, `return Err(format!("f: {err}").into());`},
-		"dropped":                     {`func main(){check(1,"a")}`, `let _ = check(1, "a");`},
+		"dropped":                     {`func main(){check(1,"a")}`, `fn main() { check(1, "a"); }`},
 		"dropped by name":             {`func main(){_,_=half(1)}`, `let _ = half(1);`},
 		"only tested":                 {`func main(){if check(1,"a")!=nil{fmt.Println("bad")}}`, `if check(1, "a").is_err() {`},
 		"only tested for none":        {`func main(){fmt.Println(check(1,"a")==nil)}`, `check(1, "a").is_ok()`},

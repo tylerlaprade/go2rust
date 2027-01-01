@@ -170,9 +170,7 @@ func (e *writer) scanInput(c *ast.CallExpr) string {
 	}
 	call := "go_input::" + name + "(&mut [" + strings.Join(filled, ", ") + "])"
 	switch e.scanUse(c) {
-	case scanIgnored:
-		return "let _ = " + call
-	case scanTested:
+	case scanIgnored, scanTested:
 		return call
 	case scanKept:
 		e.failureType()

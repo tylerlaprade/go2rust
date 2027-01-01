@@ -198,10 +198,10 @@ func main(){
 func TestCreatedFiles(t *testing.T) {
 	made := `file,err:=os.Create("out");if err!=nil{fmt.Println(err);return};defer file.Close();`
 	for _, test := range []struct{ name, body, want string }{
-		{"a result nobody reads", made + `file.WriteString("a\n")`, `let _ = file.write_all(b"a\n");`},
+		{"a result nobody reads", made + `file.WriteString("a\n")`, `file.write_all(b"a\n");`},
 		{"a test without the error", made + `if _,err:=file.WriteString("a");err!=nil{fmt.Println("bad")}`, `if file.write_all(b"a").is_err() {`},
 		{"a printed error", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println(failed)}`, `if let Err(failed) = file`},
-		{"a removal nobody checks", `os.Remove("out");fmt.Println()`, `let _ = remove("out");`},
+		{"a removal nobody checks", `os.Remove("out");fmt.Println()`, `remove("out");`},
 		{"a removal", `if err:=os.Remove("out");err!=nil{fmt.Println(err)}`, `remove("out").map_err(|error| file_error("remove", "out", &error))`},
 		{"an error kept", made + `_,failed:=file.WriteString("a");fmt.Println();if failed!=nil{fmt.Println(failed)}`, ""},
 		{"an error read later", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println()};fmt.Println(failed)`, ""},

@@ -26,7 +26,7 @@ func main(){
 	if len(out.Helpers) != 0 {
 		t.Errorf("input is read by %v", out.Helpers)
 	}
-	for _, part := range []string{"let mut name = String::new();", "if let Err(err) = go_input::scan_line_like_go(&mut [&mut name]) {", "let mut n: usize = 0;", "let _ = go_input::scan_like_go(&mut [&mut n]);", "let _ = go_input::scan_line_like_go(&mut []);"} {
+	for _, part := range []string{"let mut name = String::new();", "if let Err(err) = go_input::scan_line_like_go(&mut [&mut name]) {", "let mut n: usize = 0;", "go_input::scan_like_go(&mut [&mut n]);", "go_input::scan_line_like_go(&mut []);"} {
 		if !strings.Contains(rust, part) {
 			t.Errorf("missing %q in %s", part, rust)
 		}
@@ -40,7 +40,7 @@ func main(){fmt.Println("press Enter");fmt.Scanln()}`))
 	if len(out.Refusals) != 0 {
 		t.Fatal(out.Refusals)
 	}
-	if !out.GoInput || len(out.Helpers) != 0 || !strings.Contains(out.Files[0].Rust, "let _ = go_input::scan_line_like_go(&mut []);") {
+	if !out.GoInput || len(out.Helpers) != 0 || !strings.Contains(out.Files[0].Rust, "go_input::scan_line_like_go(&mut []);") {
 		t.Errorf("go_input %t, helpers %v, %s", out.GoInput, out.Helpers, out.Files[0].Rust)
 	}
 }

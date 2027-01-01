@@ -99,3 +99,29 @@ func TestLargeUnsignedShift(t *testing.T) {
 		}
 	}
 }
+
+func TestImplicitDiscardsKeepWarnings(t *testing.T) {
+	for _, code := range []string{
+		`os.Remove("absent")`, `defer os.Remove("absent")`, `os.Mkdir("dir",0755)`,
+		`strconv.Atoi("bad")`, `fmt.Scanln()`, `var n int;fmt.Scan(&n)`,
+		`f,err:=os.Create("file");if err!=nil{return};defer f.Close();w:=bufio.NewWriter(f);w.WriteString("x");w.Flush()`,
+	} {
+		t.Run(code, func(t *testing.T) {
+			var imports string
+			for _, path := range []string{"bufio", "os", "strconv"} {
+				if strings.Contains(code, path+".") {
+					imports += "import " + fmt.Sprintf("%q", path) + ";"
+				}
+			}
+			out := Emit(checked(t, `package main;import "fmt";`+imports+"func main(){"+code+";fmt.Println(1)}"))
+			if len(out.Refusals) > 0 {
+				t.Fatal(out.Refusals)
+			}
+			rust := out.Files[0].Rust
+			if strings.Contains(rust, "let _ =") || strings.Contains(rust, "drop(remove(") {
+				t.Error(rust)
+			}
+		})
+	}
+	writes(t, `func main(){_,_=strconv.Atoi("bad");fmt.Println(1)}`, "let _ =")
+}

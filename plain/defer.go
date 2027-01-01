@@ -60,7 +60,7 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 			kept = append(kept, "let path = "+e.value(path)+";\n")
 			name = "&path"
 		}
-		call = "drop(remove(" + name + "))"
+		call = "{ remove(" + name + "); }"
 	} else {
 		for _, x := range d.Call.Args {
 			if e.TypesInfo.Types[x].Value == nil && is(e.typ(x), types.IsString) && e.holding(x).form == itself {
