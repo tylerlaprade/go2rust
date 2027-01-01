@@ -15,6 +15,11 @@ import (
 
 func checked(t *testing.T, sources ...string) *packages.Package {
 	t.Helper()
+	return checkedAs(t, "", sources...)
+}
+
+func checkedAs(t *testing.T, version string, sources ...string) *packages.Package {
+	t.Helper()
 	fs := token.NewFileSet()
 	var syntax []*ast.File
 	for i, source := range sources {
@@ -32,7 +37,7 @@ func checked(t *testing.T, sources ...string) *packages.Package {
 		Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{},
 		Selections: map[*ast.SelectorExpr]*types.Selection{}, Implicits: map[ast.Node]types.Object{}, Scopes: map[ast.Node]*types.Scope{}, FileVersions: map[*ast.File]string{},
 	}
-	conf := types.Config{Importer: importer.Default(), Sizes: types.SizesFor("gc", "amd64")}
+	conf := types.Config{Importer: importer.Default(), Sizes: types.SizesFor("gc", "amd64"), GoVersion: version}
 	pkg, err := conf.Check(syntax[0].Name.Name, fs, syntax, info)
 	if err != nil {
 		t.Fatal(err)

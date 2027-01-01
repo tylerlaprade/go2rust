@@ -405,6 +405,14 @@ func TestAProgramIsPlainOnEverySystemOrNone(t *testing.T) {
 	}
 }
 
+func TestPlainNumbersSeededBeforeGo124(t *testing.T) {
+	src := writeModule(t, map[string]string{
+		"go.mod":  "module example.org/seeded\n\ngo 1.21\n",
+		"main.go": "package main\n\nimport (\n\t\"fmt\"\n\t\"math/rand\"\n\t\"time\"\n)\n\nfunc main() {\n\trand.Seed(time.Now().UnixNano())\n\tn := rand.Intn(6)\n\tfmt.Println(n >= 0, n < 6)\n}\n",
+	})
+	comparePlain(t, map[string]string{"seeded": src}, []plainInput{{}}, "dev")
+}
+
 func TestAProgramWithGoTestsKeepsTheLibraryAndTheTests(t *testing.T) {
 	src := writeModule(t, map[string]string{
 		"go.mod":       "module example.org/tested\n\ngo 1.27\n",

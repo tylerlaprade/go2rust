@@ -84,6 +84,10 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.inputRead(c)
 	case "os.Open":
 		j.openResult(c)
+	case "math/rand.New":
+		j.unusedGenerator(c)
+	case "math/rand.Seed":
+		j.seedsSharedNumbers(c)
 	case "bufio.NewScanner":
 		handle := j.object(c.Args[0])
 		used, ok := j.files[handle]

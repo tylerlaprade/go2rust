@@ -25,6 +25,7 @@ var libraryPaths = map[string]string{
 	"Rc":         "std::rc::Rc",
 	"Result":     "std::result::Result",
 	"String":     "std::string::String",
+	"UNIX_EPOCH": "std::time::UNIX_EPOCH",
 	"Vec":        "std::vec::Vec",
 	"sleep":      "std::thread::sleep",
 }
