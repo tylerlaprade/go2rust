@@ -283,8 +283,7 @@ func (e *writer) expr(x ast.Expr) string {
 		return e.fields(e.base(v.X), sel.Recv(), sel.Index())
 	case *ast.CompositeLit:
 		if e.sharedPointer(tv.Type) {
-			e.uses("Rc")
-			return "Rc::new(" + e.composite(v) + ")"
+			return e.newShared(e.composite(v))
 		}
 		return e.composite(v)
 	case *ast.CallExpr:
@@ -481,6 +480,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 			}
 			val := e.value(expr)
 			if value != nil {
+				e.uses("Mutex")
 				val = "Mutex::new(" + val + ")"
 			} else if e.record(t) {
 				val = e.cell(field, val)

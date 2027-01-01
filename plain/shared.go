@@ -300,6 +300,11 @@ func (e *writer) uses(names ...string) {
 	}
 }
 
+func (e *writer) newShared(value string) string {
+	e.uses("Rc")
+	return "Rc::new(" + value + ")"
+}
+
 func (e *writer) sharingImports() []string {
 	var cells, uses []string
 	for _, name := range []string{"Cell", "RefCell"} {
@@ -407,17 +412,16 @@ func (e *writer) newPointer(x *ast.UnaryExpr) string {
 	if e.pointsInside(e.goal[x]) {
 		return "&" + e.expr(x.X)
 	}
-	e.uses("Rc")
 	if _, literal := ast.Unparen(x.X).(*ast.CompositeLit); literal {
-		return "Rc::new(" + e.expr(x.X) + ")"
+		return e.newShared(e.expr(x.X))
 	}
 	if !e.handed[x] || e.owners[e.object(x.X)] {
 		return e.base(x.X) + ".clone()"
 	}
 	if e.holding(x.X).form == itself {
-		return "Rc::new(" + e.expr(x.X) + ")"
+		return e.newShared(e.expr(x.X))
 	}
-	return "Rc::new(" + e.value(x.X) + ")"
+	return e.newShared(e.value(x.X))
 }
 
 func (e *writer) handsBack(x ast.Expr) string {

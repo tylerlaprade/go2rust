@@ -75,7 +75,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 	}
 	for i, x := range left {
 		if e.shared(e.TypesInfo.ObjectOf(x.(*ast.Ident))) {
-			values[i] = "Rc::new(" + values[i] + ")"
+			values[i] = e.newShared(values[i])
 		}
 	}
 	if len(left) == 2 && names[0] == "_" && len(right) == 1 {

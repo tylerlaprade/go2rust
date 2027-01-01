@@ -643,6 +643,10 @@ func (j *judge) expression(e ast.Expr) {
 		switch o.(type) {
 		case *types.PkgName, *types.Label:
 			return
+		case *types.TypeName:
+			if tv.Type == nil && j.TypesInfo.Uses[id] != nil {
+				return
+			}
 		}
 		tv.Type = o.Type()
 	}
