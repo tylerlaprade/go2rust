@@ -80,6 +80,7 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 	if len(p.OtherFiles)+len(p.EmbedFiles)+len(p.EmbedPatterns) > 0 {
 		j.no(p.Syntax[0], "a file that isn't Go is built in")
 	}
+	j.gatherArguments()
 	j.separateNames()
 	j.separateErrors()
 	j.planRecords()

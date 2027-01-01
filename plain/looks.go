@@ -166,7 +166,7 @@ func (j *judge) written(place ast.Expr) bool {
 
 func (j *judge) parameter(c *ast.CallExpr, x ast.Expr) *types.Var {
 	fn := j.callee(c)
-	if fn == nil || fn.Pkg() == nil || fn.Pkg() != j.Types && j.local[fn.Pkg().Path()] == "" {
+	if !j.ownFunction(fn) {
 		return nil
 	}
 	i := slices.Index(c.Args, x)
