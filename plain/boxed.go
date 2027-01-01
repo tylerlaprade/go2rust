@@ -18,6 +18,8 @@ type boxPlan struct {
 	words     map[*ast.CallExpr]*ast.Ident
 	errors    map[types.Object]bool
 	unread    map[ast.Node]bool
+	tested    map[*ast.CallExpr]bool
+	numbers   bool
 	against   []Refusal
 }
 
@@ -32,7 +34,7 @@ type boxCheck struct {
 }
 
 func newBoxPlan() boxPlan {
-	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, unread: map[ast.Node]bool{}}
+	return boxPlan{functions: map[*types.Func]bool{}, checks: map[ast.Stmt]boxCheck{}, dropped: map[ast.Stmt]*ast.CallExpr{}, made: map[*ast.CallExpr]bool{}, words: map[*ast.CallExpr]*ast.Ident{}, errors: map[types.Object]bool{}, unread: map[ast.Node]bool{}, tested: map[*ast.CallExpr]bool{}}
 }
 
 func planBoxes(judges []*judge) {
@@ -45,8 +47,9 @@ func planBoxes(judges []*judge) {
 				plan.functions[fn] = true
 			}
 		}
+		plan.numbers = plan.numbers || j.readsNumbers()
 	}
-	if len(plan.functions) == 0 {
+	if len(plan.functions) == 0 && !plan.numbers {
 		return
 	}
 	for _, j := range judges {
@@ -86,7 +89,22 @@ func (j *judge) notBoxed(at ast.Node, why string) {
 
 func (j *judge) boxed(x ast.Expr) bool {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	return ok && j.boxes.functions[j.callee(c)]
+	return ok && (j.boxes.functions[j.callee(c)] || j.boxes.numbers && j.functionName(c) == "strconv.Atoi")
+}
+
+func (j *judge) readsNumbers() bool {
+	return slices.ContainsFunc(j.Syntax, func(f *ast.File) bool {
+		for n := range ast.Preorder(f) {
+			if c, ok := n.(*ast.CallExpr); ok && j.functionName(c) == "strconv.Atoi" {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+func (j *judge) onlyTested(c *ast.CallExpr) bool {
+	return j.parsed[c] || j.boxes.tested[c]
 }
 
 func (j *judge) boxCalls() {
@@ -121,7 +139,7 @@ func (j *judge) boxCall(c *ast.CallExpr) string {
 	pair := j.callee(c).Signature().Results().Len() == 2
 	switch p := j.parents[c].(type) {
 	case *ast.ExprStmt:
-		j.boxes.dropped[p] = c
+		j.boxes.dropped[p], j.boxes.tested[c] = c, true
 		return ""
 	case *ast.ReturnStmt:
 		return ""
@@ -131,7 +149,7 @@ func (j *judge) boxCall(c *ast.CallExpr) string {
 		}
 	case *ast.AssignStmt:
 		if !slices.ContainsFunc(p.Lhs, func(x ast.Expr) bool { return !isBlank(x) }) {
-			j.boxes.dropped[p] = c
+			j.boxes.dropped[p], j.boxes.tested[c] = c, true
 			return ""
 		}
 		return j.boxSet(c, p, pair)
@@ -183,9 +201,7 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 	if !check.failFirst {
 		check.fail, check.okay = check.okay, check.fail
 	}
-	if next && check.value != nil && (!check.failFirst || check.okay != nil || !j.endsPath(check.test.Body)) {
-		return "the value beside an error is read after a check that doesn't leave"
-	}
+	leaves := check.failFirst && check.okay == nil && j.endsPath(check.test.Body)
 	for n := range ast.Preorder(scope) {
 		id, ok := n.(*ast.Ident)
 		if !ok || j.TypesInfo.Uses[id] == nil {
@@ -205,6 +221,9 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 			}
 			check.told = true
 		case check.value:
+			if !leaves && id.Pos() >= check.test.End() {
+				return "the value beside an error is read after a check that doesn't leave"
+			}
 			if failed && !j.returnedBesideError(id) {
 				return "a value returned with an error is read"
 			}
@@ -212,7 +231,7 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 		}
 	}
 	check.passes = check.okay == nil && j.passesOn(check.test.Body, err)
-	j.boxes.errors[err] = true
+	j.boxes.errors[err], j.boxes.tested[c] = true, !check.told
 	if next {
 		j.boxes.checks[set] = check
 	} else {

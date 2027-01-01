@@ -116,7 +116,7 @@ func (j *judge) planTyped() {
 				todo = append(todo, p)
 				continue
 			case "strconv.Atoi":
-				if j.parsed[p] {
+				if j.onlyTested(p) {
 					continue
 				}
 			case "strings.Contains", "strings.HasPrefix", "strings.HasSuffix":

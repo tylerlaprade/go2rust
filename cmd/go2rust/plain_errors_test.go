@@ -58,6 +58,8 @@ var valueReads = []string{
 	`if v, err := PASS(n, name); err != nil { fmt.Println(err) } else { fmt.Println(v) }`,
 	`if v, err := PASS(n, name); err == nil { fmt.Println(v) }`,
 	`if _, err := PASS(n, name); err != nil { fmt.Println(err.Error() + "!") }`,
+	`v, err := PASS(n, name); if err != nil { fmt.Println(err) } else { fmt.Println(v) }; fmt.Println("after")`,
+	`v, err := PASS(n, name); if err == nil { fmt.Println(v) }; fmt.Println("after")`,
 	`PASS(n, name); _, _ = PASS(n, name)`,
 }
 

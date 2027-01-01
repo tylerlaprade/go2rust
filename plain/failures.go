@@ -38,7 +38,7 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 	}
 	switch f.Pkg().Path() + "." + f.Name() {
 	case "strconv.Atoi":
-		if !j.parsed[c] && !j.stringsOf(c.Args[0]).known(plainQuoted) {
+		if !j.onlyTested(c) && !j.stringsOf(c.Args[0]).known(plainQuoted) {
 			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")
 		}
 	case "fmt.Errorf":
@@ -176,8 +176,12 @@ func (e *writer) sentinelFunc(name, message string) string {
 }
 
 func (e *writer) parseInt(c *ast.CallExpr) string {
-	if e.parsed[c] {
+	if e.onlyTested(c) {
 		return e.expr(c.Args[0]) + ".parse::<isize>()"
+	}
+	if e.boxes.numbers {
+		e.helpers["atoi"] = boxedAtoi
+		return "atoi(" + e.ref(c.Args[0]) + ")"
 	}
 	e.failureType()
 	e.helpers["context"] = contextError
