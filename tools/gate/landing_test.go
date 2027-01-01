@@ -354,6 +354,7 @@ func TestAYesFollowsTheSameChange(t *testing.T) {
 	}{
 		{"nothing to ask", master, same, "code", "success", "1", "", "", "success", "success", "Passed", ""},
 		{"documents", master, same, "docs", "skipped", "1", "", "", "failure", "success", "Passed", ""},
+		{"its files may not land together", master, same, "", "skipped", "1", "", "", "success", "failure", "Refused", ""},
 		{"a part refused it", master, same, "code", "failure", "1", "true", larger, "success", "failure", "Refused", ""},
 		{"it grew", master, same, "code", "success", "1", "true", "", "success", "pending", larger, ""},
 		{"it changes the gate", master, same, "judge", "success", "1", "", "", "failure", "pending", changes, ""},
@@ -412,11 +413,15 @@ esac
 			if err := os.Chmod(filepath.Join(bin, "gh"), 0o755); err != nil {
 				t.Fatal(err)
 			}
+			plan := "success"
+			if test.scope == "" {
+				plan = "failure"
+			}
 			cmd := exec.Command("bash", verdict, test.commit)
 			cmd.Dir = checkout
 			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "BIN="+bin, "RED="+test.red, "COMMIT="+test.commit,
 				"GITHUB_REPOSITORY=o/r", "GITHUB_EVENT_NAME=workflow_dispatch", "GITHUB_RUN_ATTEMPT="+test.attempt, "GITHUB_RUN_ID=1", "GITHUB_SERVER_URL=url", "GITHUB_STEP_SUMMARY="+filepath.Join(bin, "summary"),
-				"POST=true", "PLAN=success", "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
+				"POST=true", "PLAN="+plan, "SCOPE="+test.scope, "RESULT="+test.result, "REUSED=", "LARGER="+test.grew)
 			log, err := cmd.CombinedOutput()
 			if passes := test.state == "success" || test.state == "pending"; (err == nil) != passes {
 				t.Errorf("it passes should be %t: %v, %s", passes, err, log)

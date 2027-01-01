@@ -32,7 +32,7 @@ earlier_yes() {
     done <<<"$approvals"
 }
 
-case "${PLAN:?}/${SCOPE:?}/${RESULT:?}/${REUSED-}" in
+case "${PLAN:?}/${SCOPE-}/${RESULT:?}/${REUSED-}" in
     success/docs/skipped/ | success/code/success/ | success/judge/success/ | success/code/skipped/true | success/judge/skipped/true)
         passed=true state=success description=Passed
         ;;
