@@ -82,6 +82,7 @@ func inspectProgram(p *packages.Package, local map[string]string, underscores ma
 	}
 	j.separateNames()
 	j.separateErrors()
+	j.textBuilders()
 	j.planRecords()
 	j.planLoans()
 	j.planSlices()
