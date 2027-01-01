@@ -593,6 +593,13 @@ func representable(c *types.Const) bool {
 	return true
 }
 
+func readOnly(t types.Type, written string) string {
+	if borrowedList(t) != nil {
+		return "&[" + strings.TrimSuffix(strings.TrimPrefix(written, "Vec<"), ">") + "]"
+	}
+	return "&" + written
+}
+
 func (e *writer) function(d *ast.FuncDecl) string {
 	sig := e.fn.Sig
 	var args, results, locals []string
@@ -617,6 +624,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		}
 		if e.lentPointer(v.Type()) {
 			typ = e.reference(v) + typ
+			if c := pointedCollection(v.Type()); c != nil && !e.mutable[v] {
+				typ = readOnly(c, e.rust(c))
+			}
 		} else if e.lendsShared(v) {
 			typ = "&" + e.rust(v.Type().(*types.Pointer).Elem())
 			if e.mayBeNil(v) {
@@ -630,9 +640,9 @@ func (e *writer) function(d *ast.FuncDecl) string {
 		} else if e.dimensions[v] {
 			typ = "usize"
 		} else if list := borrowedList(v.Type()); list != nil {
-			typ = "&[" + strings.TrimSuffix(strings.TrimPrefix(typ, "Vec<"), ">") + "]"
+			typ = readOnly(list, typ)
 		} else if _, ok := types.Unalias(v.Type()).(*types.Map); ok {
-			typ = "&" + typ
+			typ = readOnly(v.Type(), typ)
 		}
 		args = append(args, name+": "+typ)
 	}

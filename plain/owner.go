@@ -154,7 +154,7 @@ func unnamed(t types.Type) bool {
 
 func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	owner, ok := at.X.(*ast.Ident)
-	held := j.heldList(at.X)
+	held := j.heldList(at.X) || j.lentWhole(at.X)
 	if !held && (!ok || !unnamed(j.TypesInfo.TypeOf(owner))) {
 		j.no(place, "a list or map is changed that no variable holds")
 		return
@@ -163,6 +163,12 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 		set, ok := j.parents[place].(*ast.AssignStmt)
 		if !ok || !j.grows(set) && !j.shrinks(set) && !j.replaces(set) {
 			j.no(at, "a row is replaced by a list that could be shared")
+		}
+	}
+	if j.isMap(at.X) {
+		j.updatedAtKey(place, at)
+		if held {
+			return
 		}
 	}
 	if held {
@@ -175,7 +181,10 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
 	}
-	if set, ok := j.parents[place].(*ast.AssignStmt); j.isMap(owner) && (!ok || set.Tok != token.ASSIGN) {
+}
+
+func (j *judge) updatedAtKey(place ast.Expr, at *ast.IndexExpr) {
+	if set, ok := j.parents[place].(*ast.AssignStmt); !ok || set.Tok != token.ASSIGN {
 		for n := range ast.Preorder(at.Index) {
 			if c, ok := n.(*ast.CallExpr); ok && j.TypesInfo.Types[c.Fun].IsType() {
 				continue

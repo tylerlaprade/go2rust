@@ -173,12 +173,20 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 		return e.fields(base, sel.Recv(), sel.Index()), ""
 	case *ast.StarExpr:
 		place := e.whole(v.X)
+		if e.lentWhole(v) && e.holding(v).form == reference {
+			return "*" + place, ""
+		}
 		if inner, star := strings.CutPrefix(place, "(*"); star {
 			return "*" + strings.TrimSuffix(inner, ")"), ""
 		}
 		return place, ""
 	case *ast.IndexExpr:
-		base, _ := e.destination(v.X, pre)
+		var base string
+		if e.lentWhole(v.X) {
+			base = e.expr(v.X)
+		} else {
+			base, _ = e.destination(v.X, pre)
+		}
 		if e.isMap(v.X) {
 			key := e.temp("key")
 			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index))

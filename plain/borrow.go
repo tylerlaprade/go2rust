@@ -94,7 +94,7 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 			args[i] = e.lend(c, x)
 		case !e.lends(c, x):
 			args[i] = e.value(x)
-		case e.loans[e.object(x)]:
+		case e.loans[e.object(x)] || e.lentWhole(x) && e.holding(x).form == reference:
 			args[i] = e.expr(x)
 		case e.view(x):
 			args[i] = "&" + e.expr(x) + ".iter().map(std::cell::Cell::get).collect::<Vec<_>>()"
@@ -111,7 +111,7 @@ func (j *judge) returnsList(x ast.Expr) bool {
 		return false
 	}
 	fn := j.callee(c)
-	return fn != nil && fn.Pkg() != nil && (fn.Pkg() == j.Types || j.local[fn.Pkg().Path()] != "") && borrowedList(j.TypesInfo.TypeOf(c)) != nil
+	return fn != nil && fn.Pkg() != nil && (fn.Pkg() == j.Types || j.local[fn.Pkg().Path()] != "") && borrowedCollection(j.TypesInfo.TypeOf(c))
 }
 
 func (j *judge) rangeTail(v *ast.SliceExpr) bool {

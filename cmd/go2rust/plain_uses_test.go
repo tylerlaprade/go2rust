@@ -241,11 +241,22 @@ var textUses = []heldUse{
 }
 
 var listParts = map[string]string{
-	"shelf": "type shelf struct{ all []string }",
-	"count": "func count(all []string) int { return len(all) }",
-	"mark":  "func mark(all []string) { all[0] = \"m\" }",
-	"same":  "func same(all []string) []string { return all }",
-	"list":  "func list() []string { return []string{\"a\", \"b\"} }",
+	"named":   "func named(n int) string { if n > 2 { return \"c\" }; return \"b\" }",
+	"shelf":   "type shelf struct{ all []string }",
+	"count":   "func count(all []string) int { return len(all) }",
+	"mark":    "func mark(all []string) { all[0] = \"m\" }",
+	"same":    "func same(all []string) []string { return all }",
+	"list":    "func list() []string { return []string{\"a\", \"b\"} }",
+	"counted": "func counted(all *[]string) int { n := 0; for _, s := range *all { n += len(s) }; return n + len(*all) }",
+	"grown":   "func grown(all *[]string) int { *all = append(*all, \"g\"); return len(*all) }",
+	"renewed": "func renewed(all *[]string) { *all = []string{\"r\"} }",
+	"ignored": "func ignored(all *[]string) int { return 4 }",
+	"onward":  "func onward(all *[]string) int { return grown(all) + counted(all) + count(*all) }",
+	"both":    "func both(a, b *[]string) { *a = append(*a, (*b)[0]) }",
+	"beside":  "func beside(all *[]string, same []string) int { *all = append(*all, \"q\"); return len(same) }",
+	"written": "func written(all *[]string, same []string) string { (*all)[0] = \"w\"; return same[0] }",
+	"matched": "func matched(all *[]string, same []string) bool { return len(*all) == len(same) }",
+	"at":      "func at(all *[]string, n int, s string) { (*all)[n] = s }",
 }
 
 var listHolders = []holder{
@@ -259,6 +270,70 @@ var listHolders = []holder{
 	{"loop row", "func main() {\n\trows := [][]string{{\"a\", \"b\"}}\n\tfor _, row := range rows {\n\t\tBODY\n\t}\n\tfmt.Println(len(rows[0]), rows[0][0])\n}", "", "row", ""},
 	{"list in a map", "func main() {\n\tall := map[string][]string{\"k\": {\"a\", \"b\"}}\n\tBODY\n\tfmt.Println(len(all[\"k\"]), all[\"k\"][0])\n}", "", "all[\"k\"]", ""},
 	{"array", "func main() {\n\tall := [2]string{\"a\", \"b\"}\n\tBODY\n\tfmt.Println(len(all), all[0])\n}", "", "all", ""},
+	{"list behind a pointer", "func use(all *[]string) {\n\tBODY\n}\n\nfunc main() {\n\tall := []string{\"a\", \"b\"}\n\tuse(&all)\n\tfmt.Println(len(all), all[0])\n}", "", "(*all)", ""},
+	{"list field behind a pointer", "func use(all *[]string) {\n\tBODY\n}\n\nfunc main() {\n\th := shelf{[]string{\"a\", \"b\"}}\n\tuse(&h.all)\n\tfmt.Println(len(h.all), h.all[0])\n}", "", "(*all)", ""},
+	{"row behind a pointer", "func use(rows *[][]string) {\n\tBODY\n}\n\nfunc main() {\n\trows := [][]string{{\"a\", \"b\"}}\n\tuse(&rows)\n\tfmt.Println(len(rows[0]), rows[0][0])\n}", "", "(*rows)[0]", ""},
+}
+
+var mapParts = map[string]string{
+	"named":   "func named(n int) string { if n > 2 { return \"c\" }; return \"b\" }",
+	"shelf":   "type shelf struct{ all map[string]int }",
+	"count":   "func count(all map[string]int) int { return len(all) }",
+	"mark":    "func mark(all map[string]int) { all[\"a\"] = 9 }",
+	"same":    "func same(all map[string]int) map[string]int { return all }",
+	"table":   "func table() map[string]int { return map[string]int{\"a\": 1, \"b\": 2} }",
+	"counted": "func counted(all *map[string]int) int { return len(*all) + (*all)[\"a\"] }",
+	"grown":   "func grown(all *map[string]int) int { (*all)[\"g\"] = len(*all); return len(*all) }",
+	"renewed": "func renewed(all *map[string]int) { *all = map[string]int{\"a\": 7} }",
+	"beside":  "func beside(all *map[string]int, same map[string]int) int { (*all)[\"q\"] = 1; return len(same) }",
+	"both":    "func both(a, b *map[string]int) { (*a)[\"b\"] = (*b)[\"a\"] }",
+	"ignored": "func ignored(all *map[string]int) int { return 4 }",
+	"onward":  "func onward(all *map[string]int) int { return grown(all) + counted(all) }",
+}
+
+var mapHolders = []holder{
+	{"map local", "func main() {\n\tall := map[string]int{\"a\": 1, \"b\": 2}\n\tBODY\n\tfmt.Println(len(all), all[\"a\"])\n}", "", "all", ""},
+	{"map from a call", "func main() {\n\tall := table()\n\tBODY\n\tfmt.Println(len(all), all[\"a\"])\n}", "", "all", ""},
+	{"map returned after filling", "func filled() map[string]int {\n\tall := make(map[string]int)\n\tBODY\n\treturn all\n}\n\nfunc main() {\n\tall := filled()\n\tfmt.Println(len(all), all[\"a\"])\n}", "", "all", ""},
+	{"map parameter", "func use(all map[string]int) {\n\tBODY\n}\n\nfunc main() {\n\tall := map[string]int{\"a\": 1, \"b\": 2}\n\tuse(all)\n\tfmt.Println(len(all), all[\"a\"])\n}", "", "all", ""},
+	{"map behind a pointer", "func use(all *map[string]int) {\n\tBODY\n}\n\nfunc main() {\n\tall := map[string]int{\"a\": 1, \"b\": 2}\n\tuse(&all)\n\tfmt.Println(len(all), all[\"a\"])\n}", "", "(*all)", ""},
+	{"map in a record", "func main() {\n\th := shelf{map[string]int{\"a\": 1, \"b\": 2}}\n\tBODY\n\tfmt.Println(len(h.all), h.all[\"a\"])\n}", "", "h.all", ""},
+}
+
+var mapUses = []heldUse{
+	{"read", `fmt.Println(VALUE["a"], VALUE["none"], len(VALUE))`},
+	{"read and test", `if n, ok := VALUE["a"]; ok { fmt.Println(n) }; _, ok := VALUE["none"]; fmt.Println(ok)`},
+	{"set", `VALUE["c"] = 3; fmt.Println(VALUE["c"])`},
+	{"add to an item", `VALUE["a"]++; VALUE["z"] += 2; fmt.Println(VALUE["a"], VALUE["z"])`},
+	{"set from another item", `VALUE["a"] = VALUE["b"] + 5`},
+	{"set at its own length", `VALUE[named(len(VALUE))] = len(VALUE); fmt.Println(VALUE["b"], VALUE["c"])`},
+	{"delete", `delete(VALUE, "a"); delete(VALUE, "none"); fmt.Println(len(VALUE))`},
+	{"total", `n := 0; for _, x := range VALUE { n += x }; fmt.Println(n)`},
+	{"weigh", `n := 0; for k, x := range VALUE { n += len(k) * x }; fmt.Println(n)`},
+	{"change, then weigh", `VALUE["c"] = 3; n := 0; for k, x := range VALUE { n += len(k) * x }; fmt.Println(n)`},
+	{"loop over and change", `for k := range VALUE { VALUE[k] = 5 }; fmt.Println(VALUE["a"])`},
+	{"pass to read", `fmt.Println(count(VALUE))`},
+	{"pass to change", `mark(VALUE)`},
+	{"pass and return", `fmt.Println(len(same(VALUE)))`},
+	{"share", `c := VALUE; c["q"] = 1; fmt.Println(len(c), len(VALUE))`},
+	{"test for nil", `fmt.Println(VALUE == nil)`},
+	{"set to nil", `VALUE = nil; fmt.Println(len(VALUE))`},
+	{"set to another", `VALUE = table(); fmt.Println(VALUE["b"])`},
+	{"lend to read", `fmt.Println(counted(&VALUE), ignored(&VALUE))`},
+	{"lend to change", `fmt.Println(grown(&VALUE)); fmt.Println(VALUE["g"])`},
+	{"lend to replace", `renewed(&VALUE); fmt.Println(len(VALUE))`},
+	{"lend onward", `fmt.Println(onward(&VALUE))`},
+	{"lend twice at once", `both(&VALUE, &VALUE); fmt.Println(VALUE["b"])`},
+	{"lend nothing", `fmt.Println(ignored(nil))`},
+	{"lend nothing and read it", `fmt.Println(counted(nil))`},
+	{"lend inside a closure", `f := func() int { return grown(&VALUE) }; fmt.Println(f(), len(VALUE))`},
+	{"lend to a deferred call", `defer grown(&VALUE); fmt.Println(len(VALUE))`},
+	{"lend beside itself", `fmt.Println(beside(&VALUE, VALUE), len(VALUE))`},
+	{"lend beside a read", `fmt.Println(VALUE["g"], grown(&VALUE), VALUE["g"])`},
+	{"set from a call it is lent to", `VALUE["x"] = grown(&VALUE); fmt.Println(VALUE["x"], len(VALUE))`},
+	{"add from a call it is lent to", `VALUE["g"] += grown(&VALUE); fmt.Println(VALUE["g"])`},
+	{"lend inside its own loop", `for range VALUE { grown(&VALUE) }; fmt.Println(len(VALUE))`},
+	{"keep its address", `p := &VALUE; (*p)["y"] = 1; fmt.Println(len(VALUE))`},
 }
 
 var listUses = []heldUse{
@@ -283,6 +358,25 @@ var listUses = []heldUse{
 	{"copy an item, then change it", `x := VALUE[0]; VALUE[0] = "w"; fmt.Println(x)`},
 	{"compare an item", `fmt.Println(VALUE[0] == "a", VALUE[0] != VALUE[1])`},
 	{"switch on an item", `switch VALUE[1] { case "b": fmt.Println("yes"); default: fmt.Println("no") }`},
+	{"lend to read", `fmt.Println(counted(&VALUE), ignored(&VALUE))`},
+	{"lend to change", `fmt.Println(grown(&VALUE)); fmt.Println(VALUE[len(VALUE)-1])`},
+	{"lend to replace", `renewed(&VALUE); fmt.Println(VALUE[0])`},
+	{"lend onward", `fmt.Println(onward(&VALUE))`},
+	{"lend twice at once", `both(&VALUE, &VALUE); fmt.Println(len(VALUE))`},
+	{"lend nothing", `fmt.Println(ignored(nil))`},
+	{"lend nothing and read it", `fmt.Println(counted(nil))`},
+	{"lend inside a closure", `f := func() int { return grown(&VALUE) }; fmt.Println(f(), len(VALUE))`},
+	{"lend to a deferred call", `defer grown(&VALUE); fmt.Println(len(VALUE))`},
+	{"lend beside itself", `fmt.Println(beside(&VALUE, VALUE), len(VALUE))`},
+	{"lend to write beside itself", `fmt.Println(written(&VALUE, VALUE), VALUE[0])`},
+	{"lend to read beside itself", `fmt.Println(matched(&VALUE, VALUE))`},
+	{"lend with its own length and item", `at(&VALUE, len(VALUE)-1, VALUE[0]); fmt.Println(VALUE[1])`},
+	{"lend beside a read", `fmt.Println(len(VALUE), grown(&VALUE), len(VALUE))`},
+	{"lend inside its own loop", `for i, x := range VALUE { fmt.Println(i, x, grown(&VALUE)) }`},
+	{"set an item from a call it is lent to", `VALUE[len(VALUE)-1] = named(grown(&VALUE)); fmt.Println(VALUE[1], VALUE[2])`},
+	{"append what a call it is lent to returns", `VALUE = append(VALUE, named(grown(&VALUE))); fmt.Println(len(VALUE))`},
+	{"take off the last item", `VALUE = VALUE[:len(VALUE)-1]; fmt.Println(len(VALUE))`},
+	{"keep its address", `p := &VALUE; *p = append(*p, "y"); fmt.Println(len(VALUE))`},
 }
 
 var toldPrograms = map[string]string{
@@ -349,6 +443,11 @@ func heldCases() []heldCase {
 	for _, h := range listHolders {
 		for _, use := range listUses {
 			add(h.name, "list: "+use.name, fill(h, use), listParts)
+		}
+	}
+	for _, h := range mapHolders {
+		for _, use := range mapUses {
+			add(h.name, "map: "+use.name, fill(h, use), mapParts)
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(toldPrograms)) {

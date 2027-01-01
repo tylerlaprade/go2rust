@@ -245,7 +245,7 @@ func (e *writer) changeable(v types.Object) string {
 
 func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	place := pointee(x)
-	if e.holding(place).form == reference {
+	if e.holding(place).form == reference || e.loans[e.object(place)] {
 		return e.expr(place)
 	}
 	return e.reference(to) + e.expr(place)
@@ -253,7 +253,7 @@ func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 
 func (e *writer) whole(p ast.Expr) string {
 	place := pointee(p)
-	if e.holding(place).form == reference {
+	if e.holding(place).form == reference && !e.lentCollection(e.typ(p)) {
 		return "(*" + e.expr(place) + ")"
 	}
 	return e.expr(place)

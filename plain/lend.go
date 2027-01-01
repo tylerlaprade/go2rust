@@ -7,13 +7,14 @@ import (
 	"slices"
 
 	"golang.org/x/tools/go/packages"
+	"golang.org/x/tools/go/types/typeutil"
 )
 
 type lending struct {
 	borrowing, mutable, kept map[*types.Var]bool
 	lent                     map[*types.Var]bool
 	owning, fixed            map[*types.Func]bool
-	whole                    map[*types.Named]bool
+	whole                    typeutil.Map
 }
 
 type lender struct {
@@ -42,7 +43,7 @@ type pointerUse struct {
 
 func planLending(pkgs []*packages.Package) *lender {
 	l := &lender{
-		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}, whole: map[*types.Named]bool{}},
+		lending: &lending{borrowing: map[*types.Var]bool{}, mutable: map[*types.Var]bool{}, kept: map[*types.Var]bool{}, owning: map[*types.Func]bool{}},
 		local:   map[*types.Package]bool{}, info: map[*types.Package]*types.Info{}, parents: map[ast.Node]ast.Node{},
 		uses: map[*types.Var][]*ast.Ident{}, returns: map[*types.Func][]*ast.ReturnStmt{}, starts: map[*types.Var]ast.Expr{}, within: map[*ast.ReturnStmt]*types.Func{},
 	}
@@ -71,7 +72,35 @@ func pointedRecord(t types.Type) *types.Named {
 	return n
 }
 
-func (l *lending) lentPointer(t types.Type) bool { return l.whole[pointedRecord(t)] }
+func pointedCollection(t types.Type) types.Type {
+	if t == nil {
+		return nil
+	}
+	p, ok := types.Unalias(t).(*types.Pointer)
+	if !ok || !borrowedCollection(p.Elem()) {
+		return nil
+	}
+	inner := p.Elem().Underlying().(interface{ Elem() types.Type }).Elem()
+	if row := borrowedList(inner); row != nil {
+		inner = row.Elem()
+	}
+	if !sharesNothing(inner) {
+		return nil
+	}
+	return types.Unalias(p.Elem())
+}
+
+func (l *lending) lentPointer(t types.Type) bool {
+	if n := pointedRecord(t); n != nil {
+		return l.whole.At(n) != nil
+	}
+	return l.lentCollection(t)
+}
+
+func (l *lending) lentCollection(t types.Type) bool {
+	c := pointedCollection(t)
+	return c != nil && l.whole.At(c) != nil
+}
 
 func (l *lender) recordPointer(t types.Type) bool {
 	n := pointedRecord(t)
@@ -104,7 +133,7 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 				l.borrowing[recv] = true
 			}
 			for param := range sig.Params().Variables() {
-				if l.recordPointer(param.Type()) && !sig.Variadic() {
+				if (l.recordPointer(param.Type()) || pointedCollection(param.Type()) != nil) && !sig.Variadic() {
 					l.borrowing[param] = true
 				}
 			}
@@ -272,16 +301,21 @@ func (l *lender) returnsWhole(x ast.Expr) bool {
 }
 
 func (l *lender) judgeTypes(pkgs []*packages.Package) {
-	shared := map[*types.Named]bool{}
+	var shared typeutil.Map
 	see := func(t types.Type, fine bool) {
+		to := pointedCollection(t)
 		if l.recordPointer(t) {
-			n := pointedRecord(t)
-			l.whole[n] = true
-			shared[n] = shared[n] || !fine
+			to = pointedRecord(t)
+		}
+		if to != nil {
+			l.whole.Set(to, true)
+			if !fine {
+				shared.Set(to, true)
+			}
 			return
 		}
 		for _, n := range l.inside(t) {
-			shared[n] = true
+			shared.Set(n, true)
 		}
 	}
 	for _, p := range pkgs {
@@ -320,18 +354,17 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 			}
 		}
 	}
-	for n := range shared {
-		if shared[n] {
-			delete(l.whole, n)
-		}
-	}
+	shared.Iterate(func(t types.Type, _ any) { l.whole.Delete(t) })
 }
 
-func (l *lender) inside(t types.Type) []*types.Named {
+func (l *lender) inside(t types.Type) []types.Type {
 	switch v := types.Unalias(t).(type) {
 	case *types.Pointer:
 		if l.recordPointer(v) {
-			return []*types.Named{pointedRecord(v)}
+			return []types.Type{pointedRecord(v)}
+		}
+		if to := pointedCollection(v); to != nil {
+			return []types.Type{to}
 		}
 		return l.inside(v.Elem())
 	case *types.Slice:
@@ -343,7 +376,7 @@ func (l *lender) inside(t types.Type) []*types.Named {
 	case *types.Map:
 		return append(l.inside(v.Key()), l.inside(v.Elem())...)
 	case *types.Named:
-		var all []*types.Named
+		var all []types.Type
 		for arg := range v.TypeArgs().Types() {
 			all = append(all, l.inside(arg)...)
 		}
@@ -572,7 +605,16 @@ func (l *lender) reach(r reach) pointerUse {
 	case r.address:
 		return pointerUse{fine: r.to != nil || r.inner, to: r.to, inner: r.inner}
 	}
-	return pointerUse{fine: true, writes: l.written(r.place)}
+	return pointerUse{fine: true, writes: l.written(r.place) || l.deletesFrom(r.place)}
+}
+
+func (l *lender) deletesFrom(x ast.Expr) bool {
+	c, ok := l.parents[x].(*ast.CallExpr)
+	if !ok || c.Args[0] != x {
+		return false
+	}
+	id, ok := ast.Unparen(c.Fun).(*ast.Ident)
+	return ok && id.Name == "delete"
 }
 
 func (l *lender) written(x ast.Expr) bool {

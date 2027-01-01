@@ -459,7 +459,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			if e.unsigned[e.object(v.Key)] {
 				if strings.HasPrefix(over, "&") {
 					over = over[1:] + ".iter()"
-				} else if e.loans[e.object(v.X)] && over == s {
+				} else if (e.loans[e.object(v.X)] || e.lentWhole(v.X)) && over == s {
 					over += ".iter()"
 				} else if !strings.Contains(over, ".iter()") && !strings.HasPrefix(over, "split_after(") {
 					over += ".into_iter()"
@@ -491,10 +491,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 		key, value := bind(v.Key, k, t.Key()), bind(v.Value, a, t.Elem())
 		pattern = tuple([]string{key, value})
-		over = s
-		if !e.loans[e.object(v.X)] {
-			over = "&" + s
-		}
+		over = e.contents(v.X, s)
 		switch {
 		case e.picksEntry(v):
 			e.helpers["entries"] = entries
@@ -699,8 +696,15 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) string
 		}
 	}
 	e.borrows[obj] = byRef
-	if e.loans[e.object(loop.X)] || e.holding(loop.X).form == reference {
-		return s
+	return e.contents(loop.X, s)
+}
+
+func (e *writer) contents(x ast.Expr, text string) string {
+	switch {
+	case e.lentWhole(x) && e.mutable[e.variable(pointee(x))]:
+		return text + ".iter()"
+	case e.loans[e.object(x)] || e.holding(x).form == reference:
+		return text
 	}
-	return "&" + s
+	return "&" + text
 }

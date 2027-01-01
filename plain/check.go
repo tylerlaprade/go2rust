@@ -364,7 +364,11 @@ func (j *judge) statement(n ast.Node) {
 		if n.Tok == token.ASSIGN {
 			j.no(n, "a loop sets a variable from outside")
 		}
-		if id, ok := ast.Unparen(n.X).(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(id)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
+		through := ast.Unparen(n.X)
+		if j.lentWhole(through) {
+			through = ast.Unparen(pointee(through))
+		}
+		if id, ok := through.(*ast.Ident); ok && !is(j.TypesInfo.TypeOf(id), types.IsInteger) && (j.assigns(n.Body, j.TypesInfo.ObjectOf(id)) || j.many(j.TypesInfo.TypeOf(n.X)) && j.changesWhatItReads(n, j.TypesInfo.ObjectOf(id))) {
 			j.no(n, "a loop changes what it goes through")
 		}
 		if j.loopChangesHeldList(n) {
@@ -669,7 +673,8 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		}
 		return false
 	}
-	if j.namesField(e) || j.heldList(e) && j.heldListUse(e) {
+	e = j.reader.outer(e)
+	if j.namesField(e) || (j.heldList(e) || j.lentWhole(e)) && j.heldListUse(e) {
 		return true
 	}
 	_, literal := e.(*ast.CompositeLit)
@@ -680,10 +685,12 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		return borrowedList(j.TypesInfo.TypeOf(e)) != nil && j.freshList(e) && j.fillsField(e)
 	case *ast.SliceExpr:
 		return p.X == e && (j.rangeTail(p) || j.leavesOutLast(p))
+	case *ast.UnaryExpr:
+		return j.lentCollection(j.TypesInfo.TypeOf(p))
 	case *ast.ReturnStmt:
-		return len(p.Results) == 1 && borrowedList(j.TypesInfo.TypeOf(e)) != nil && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
+		return len(p.Results) == 1 && borrowedCollection(j.TypesInfo.TypeOf(e)) && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)])
 	case *ast.Field:
-		if len(p.Names) == 0 && borrowedList(j.TypesInfo.TypeOf(e)) != nil {
+		if len(p.Names) == 0 && borrowedCollection(j.TypesInfo.TypeOf(e)) {
 			fields, ok := j.parents[p].(*ast.FieldList)
 			if !ok || len(fields.List) != 1 {
 				return false

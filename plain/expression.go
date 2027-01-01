@@ -221,6 +221,9 @@ func (e *writer) expr(x ast.Expr) string {
 		}
 		return e.name(obj)
 	case *ast.ParenExpr:
+		if e.lentWhole(v) {
+			return e.expr(v.X)
+		}
 		return "(" + e.expr(v.X) + ")"
 	case *ast.SliceExpr:
 		return e.sliced(v)

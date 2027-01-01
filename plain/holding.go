@@ -60,7 +60,12 @@ func (e *writer) holding(x ast.Expr) holding {
 			return holding{form: fixed}
 		}
 		return holding{passing: true}
-	case *ast.SelectorExpr, *ast.StarExpr:
+	case *ast.StarExpr:
+		if e.lentWhole(v) {
+			return holding{form: e.holding(pointee(v)).form}
+		}
+		return holding{}
+	case *ast.SelectorExpr:
 		return holding{}
 	case *ast.BasicLit, *ast.CompositeLit, *ast.BinaryExpr, *ast.UnaryExpr, *ast.SliceExpr:
 		return holding{passing: true}

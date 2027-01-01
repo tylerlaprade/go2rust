@@ -33,7 +33,12 @@ func (j *judge) heldList(x ast.Expr) bool {
 	}
 	root, way := j.rootOf(x)
 	v, ok := root.(*types.Var)
-	return ok && len(way) > 0 && v.Parent() != v.Pkg().Scope() && !j.throughMap(x)
+	return ok && (len(way) > 0 || j.lentWhole(x)) && v.Parent() != v.Pkg().Scope() && !j.throughMap(x)
+}
+
+func (j *judge) lentWhole(x ast.Expr) bool {
+	star, ok := ast.Unparen(x).(*ast.StarExpr)
+	return ok && j.lentCollection(j.TypesInfo.TypeOf(star.X))
 }
 
 func (j *judge) throughMap(x ast.Expr) bool {
@@ -58,7 +63,7 @@ func (j *judge) heldListUse(e ast.Expr) bool {
 		return p.X == e
 	case *ast.CallExpr:
 		name := j.builtin(p)
-		return j.lends(p, e) || (name == "len" || name == "append") && p.Args[0] == e
+		return j.lends(p, e) || slices.Contains([]string{"len", "append", "delete"}, name) && p.Args[0] == e
 	case *ast.AssignStmt:
 		return p.Lhs[0] == e && (j.grows(p) || j.shrinks(p) || j.replaces(p))
 	case *ast.SliceExpr:
@@ -73,7 +78,7 @@ func (j *judge) freshList(x ast.Expr) bool {
 }
 
 func (j *judge) replaces(s *ast.AssignStmt) bool {
-	return s.Tok == token.ASSIGN && len(s.Lhs) == 1 && len(s.Rhs) == 1 && j.heldList(s.Lhs[0]) && j.freshList(s.Rhs[0])
+	return s.Tok == token.ASSIGN && len(s.Lhs) == 1 && len(s.Rhs) == 1 && (j.heldList(s.Lhs[0]) || j.lentWhole(s.Lhs[0])) && j.freshList(s.Rhs[0])
 }
 
 func (j *judge) fillsField(x ast.Expr) bool {

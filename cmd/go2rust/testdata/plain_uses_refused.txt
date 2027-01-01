@@ -1,4 +1,4 @@
-4462 of 5640 programs are translated. The others are refused:
+4628 of 6148 programs are translated. The others are refused:
 
 compare pointers
 	a pointer leads into something no rule follows
@@ -650,11 +650,11 @@ list: loop over and change the list
 	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
 		list in a map
 	a loop changes what it goes through
-		list local; list from a call; list field; list field of a receiver; row
+		list local; list from a call; list field; list field of a receiver; row; list behind a pointer; list field behind a pointer; row behind a pointer
 
 list: pass to change
 	a borrowed list is changed
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers the type map[string][]string
 		list in a map
 	a borrowed list is changed; a record that holds a list is copied or passed
@@ -664,7 +664,7 @@ list: pass to change
 
 list: pass and return
 	a list or map is passed, copied or kept
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
@@ -674,7 +674,7 @@ list: pass and return
 
 list: share
 	a list or map is passed, copied or kept
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
@@ -682,7 +682,7 @@ list: share
 
 list: test for nil
 	a list or map is passed, copied or kept
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
@@ -696,9 +696,9 @@ list: set to nil
 	a list or map inside a shared record is changed; a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept
-		list local; list from a call; list field; list field of a receiver
+		list local; list from a call; list field; list field of a receiver; list behind a pointer; list field behind a pointer
 	a list or map is passed, copied or kept; a row is replaced by a list that could be shared
-		row
+		row; row behind a pointer
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
 		list in a map
 	not Go: cannot use nil as [2]string value in assignment
@@ -706,7 +706,7 @@ list: set to nil
 
 list: put in a record
 	a list or map is passed, copied or kept
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
@@ -716,13 +716,165 @@ list: put in a record
 
 list: put in a list
 	a list or map is passed, copied or kept
-		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
 	a list or map is passed, copied or kept; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
 		list in a map
 	not Go: cannot use all (variable of type [2]string) as []string value in array or slice literal
 		array
+
+list: lend twice at once
+	a borrowed list is reassigned; one call is lent the same record twice and changes it
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed; one call is lent the same record twice and changes it
+		list field of a shared record
+	a row is replaced by a list that could be shared; one call is lent the same record twice and changes it
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to both
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+	one call is lent the same record twice and changes it
+		list local; list from a call; list field; list field of a receiver; list behind a pointer; list field behind a pointer
+
+list: lend nothing
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list behind a pointer; list field behind a pointer
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *[]string; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed; no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list field of a shared record
+	no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list local; list from a call; list parameter; list field; list field of a receiver; row; array; row behind a pointer
+	not Go: declared and not used: row
+		loop row
+
+list: lend nothing and read it
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list behind a pointer; list field behind a pointer
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *[]string; no rule covers the type map[string][]string
+		list in a map
+	a record that holds a list is copied or passed; no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list field of a shared record
+	no rule covers *ast.StarExpr; no rule covers the type *[]string
+		list local; list from a call; list parameter; list field; list field of a receiver; row; array; row behind a pointer
+	not Go: declared and not used: row
+		loop row
+
+list: lend inside a closure
+	a borrowed list is reassigned; a function written in place is kept; no rule covers the type func() int
+		list parameter; loop row
+	a function written in place is kept; a part of a shared record is changed by a call; a record that holds a list is copied or passed; no rule covers the type func() int
+		list field of a shared record
+	a function written in place is kept; a row is replaced by a list that could be shared; no rule covers the type func() int
+		row; row behind a pointer
+	a function written in place is kept; no rule covers the type func() int
+		list local; list from a call; list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend to a deferred call
+	a borrowed list is reassigned; the deferred call may not be made exactly once
+		loop row
+	a borrowed list is reassigned; the deferred call may panic, and Rust ends at once when one panics during another
+		list parameter
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed; the deferred call may panic, and Rust ends at once when one panics during another
+		list field of a shared record
+	a row is replaced by a list that could be shared; the deferred call may panic, and Rust ends at once when one panics during another
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+	the deferred call may panic, and Rust ends at once when one panics during another
+		list local; list from a call; list field; list field of a receiver; list behind a pointer; list field behind a pointer
+
+list: lend beside itself
+	a borrowed list is reassigned; a list or map is passed, copied or kept
+		list parameter; loop row
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept
+		list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept; a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept; a row is replaced by a list that could be shared
+		row; row behind a pointer
+	a list or map is passed, copied or kept
+		list local; list from a call
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to beside
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend to write beside itself
+	a borrowed list is reassigned; a list or map is passed, copied or kept; one part of this reads a record that another part changes
+		list parameter; loop row
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept; a part of a shared record is changed by a call; a record that holds a list is copied or passed; one part of this reads a record that another part changes
+		list field of a shared record
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept; a row is replaced by a list that could be shared; one part of this reads a record that another part changes
+		row; row behind a pointer
+	a call is lent a list from a record that it changes; a list or map is passed, copied or kept; one part of this reads a record that another part changes
+		list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	a list or map is passed, copied or kept; one part of this reads a record that another part changes
+		list local; list from a call
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to written
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend to read beside itself
+	a list or map is passed, copied or kept
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer; row behind a pointer
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed
+		list field of a shared record
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to matched
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend inside its own loop
+	a borrowed list is reassigned; a loop changes what it goes through
+		list parameter; loop row
+	a loop changes what it goes through
+		list local; list from a call; list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	a loop changes what it goes through; a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a loop changes what it goes through; a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: set an item from a call it is lent to
+	a borrowed list is changed; a borrowed list is reassigned; a list is changed at a place found by reading it
+		list parameter; loop row
+	a list is changed at a place found by reading it
+		list local; list from a call
+	a list is changed at a place found by reading it; a list is changed by a call that its own assignment waits for
+		list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	a list is changed at a place found by reading it; a list is changed by a call that its own assignment waits for; a list or map inside a shared record is changed; a part of a shared record is changed by a call; a part of a shared record is lent; a record that holds a list is copied or passed
+		list field of a shared record
+	a list is changed at a place found by reading it; a list is changed by a call that its own assignment waits for; a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: keep its address
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; it uses &; no rule covers *ast.StarExpr; no rule covers the type *[]string; no rule covers this append
+		list field of a shared record
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *[][]string; no rule covers the type *[]string; no rule covers this append
+		row behind a pointer
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *[]string; no rule covers this append
+		list local; list from a call; list parameter; list field; list field of a receiver; row; loop row; list behind a pointer; list field behind a pointer
+	not Go: invalid append: argument must be a slice; have *p (variable of type [2]string)
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
 
 list: set an item
 	a borrowed list is changed
@@ -772,7 +924,7 @@ list: append its own item
 	a list or map inside a shared record is changed; a record that holds a list is copied or passed
 		list field of a shared record
 	a list or map is passed, copied or kept; a row is replaced by a list that could be shared; no rule covers this append
-		row
+		row; row behind a pointer
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string; no rule covers this append
 		list in a map
 	not Go: invalid append: argument must be a slice; have all (variable of type [2]string)
@@ -785,6 +937,92 @@ list: copy an item, then change it
 		list field of a shared record
 	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type map[string][]string
 		list in a map
+
+list: lend to change
+	a borrowed list is reassigned
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend to replace
+	a borrowed list is reassigned
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to renewed
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend onward
+	a borrowed list is reassigned
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to onward
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend with its own length and item
+	a borrowed list is reassigned
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to at
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: lend beside a read
+	a borrowed list is reassigned
+		list parameter; loop row
+	a part of a shared record is changed by a call; a record that holds a list is copied or passed
+		list field of a shared record
+	a row is replaced by a list that could be shared
+		row; row behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: append what a call it is lent to returns
+	a borrowed list is reassigned
+		list parameter; loop row
+	a list is changed by a call that its own assignment waits for; a list or map is passed, copied or kept; a row is replaced by a list that could be shared; no rule covers this append
+		row behind a pointer
+	a list or map inside a shared record is changed; a list or map is passed, copied or kept; a part of a shared record is changed by a call; a part of a shared record is lent; a record that holds a list is copied or passed; no rule covers this append
+		list field of a shared record
+	a list or map is passed, copied or kept; a row is replaced by a list that could be shared; no rule covers this append
+		row
+	a list or map is passed, copied or kept; no rule covers this append
+		list field; list field of a receiver; list behind a pointer; list field behind a pointer
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to grown
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+list: take off the last item
+	a borrowed list is reassigned; a list or map is passed, copied or kept; no rule covers this slice view
+		list parameter; loop row
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed
+		list field of a shared record
+	a list or map is passed, copied or kept; no rule covers the type map[string][]string; no rule covers this slice view
+		list in a map
+	not Go: cannot use all[:len(all) - 1] (value of type []string) as [2]string value in assignment
+		array
 
 list: loop over
 	a list or map is passed, copied or kept; no rule covers the type map[string][]string
@@ -823,6 +1061,220 @@ list: switch on an item
 		list in a map
 	a record that holds a list is copied or passed
 		list field of a shared record
+
+list: lend to read
+	a record that holds a list is copied or passed
+		list field of a shared record
+	not Go: cannot use &all (value of type *[2]string) as *[]string value in argument to counted
+		array
+	not Go: invalid operation: cannot take address of all["k"] (map index expression of type []string)
+		list in a map
+
+map: loop over and change
+	a borrowed list is changed; a loop changes what it goes through
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	a loop changes what it goes through
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: pass to change
+	a borrowed list is changed
+		map local; map from a call; map returned after filling; map parameter; map behind a pointer
+	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: pass and return
+	a list or map is passed, copied or kept
+		map local; map from a call; map returned after filling; map parameter; map behind a pointer
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: share
+	a list or map is passed, copied or kept
+		map local; map from a call; map returned after filling; map parameter; map behind a pointer
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: test for nil
+	a list or map is passed, copied or kept
+		map local; map from a call; map returned after filling; map parameter; map behind a pointer
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set to nil
+	a borrowed list is reassigned; a list or map is passed, copied or kept
+		map parameter
+	a list or map is passed, copied or kept
+		map local; map from a call; map returned after filling; map behind a pointer
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend twice at once
+	a borrowed list is reassigned; one call is lent the same record twice and changes it
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; one call is lent the same record twice and changes it
+		map in a record
+	one call is lent the same record twice and changes it
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: lend nothing
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
+		map behind a pointer
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	no rule covers *ast.StarExpr; no rule covers the type *map[string]int
+		map local; map from a call; map returned after filling; map parameter
+
+map: lend nothing and read it
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
+		map behind a pointer
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	no rule covers *ast.StarExpr; no rule covers the type *map[string]int
+		map local; map from a call; map returned after filling; map parameter
+
+map: lend inside a closure
+	a borrowed list is reassigned; a function written in place is kept; no rule covers the type func() int
+		map parameter
+	a function written in place is kept; a list or map is passed, copied or kept; no rule covers the type func() int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	a function written in place is kept; no rule covers the type func() int
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: lend to a deferred call
+	a borrowed list is reassigned; the deferred call may panic, and Rust ends at once when one panics during another
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; the deferred call may panic, and Rust ends at once when one panics during another
+		map in a record
+	the deferred call may panic, and Rust ends at once when one panics during another
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: lend beside itself
+	a borrowed list is reassigned; a list or map is passed, copied or kept
+		map parameter
+	a list or map is passed, copied or kept
+		map local; map from a call; map returned after filling; map behind a pointer
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend beside a read
+	a borrowed list is reassigned; one part of this reads a record that another part changes
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; one part of this reads a record that another part changes
+		map in a record
+	one part of this reads a record that another part changes
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: lend inside its own loop
+	a borrowed list is reassigned; a loop changes what it goes through
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	a loop changes what it goes through
+		map local; map from a call; map returned after filling; map behind a pointer
+
+map: keep its address
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
+		map local; map from a call; map returned after filling; map parameter; map behind a pointer
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set
+	a borrowed list is changed
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: add to an item
+	a borrowed list is changed
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set from another item
+	a borrowed list is changed
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set at its own length
+	a borrowed list is changed
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: delete
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+	no rule covers this delete
+		map parameter
+
+map: change, then weigh
+	a borrowed list is changed
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set to another
+	a borrowed list is reassigned; a list or map is passed, copied or kept; a returned list is shared
+		map parameter
+	a list or map is passed, copied or kept; a returned list is shared; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend to change
+	a borrowed list is reassigned
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend to replace
+	a borrowed list is reassigned
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend onward
+	a borrowed list is reassigned
+		map parameter
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: set from a call it is lent to
+	a borrowed list is changed; a borrowed list is reassigned
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: add from a call it is lent to
+	a borrowed list is changed; a borrowed list is reassigned
+		map parameter
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: read
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: read and test
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: total
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: weigh
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: pass to read
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
+
+map: lend to read
+	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
+		map in a record
 
 told
 	a function returns the address of something inside a record it wasn't lent, or was lent several
