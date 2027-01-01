@@ -22,6 +22,10 @@ func TestPaths(t *testing.T) {
 		{"the program's own type", home + "type PathBuf struct{n int};" + main + `fmt.Println(home(),PathBuf{1}.n)}`, "fn home() -> std::path::PathBuf {"},
 		{"a path found twice", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, "let file_path = home().join(\"a\");"},
 
+		{"a path beside an error", home + main + `path:=home();if err:=os.Remove(path);err!=nil{fmt.Fprintf(os.Stderr,"no %s: %v\n",home(),err)}}`, `write_error(&[b"no ", home().as_os_str().as_encoded_bytes(), b": ", &err, b"\n"]);`},
+		{"a path that must come first", home + main + `n:=1;func(){n=2}();fmt.Println(n,home())}`, `home1.as_os_str().as_encoded_bytes()`},
+		{"text that must come first", "func next()int{fmt.Println();return 1};" + main + `fmt.Fprintln(os.Stderr,"a",next());fmt.Println(filepath.Dir("a"))}`, `eprintln!("a {}", next());`},
+
 		{"a name with a separator", home + main + `fmt.Println(filepath.Join(home(),"a/b"))}`, ""},
 		{"a name with a volume", home + main + `fmt.Println(filepath.Join(home(),"c:"))}`, ""},
 		{"the folder above", home + main + `fmt.Println(filepath.Join(home(),".."))}`, ""},

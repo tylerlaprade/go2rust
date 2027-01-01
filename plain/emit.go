@@ -123,7 +123,8 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	durations := durationsAreRusts(judges)
 	for i, j := range judges {
 		p := j.Package
-		order.Package(p.TypesInfo, p.Types, p.Syntax)
+		order.Package(p.TypesInfo, p.Types, p.Syntax, j.standardError())
+		j.followMovedBytes()
 		e := writer{judge: j, looks: plan, logPrefix: logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, borrows: map[types.Object]borrow{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}}
 		for v := range plan.lent {
 			e.borrows[v] = e.lentAs(v)

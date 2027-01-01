@@ -12,7 +12,7 @@ import (
 	"testing"
 )
 
-func ordered(t *testing.T, src string) *ast.File {
+func ordered(t *testing.T, src string, settled ...string) *ast.File {
 	t.Helper()
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "p.go", "package p\n\nimport \"fmt\"\n\nvar _ = fmt.Sprint\n"+src, 0)
@@ -32,7 +32,11 @@ func ordered(t *testing.T, src string) *ast.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Package(info, pkg, []*ast.File{f})
+	fixed := map[types.Object]bool{}
+	for _, name := range settled {
+		fixed[pkg.Scope().Lookup(name)] = true
+	}
+	Package(info, pkg, []*ast.File{f}, fixed)
 	return f
 }
 
@@ -59,6 +63,16 @@ func rewritten(t *testing.T, src string) string {
 	}
 	t.Fatal("no main")
 	return ""
+}
+
+func TestCallStaysAfterASettledVariable(t *testing.T) {
+	const src = "var out = 1\nfunc next() int { return 2 }\nfunc main() { fmt.Println(out, next()) }"
+	if text := printed(t, ordered(t, src, "out")); !strings.Contains(text, "fmt.Println(out, next())") {
+		t.Errorf("the call moved:\n%s", text)
+	}
+	if text := printed(t, ordered(t, src)); !strings.Contains(text, "fmt.Println(out, next1)") {
+		t.Errorf("the call stayed:\n%s", text)
+	}
 }
 
 func TestOrder(t *testing.T) {

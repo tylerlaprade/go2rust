@@ -587,7 +587,7 @@ func (t *translator) translate(p *packages.Package, outDir string) (string, erro
 		return "", err
 	}
 	// gc's order of calls and reads, made explicit in the Go first.
-	order.Package(p.TypesInfo, p.Types, p.Syntax)
+	order.Package(p.TypesInfo, p.Types, p.Syntax, nil)
 	f := facts.Compute(p.TypesInfo, p.Syntax)
 	e := rules.New(f, p.Types)
 	var mods []string

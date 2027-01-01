@@ -101,6 +101,23 @@ func (j *judge) planBytes() {
 	}
 }
 
+func (j *judge) followMovedBytes() {
+	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			set, ok := n.(*ast.AssignStmt)
+			if !ok || j.parents[set] != nil || set.Tok != token.DEFINE || len(set.Lhs) != 1 || len(set.Rhs) != 1 {
+				continue
+			}
+			v, kind := j.object(set.Lhs[0]), j.pathKind(set.Rhs[0])
+			if kind != notPath {
+				j.pathValues[v] = kind
+			} else if j.fileText(set.Rhs[0]) {
+				j.byteText[v] = true
+			}
+		}
+	}
+}
+
 func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {
 	return (b.Op == token.EQL || b.Op == token.NEQ) && j.fileText(b.X) && j.TypesInfo.Types[b.Y].Value != nil
 }

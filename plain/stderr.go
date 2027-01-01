@@ -2,6 +2,7 @@ package plain
 
 import (
 	"go/ast"
+	"go/types"
 	"slices"
 	"strings"
 )
@@ -13,6 +14,18 @@ func (j *judge) isStderr(x ast.Expr) bool {
 	}
 	o := j.TypesInfo.Uses[s.Sel]
 	return o != nil && o.Pkg() != nil && o.Pkg().Path() == "os" && o.Name() == "Stderr"
+}
+
+func (j *judge) standardError() map[types.Object]bool {
+	settled := map[types.Object]bool{}
+	for _, f := range j.Syntax {
+		for n := range ast.Preorder(f) {
+			if s, ok := n.(*ast.SelectorExpr); ok && j.isStderr(s) {
+				settled[j.TypesInfo.Uses[s.Sel]] = true
+			}
+		}
+	}
+	return settled
 }
 
 func printsTo(name string) bool {

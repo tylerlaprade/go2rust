@@ -216,7 +216,7 @@ func rustOf(t *testing.T, source string) string {
 	if err != nil {
 		t.Fatalf("%s: %v", source, err)
 	}
-	order.Package(info, pkg, files)
+	order.Package(info, pkg, files, nil)
 	e := rules.New(facts.Compute(info, files), pkg)
 	rust, tables := e.File(file)
 	tables += e.TypeLists()
