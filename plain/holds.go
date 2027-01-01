@@ -2,6 +2,7 @@ package plain
 
 import (
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"go/types"
 	"slices"
@@ -22,7 +23,7 @@ func (j *judge) holdsList(t types.Type) bool {
 			holds = true
 			continue
 		}
-		list := borrowedList(f.Type()) != nil && j.many(f.Type()) || j.holdsList(f.Type())
+		list := borrowedCollection(f.Type()) && j.many(f.Type()) || j.holdsList(f.Type())
 		if f.Name() == "_" || !list && (!j.simple(f.Type()) && !j.sharedPointer(f.Type()) || long(f.Type())) {
 			return false
 		}
@@ -33,7 +34,7 @@ func (j *judge) holdsList(t types.Type) bool {
 
 func (j *judge) heldList(x ast.Expr) bool {
 	t := j.TypesInfo.TypeOf(x)
-	if t == nil || borrowedList(t) == nil || !j.many(t) {
+	if t == nil || !borrowedCollection(t) || !j.many(t) {
 		return false
 	}
 	root, way := j.rootOf(x)
@@ -130,7 +131,7 @@ func (j *judge) staysPut(e ast.Expr) bool {
 	case *ast.AssignStmt:
 		return (p.Tok == token.DEFINE || len(p.Lhs) == 1) && set(p.Lhs, p.Rhs)
 	case *ast.ValueSpec:
-		return len(p.Values) == 0 || set(identsOf(p.Names), p.Values)
+		return len(p.Values) == 0 && !j.holdsMap(j.TypesInfo.TypeOf(e)) || set(identsOf(p.Names), p.Values)
 	}
 	return false
 }
@@ -154,7 +155,7 @@ func (j *judge) samePart(a, b ast.Expr) bool {
 
 func (j *judge) sameIndex(a, b ast.Expr) bool {
 	if one, two := j.TypesInfo.Types[a].Value, j.TypesInfo.Types[b].Value; one != nil || two != nil {
-		return one != nil && two != nil && one.ExactString() == two.ExactString()
+		return one != nil && two != nil && one.Kind() == two.Kind() && constant.Compare(one, token.EQL, two)
 	}
 	return !j.callsFunction(a) && j.samePart(a, b)
 }
@@ -211,11 +212,12 @@ func (j *judge) heldElement(place ast.Expr, at *ast.IndexExpr) {
 }
 
 func (j *judge) loopChangesHeldList(loop *ast.RangeStmt) bool {
-	if value, ok := loop.Value.(*ast.Ident); !ok || value.Name == "_" || !j.heldList(loop.X) {
+	value, ok := loop.Value.(*ast.Ident)
+	if !j.heldList(loop.X) || !j.isMap(loop.X) && (!ok || value.Name == "_") {
 		return false
 	}
 	for n := range ast.Preorder(loop.Body) {
-		if slices.ContainsFunc(j.writes(n), func(place ast.Expr) bool { return j.overlap(place, loop.X) }) {
+		if slices.ContainsFunc(j.changes(n), func(place ast.Expr) bool { return j.overlap(place, loop.X) }) {
 			return true
 		}
 	}

@@ -143,7 +143,7 @@ func wordHolders() []holder {
 	return all
 }
 
-var wordUses = []heldUse{
+var wordUses = append([]heldUse{
 	{"print", `fmt.Println(VALUE, len(VALUE))`},
 	{"copy, then change the copy", `c := VALUE; c += "c"; fmt.Println(c, VALUE)`},
 	{"copy, then replace", `c := VALUE; VALUE = "n"; fmt.Println(c, VALUE)`},
@@ -181,7 +181,7 @@ var wordUses = []heldUse{
 	{"split in letters", `for i, x := range strings.Split(VALUE, "") { x += "'"; fmt.Println(i, x) }`},
 	{"split and joined", `fmt.Println(strings.Join(strings.Split(VALUE, ""), "-"))`},
 	{"join a list around it", `fmt.Println(strings.Join([]string{"x", VALUE}, VALUE))`},
-}
+}, smallTextUses("VALUE")...)
 
 var wordFunctions = []holder{
 	{"returned from a list", "func use(all []string) string {\n\tBODY\n\treturn \"none\"\n}\n\nfunc main() {\n\tfmt.Println(use([]string{\"a\", \"b\"}), use([]string{\"\", \"b\"}))\n}", "", "all[0]", ""},
@@ -255,4 +255,21 @@ var crowdUses = []heldUse{
 	{"swap", `VALUE[0], VALUE[1] = VALUE[1], VALUE[0]; fmt.Println(FIELD[0].name)`},
 	{"compare items", `switch VALUE[0] { case VALUE[1]: fmt.Println("same"); default: fmt.Println("other") }; fmt.Println(VALUE[0] == VALUE[1])`},
 	{"compare pointers to items", `switch &VALUE[0] { case &VALUE[1]: fmt.Println("same"); case &FIELD[0]: fmt.Println("this") }`},
+}
+
+func smallTextUses(text string) []heldUse {
+	uses := []heldUse{
+		{"repeat", `fmt.Println(strings.Repeat(VALUE, 2))`},
+		{"replace all", `fmt.Println(strings.ReplaceAll(VALUE, "a", VALUE))`},
+		{"replace once", `fmt.Println(strings.Replace(VALUE, "a", "b", 1))`},
+		{"trim prefix", `fmt.Println(strings.TrimPrefix(VALUE, "a"))`},
+		{"trim suffix", `fmt.Println(strings.TrimSuffix(VALUE, "d"))`},
+		{"lowercase", `fmt.Println(strings.ToLower(VALUE))`},
+		{"parse decimal length", `if n, err := strconv.ParseInt(strconv.Itoa(len(VALUE)), 10, 64); err == nil { fmt.Println(n) }`},
+		{"parse decimal", `if n, err := strconv.ParseInt(VALUE, 10, 64); err == nil && n > 1 { fmt.Println(n) } else { fmt.Println("no") }`},
+	}
+	for i := range uses {
+		uses[i].body = strings.ReplaceAll(uses[i].body, "VALUE", text)
+	}
+	return uses
 }

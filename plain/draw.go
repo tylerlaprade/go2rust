@@ -198,6 +198,12 @@ pub(super) fn entries<K,V>(table: &HashMap<K,V>) -> impl Iterator<Item = (&K,&V)
 
 func (e *writer) picksEntry(loop *ast.RangeStmt) bool {
 	for n := range ast.Preorder(loop.Body) {
+		if e.changesInOrder(loop, n) {
+			return true
+		}
+		if e.changesOnly(loop, n) {
+			continue
+		}
 		switch v := n.(type) {
 		case *ast.AssignStmt:
 			if !e.collects(loop, v) {

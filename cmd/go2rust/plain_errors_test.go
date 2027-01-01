@@ -298,3 +298,37 @@ func TestPlainErrorsBesideCallsThatRunFirst(t *testing.T) {
 }
 
 var refusedMovedErrors []string
+
+func returnedErrors() []holder {
+	var all []holder
+	for _, source := range []struct{ name, body string }{
+		{"library", `if n == 1 { return os.Remove("nowhere/path") }; return nil`},
+		{"program", `if n == 2 { return errors.New("own") }; return nil`},
+		{"own type", `if n == 2 { return lost("own") }; return nil`},
+		{"library and own type", `if n == 1 { return os.Remove("nowhere/path") }; if n == 2 { return lost("own") }; return nil`},
+		{"library and program", `if n == 1 { return os.Remove("nowhere/path") }; if n == 2 { return errors.New("own") }; return nil`},
+	} {
+		function := "func check(n int) error { " + source.body + " }\n\n"
+		for _, pass := range []struct{ name, body string }{
+			{"direct", ""},
+			{"passed on", "return check(n)"},
+			{"checked first", "if err := check(n); err != nil { return err }; return nil"},
+		} {
+			program, call := function, "check(n)"
+			if pass.body != "" {
+				program += "func pass(n int) error { " + pass.body + " }\n\n"
+				call = "pass(n)"
+			}
+			all = append(all, holder{name: source.name + " " + pass.name, program: program + "func main() {\n\tfor n := range 3 {\n\t\tBODY\n\t}\n}", value: call})
+		}
+	}
+	return all
+}
+
+var returnedErrorUses = []heldUse{
+	{"test", `fmt.Println(VALUE == nil)`},
+	{"print", `if err := VALUE; err != nil { fmt.Println(err) }`},
+	{"read text", `err := VALUE; if err != nil { fmt.Println(err.Error()) } else { fmt.Println("ok") }`},
+	{"switch", `switch VALUE { case nil: fmt.Println("ok"); default: fmt.Println("bad") }`},
+	{"discard", `VALUE; fmt.Println("after")`},
+}

@@ -47,7 +47,7 @@ type family struct {
 func families() []family {
 	return append([]family{
 		{prefix: "", holders: recordHolders, uses: recordUses, parts: recordParts, shared: recordSteps},
-		{prefix: "text: ", holders: textHolders(), uses: textUses, parts: textParts},
+		{prefix: "text: ", holders: textHolders(), uses: append(textUses, smallTextUses("string(VALUE)")...), parts: textParts},
 		{prefix: "list: ", holders: listHolders, uses: listUses, parts: listParts, shared: listSteps},
 		{prefix: "map: ", holders: mapHolders, uses: mapUses, parts: mapParts},
 		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts, shared: wordSteps},
@@ -56,6 +56,11 @@ func families() []family {
 		{prefix: "choice: ", holders: choiceHolders, uses: choiceUses, parts: choiceParts},
 		{prefix: "chain: ", holders: chainHolders, uses: chainUses, parts: chainParts, shared: chainSteps},
 		{prefix: "line: ", holders: lineHolders(), uses: lineUses, parts: lineParts},
+		{prefix: "path: ", holders: pathHolders, uses: pathUses},
+		{prefix: "error: ", holders: returnedErrors(), uses: returnedErrorUses, parts: recordParts},
+		{prefix: "owned: ", holders: ownedHolders, uses: ownedUses, parts: ownedParts},
+		{prefix: "owner: ", holders: ownedHolders[2:], uses: boxUses, parts: ownedParts},
+		{prefix: "tree: ", holders: treeHolders, uses: treeUses, parts: treeParts},
 	}, lockFamilies()...)
 }
 
@@ -564,6 +569,17 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"a file name changed by the data": `type page struct{ name string }
+
+func (p *page) rename() string { p.name = "after"; return "saved" }
+
+func main() {
+    p := page{"before"}
+    if err := os.WriteFile(p.name, []byte(p.rename()), 0600); err != nil { fmt.Println(err) }
+    for _, name := range []string{"before", "after"} {
+        if err := os.Remove(name); err != nil { fmt.Println(err) }
+    }
+}`,
 	"the lines of a file":                    "func size() {\n\tfile, err := os.Open(\"lines.txt\")\n\tif err != nil {\n\t\tfmt.Println(err)\n\t\treturn\n\t}\n\tdefer file.Close()\n\ttotal := 0\n\tlines := bufio.NewScanner(file)\n\tfor lines.Scan() {\n\t\ttotal += len(lines.Text()) + 1\n\t}\n\tfmt.Println(total)\n}\n\nfunc main() {\n\tsize()\n}",
 	"a switch on an error for nil":           "import \"strconv\"\n\nfunc main() {\n\tfor _, s := range []string{\"1\", \"x\"} {\n\t\t_, err := strconv.Atoi(s)\n\t\tswitch err {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tdefault:\n\t\t\tfmt.Println(\"bad\")\n\t\t}\n\t}\n}",
 	"a switch on the program's own error":    "type failure string\n\nfunc (f failure) Error() string { return string(f) }\n\nconst far = failure(\"far\")\n\nfunc try(n int) error {\n\tif n > 1 {\n\t\treturn far\n\t}\n\treturn nil\n}\n\nfunc main() {\n\tfor n := range 3 {\n\t\tswitch try(n) {\n\t\tcase nil:\n\t\t\tfmt.Println(\"fine\")\n\t\tcase far:\n\t\t\tfmt.Println(\"far\")\n\t\t}\n\t}\n}",

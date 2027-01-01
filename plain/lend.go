@@ -18,6 +18,7 @@ type lending struct {
 	owning, fixed            map[*types.Func]bool
 	whole                    typeutil.Map
 	locks                    *locking
+	ownedMaps
 }
 
 type lender struct {
@@ -37,11 +38,13 @@ type reach struct {
 	lost, pointer, inner, locked    bool
 	method                          *types.Func
 	to                              *types.Var
+	slot                            *ast.IndexExpr
+	pkg                             *types.Package
 }
 
 type pointerUse struct {
-	fine, writes, returned, inner bool
-	to                            *types.Var
+	fine, writes, returned, inner, given bool
+	to                                   *types.Var
 }
 
 func planLending(pkgs []*packages.Package) *lender {
@@ -58,6 +61,7 @@ func planLending(pkgs []*packages.Package) *lender {
 			l.read(p, f)
 		}
 	}
+	l.planOwnedMaps(pkgs)
 	l.settle()
 	l.planPointed(pkgs)
 	l.judgeTypes(pkgs)
@@ -187,8 +191,9 @@ func (l *lender) settle() {
 	for changed := true; changed; {
 		changed = l.strike(l.borrowing, func(v *types.Var, id *ast.Ident) bool {
 			use := l.use(v.Pkg(), id)
-			return use.fine && !use.returned && (use.to == nil || l.borrowing[use.to])
+			return use.fine && !use.returned && !use.given && (use.to == nil || l.borrowing[use.to])
 		})
+		changed = l.strikeCursors() || changed
 		for v := range l.kept {
 			if !l.fresh(v.Pkg(), l.starts[v]) {
 				delete(l.kept, v)
@@ -241,10 +246,20 @@ func (l *lender) strike(from map[*types.Var]bool, stays func(*types.Var, *ast.Id
 
 func (l *lender) follow(pkg *types.Package, x ast.Expr) reach {
 	info := l.info[pkg]
-	r := reach{}
+	r := reach{pkg: pkg}
 	for {
 		r.place = l.reachedAs(x)
-		if _, pointer := info.TypeOf(x).Underlying().(*types.Pointer); pointer && r.part {
+		if at := l.slot(info, x); at != nil && r.part {
+			switch p := l.parents[r.place].(type) {
+			case *ast.SelectorExpr:
+			case *ast.StarExpr:
+				x = p
+				continue
+			default:
+				r.slot = at
+				return r
+			}
+		} else if _, pointer := info.TypeOf(x).Underlying().(*types.Pointer); pointer && r.part {
 			r.pointer = true
 			return r
 		}
@@ -310,7 +325,7 @@ func (l *lender) returnsWhole(x ast.Expr) bool {
 
 func (l *lender) judgeTypes(pkgs []*packages.Package) {
 	var shared typeutil.Map
-	see := func(t types.Type, fine bool) {
+	see := func(t types.Type, fine bool, at ast.Node) {
 		to := pointedCollection(t)
 		if l.recordPointer(t) {
 			to = pointedRecord(t)
@@ -319,6 +334,9 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 			l.whole.Set(to, true)
 			if !fine {
 				shared.Set(to, true)
+				if n, ok := to.(*types.Named); ok && l.mapped[n] {
+					l.elsewhere[n] = append(l.elsewhere[n], at)
+				}
 			}
 			return
 		}
@@ -327,19 +345,19 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 		}
 	}
 	for _, p := range pkgs {
-		for _, obj := range p.TypesInfo.Defs {
+		for id, obj := range p.TypesInfo.Defs {
 			switch v := obj.(type) {
 			case *types.Var:
-				see(v.Type(), l.borrowing[v] || l.kept[v])
+				see(v.Type(), l.borrowing[v] || l.kept[v] || l.mapped[pointedRecord(v.Type())] && v.Name() == "_", id)
 			case *types.Func:
 				for result := range v.Signature().Results().Variables() {
-					see(result.Type(), l.owning[v])
+					see(result.Type(), l.owning[v], id)
 				}
 			case *types.TypeName:
 				if v.IsAlias() {
-					see(v.Type(), false)
+					see(v.Type(), false, id)
 				} else {
-					see(v.Type().Underlying(), false)
+					see(v.Type().Underlying(), false, id)
 				}
 			}
 		}
@@ -351,7 +369,7 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 				}
 				for _, test := range caseTests(v) {
 					if place := besideNil(p.TypesInfo, test); place != nil {
-						see(p.TypesInfo.TypeOf(place), false)
+						see(p.TypesInfo.TypeOf(place), false, place)
 					}
 				}
 			}
@@ -359,19 +377,19 @@ func (l *lender) judgeTypes(pkgs []*packages.Package) {
 		for x, tv := range p.TypesInfo.Types {
 			if tv.IsNil() {
 				if to := l.argument(p.Types, x); to != nil {
-					see(to.Type(), false)
+					see(to.Type(), false, x)
 				}
 				continue
 			}
 			if test, ok := x.(*ast.BinaryExpr); ok {
-				if place := besideNil(p.TypesInfo, test); place != nil {
-					see(p.TypesInfo.TypeOf(place), false)
+				if place := besideNil(p.TypesInfo, test); place != nil && !l.knowsNil(p.TypesInfo, place) {
+					see(p.TypesInfo.TypeOf(place), false, place)
 				}
 			}
 			if tv.IsType() {
-				see(tv.Type, l.plainMention(x))
+				see(tv.Type, l.plainMention(x), x)
 			} else {
-				see(tv.Type, l.covered(p.Types, x))
+				see(tv.Type, l.covered(p.Types, x), x)
 			}
 		}
 	}
@@ -398,6 +416,10 @@ func (l *lender) inside(t types.Type) []types.Type {
 	case *types.Chan:
 		return l.inside(v.Elem())
 	case *types.Map:
+		if n := l.mapRecord(v); l.mapped[n] {
+			l.whole.Set(n, true)
+			return l.inside(v.Key())
+		}
 		return append(l.inside(v.Key()), l.inside(v.Elem())...)
 	case *types.Named:
 		var all []types.Type
@@ -413,6 +435,8 @@ func (l *lender) plainMention(x ast.Expr) bool {
 	switch p := l.parents[x].(type) {
 	case *ast.ValueSpec:
 		return true
+	case *ast.MapType:
+		return p.Value == x
 	case *ast.Field:
 		list, ok := l.parents[p].(*ast.FieldList)
 		if !ok {
@@ -436,11 +460,15 @@ func (l *lender) covered(pkg *types.Package, x ast.Expr) bool {
 	case *ast.Ident:
 		obj, _ := l.info[pkg].ObjectOf(v).(*types.Var)
 		return l.borrowing[obj] || l.kept[obj]
+	case *ast.IndexExpr:
+		return l.slot(l.info[pkg], v) != nil && l.slotCovered(pkg, v)
+	case *ast.CompositeLit:
+		return l.inMapLiteral(pkg, v)
 	case *ast.CallExpr:
 		return l.owning[l.called(pkg, v)]
 	case *ast.UnaryExpr:
 		if _, literal := ast.Unparen(v.X).(*ast.CompositeLit); literal {
-			if _, starts := l.startOf(pkg, v); starts {
+			if _, starts := l.startOf(pkg, v); starts || l.ownedAtOnce(pkg, v) {
 				return true
 			}
 		}
@@ -478,6 +506,8 @@ func (l *lender) startOf(pkg *types.Package, x ast.Expr) (*types.Var, bool) {
 
 func (l *lender) fresh(pkg *types.Package, x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
+	case *ast.CompositeLit:
+		return v.Type == nil && l.inMapLiteral(pkg, v)
 	case *ast.UnaryExpr:
 		_, literal := ast.Unparen(v.X).(*ast.CompositeLit)
 		return v.Op == token.AND && literal
@@ -600,6 +630,8 @@ func (l *lender) use(pkg *types.Package, id *ast.Ident) pointerUse {
 		return l.reach(l.follow(pkg, id))
 	case *ast.BinaryExpr:
 		return pointerUse{fine: besideNil(l.info[pkg], p) != nil}
+	case *ast.AssignStmt:
+		return l.handedOn(pkg, id, p)
 	}
 	return pointerUse{}
 }
@@ -620,6 +652,8 @@ func (l *lender) reach(r reach) pointerUse {
 		return pointerUse{fine: true}
 	case r.lost || r.promoted:
 		return pointerUse{}
+	case r.slot != nil:
+		return l.slotUse(r.pkg, r.slot)
 	case r.pointer:
 		return pointerUse{fine: !l.written(r.place)}
 	case r.method != nil:
@@ -631,7 +665,7 @@ func (l *lender) reach(r reach) pointerUse {
 	case r.address:
 		return pointerUse{fine: r.to != nil || r.inner, to: r.to, inner: r.inner}
 	}
-	return pointerUse{fine: true, writes: l.written(r.place) || l.deletesFrom(r.place)}
+	return pointerUse{fine: true, writes: l.written(r.place) || l.deletesFrom(r.place) || l.goesThroughMutably(r.place)}
 }
 
 func (l *lender) deletesFrom(x ast.Expr) bool {

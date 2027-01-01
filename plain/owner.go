@@ -165,7 +165,12 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 			j.no(at, "a row is replaced by a list that could be shared")
 		}
 	}
-	if j.isMap(at.X) {
+	if j.ownsRecords(j.TypesInfo.TypeOf(at.X)) && ast.Unparen(place) != ast.Expr(at) {
+		j.changedInSlot(place, at)
+		if held {
+			return
+		}
+	} else if j.isMap(at.X) {
 		j.updatedAtKey(place, at)
 		if held {
 			return
@@ -180,6 +185,19 @@ func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
 	}
 	if !j.isMap(owner) && j.inPlace(place, j.TypesInfo.Uses[owner]) > 1 {
 		j.no(place, "a list is changed at a place found by reading it")
+	}
+}
+
+func (j *judge) changedInSlot(place ast.Expr, at *ast.IndexExpr) {
+	for n := range ast.Preorder(at.Index) {
+		switch n.(type) {
+		case *ast.IndexExpr, *ast.CallExpr:
+			j.no(place, "a map is updated at a key found by a call or another place")
+			return
+		}
+	}
+	if set, ok := j.parents[place].(*ast.AssignStmt); ok && (len(set.Lhs) != 1 || slices.ContainsFunc(set.Rhs, j.callsTheProgram)) {
+		j.no(place, "a record in a map is changed by what a call gives, or together with something else")
 	}
 }
 

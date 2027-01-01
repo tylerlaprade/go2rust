@@ -106,3 +106,25 @@ func leavesBehind(t *testing.T, program string, env []string) map[string]string 
 	}
 	return left
 }
+
+const pathFromStem = "func use(stem string) {\n\tBODY\n}\n\nfunc main() { use(\"page\") }"
+
+var pathHolders = []holder{
+	{name: "path parameter", program: "func use(name string) {\n\tBODY\n}\n\nfunc main() { use(\"page.txt\") }", value: "name", field: "name"},
+	{name: "path field", program: "type page struct{ name string }\n\nfunc main() {\n\tp := page{\"page.txt\"}\n\tBODY\n}", value: "p.name", field: "p.name"},
+	{name: "path in a list", program: "func use(name string) {\n\tnames := []string{name}\n\tBODY\n}\n\nfunc main() { use(\"page.txt\") }", value: "names[0]", field: "names[0]"},
+	{name: "joined path", program: pathFromStem, value: `stem + ".txt"`, field: "stem"},
+	{name: "formatted path", program: pathFromStem, value: `fmt.Sprintf("%s.txt", stem)`, field: "stem"},
+}
+
+const preparePath = `if err := os.WriteFile("page.txt", []byte("hello"), 0600); err != nil { fmt.Println(err); return }; `
+const createPath = `file, err := os.Create(VALUE); if err != nil { fmt.Println(err); return }; defer file.Close(); `
+const writePath = `if _, err := file.WriteString("x"); err != nil { fmt.Println(err) }`
+
+var pathUses = []heldUse{
+	{"open", preparePath + `file, err := os.Open(VALUE); if err != nil { fmt.Println(err); return }; defer file.Close(); fmt.Println("open")`},
+	{"write", `if err := os.WriteFile(VALUE, []byte("hello"), 0600); err != nil { fmt.Println(err) }`},
+	{"remove", `if err := os.Remove(VALUE); err != nil { fmt.Println(err) }`},
+	{"change after opening", createPath + `FIELD = "other"; fmt.Println(VALUE); ` + writePath},
+	{"hide after opening", createPath + `if len(os.Args) > 0 { name := "hidden"; fmt.Println(name); ` + writePath + ` }`},
+}

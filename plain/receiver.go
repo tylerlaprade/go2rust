@@ -55,6 +55,10 @@ func (e *writer) receiverOf(c *ast.CallExpr, f *ast.SelectorExpr) receiver {
 	case e.record(t):
 		return receiver{e.value(f.X), e.value(f.X)}
 	case e.takesPointer(fn):
+		if e.mutable[recv] && e.throughMap(place) {
+			value = e.changedPlace(place)
+			return receiver{value, e.reference(recv) + value}
+		}
 		if held.form != reference {
 			lent = e.reference(recv) + value
 		}

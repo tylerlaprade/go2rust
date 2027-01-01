@@ -73,7 +73,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 					continue
 				}
 				visible[named.Obj()] = true
-				if _, ok := expr.(*ast.CompositeLit); ok && isStruct(pointsTo(tv.Type)) {
+				if _, ok := expr.(*ast.CompositeLit); ok && types.Unalias(pointsTo(tv.Type)) == named {
 					if record, ok := named.Underlying().(*types.Struct); ok {
 						for field := range record.Fields() {
 							visible[field], made[field] = true, true

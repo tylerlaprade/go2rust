@@ -1,4 +1,4 @@
-34085 of 47624 programs are translated. The others are refused:
+37575 of 52840 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
@@ -1252,6 +1252,10 @@ text: measure
 	a text type with methods is used as plain text, kind
 		fixed local; fixed local, in a switch with one case; fixed local, in a case that is fallen into; fixed local, in an if with a header; fixed parameter; fixed parameter, in a switch with one case; fixed parameter, in a case that is fallen into; fixed parameter, in an if with a header; fixed receiver; fixed receiver, in a switch with one case; fixed receiver, in a case that is fallen into; fixed receiver, in an if with a header; fixed field; fixed field, in a switch with one case; fixed field, in a case that is fallen into; fixed field, in an if with a header; fixed field of a shared record; fixed field of a shared record, in a switch with one case; fixed field of a shared record, in a case that is fallen into; fixed field of a shared record, in an if with a header; fixed list item; fixed list item, in a switch with one case; fixed list item, in a case that is fallen into; fixed list item, in an if with a header; fixed array item; fixed array item, in a switch with one case; fixed array item, in a case that is fallen into; fixed array item, in an if with a header; fixed in an if's header; fixed in an if's header, in a switch with one case; fixed in an if's header, in a case that is fallen into; fixed in an if's header, in an if with a header; fixed loop value; fixed loop value, in a switch with one case; fixed loop value, in a case that is fallen into; fixed loop value, in an if with a header; fixed item of a record's list; fixed item of a record's list, in a switch with one case; fixed item of a record's list, in a case that is fallen into; fixed item of a record's list, in an if with a header; fixed map value; fixed map value, in a switch with one case; fixed map value, in a case that is fallen into; fixed map value, in an if with a header; built local; built local, in a switch with one case; built local, in a case that is fallen into; built local, in an if with a header; built parameter; built parameter, in a switch with one case; built parameter, in a case that is fallen into; built parameter, in an if with a header; built receiver; built receiver, in a switch with one case; built receiver, in a case that is fallen into; built receiver, in an if with a header; built field; built field, in a switch with one case; built field, in a case that is fallen into; built field, in an if with a header; built field of a shared record; built field of a shared record, in a switch with one case; built field of a shared record, in a case that is fallen into; built field of a shared record, in an if with a header; built list item; built list item, in a switch with one case; built list item, in a case that is fallen into; built list item, in an if with a header; built array item; built array item, in a switch with one case; built array item, in a case that is fallen into; built array item, in an if with a header; built in an if's header; built in an if's header, in a switch with one case; built in an if's header, in a case that is fallen into; built in an if's header, in an if with a header; built loop value; built loop value, in a switch with one case; built loop value, in a case that is fallen into; built loop value, in an if with a header; built item of a record's list; built item of a record's list, in a switch with one case; built item of a record's list, in a case that is fallen into; built item of a record's list, in an if with a header; built map value; built map value, in a switch with one case; built map value, in a case that is fallen into; built map value, in an if with a header; constant; constant, in a switch with one case; constant, in a case that is fallen into; constant, in an if with a header
 
+text: lowercase
+	strings.ToLower can receive text outside ASCII
+		fixed local; fixed local, in two packages; fixed local, in a switch with one case; fixed local, in a case that is fallen into; fixed local, in an if with a header; fixed parameter; fixed parameter, in two packages; fixed parameter, in a switch with one case; fixed parameter, in a case that is fallen into; fixed parameter, in an if with a header; fixed receiver; fixed receiver, in two packages; fixed receiver, in a switch with one case; fixed receiver, in a case that is fallen into; fixed receiver, in an if with a header; fixed field; fixed field, in two packages; fixed field, in a switch with one case; fixed field, in a case that is fallen into; fixed field, in an if with a header; fixed field of a shared record; fixed field of a shared record, in two packages; fixed field of a shared record, in a switch with one case; fixed field of a shared record, in a case that is fallen into; fixed field of a shared record, in an if with a header; fixed list item; fixed list item, in two packages; fixed list item, in a switch with one case; fixed list item, in a case that is fallen into; fixed list item, in an if with a header; fixed array item; fixed array item, in two packages; fixed array item, in a switch with one case; fixed array item, in a case that is fallen into; fixed array item, in an if with a header; fixed in an if's header; fixed in an if's header, in two packages; fixed in an if's header, in a switch with one case; fixed in an if's header, in a case that is fallen into; fixed in an if's header, in an if with a header; fixed loop value; fixed loop value, in two packages; fixed loop value, in a switch with one case; fixed loop value, in a case that is fallen into; fixed loop value, in an if with a header; fixed item of a record's list; fixed item of a record's list, in two packages; fixed item of a record's list, in a switch with one case; fixed item of a record's list, in a case that is fallen into; fixed item of a record's list, in an if with a header; fixed map value; fixed map value, in two packages; fixed map value, in a switch with one case; fixed map value, in a case that is fallen into; fixed map value, in an if with a header; built local; built local, in two packages; built local, in a switch with one case; built local, in a case that is fallen into; built local, in an if with a header; built parameter; built parameter, in two packages; built parameter, in a switch with one case; built parameter, in a case that is fallen into; built parameter, in an if with a header; built receiver; built receiver, in two packages; built receiver, in a switch with one case; built receiver, in a case that is fallen into; built receiver, in an if with a header; built field; built field, in two packages; built field, in a switch with one case; built field, in a case that is fallen into; built field, in an if with a header; built field of a shared record; built field of a shared record, in two packages; built field of a shared record, in a switch with one case; built field of a shared record, in a case that is fallen into; built field of a shared record, in an if with a header; built list item; built list item, in two packages; built list item, in a switch with one case; built list item, in a case that is fallen into; built list item, in an if with a header; built array item; built array item, in two packages; built array item, in a switch with one case; built array item, in a case that is fallen into; built array item, in an if with a header; built in an if's header; built in an if's header, in two packages; built in an if's header, in a switch with one case; built in an if's header, in a case that is fallen into; built in an if's header, in an if with a header; built loop value; built loop value, in two packages; built loop value, in a switch with one case; built loop value, in a case that is fallen into; built loop value, in an if with a header; built item of a record's list; built item of a record's list, in two packages; built item of a record's list, in a switch with one case; built item of a record's list, in a case that is fallen into; built item of a record's list, in an if with a header; built map value; built map value, in two packages; built map value, in a switch with one case; built map value, in a case that is fallen into; built map value, in an if with a header
+
 text: set a map at it
 	a map is updated at a key found by a call or another place
 		fixed field; fixed field, in two packages; fixed field, in a switch with one case; fixed field, in a case that is fallen into; fixed field, in an if with a header; fixed field of a shared record; fixed field of a shared record, in two packages; fixed field of a shared record, in a switch with one case; fixed field of a shared record, in a case that is fallen into; fixed field of a shared record, in an if with a header; fixed list item; fixed list item, in two packages; fixed list item, in a switch with one case; fixed list item, in a case that is fallen into; fixed list item, in an if with a header; fixed array item; fixed array item, in two packages; fixed array item, in a switch with one case; fixed array item, in a case that is fallen into; fixed array item, in an if with a header; fixed item of a record's list; fixed item of a record's list, in two packages; fixed item of a record's list, in a switch with one case; fixed item of a record's list, in a case that is fallen into; fixed item of a record's list, in an if with a header; fixed map value; fixed map value, in two packages; fixed map value, in a switch with one case; fixed map value, in a case that is fallen into; fixed map value, in an if with a header; built field; built field, in two packages; built field, in a switch with one case; built field, in a case that is fallen into; built field, in an if with a header; built field of a shared record; built field of a shared record, in two packages; built field of a shared record, in a switch with one case; built field of a shared record, in a case that is fallen into; built field of a shared record, in an if with a header; built list item; built list item, in two packages; built list item, in a switch with one case; built list item, in a case that is fallen into; built list item, in an if with a header; built array item; built array item, in two packages; built array item, in a switch with one case; built array item, in a case that is fallen into; built array item, in an if with a header; built item of a record's list; built item of a record's list, in two packages; built item of a record's list, in a switch with one case; built item of a record's list, in a case that is fallen into; built item of a record's list, in an if with a header; built map value; built map value, in two packages; built map value, in a switch with one case; built map value, in a case that is fallen into; built map value, in an if with a header; constant, in two packages
@@ -1887,132 +1891,76 @@ list: lend to read
 		list in a map, in two packages; array, in two packages
 
 map: read
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: read and test
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: set
 	a borrowed list is changed
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: add to an item
 	a borrowed list is changed
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: set from another item
 	a borrowed list is changed
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: delete
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	no rule covers this delete
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: total
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: weigh
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: change, then weigh
 	a borrowed list is changed
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: loop over and change
 	a borrowed list is changed; a loop changes what it goes through
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	a loop changes what it goes through
-		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: pass to change
 	a borrowed list is changed
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		every way to hold it
 
 map: pass and return
 	a list or map is passed, copied or kept
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		every way to hold it
 
 map: share
 	a list or map is passed, copied or kept
-		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: test for nil
 	a list or map is passed, copied or kept
-		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
@@ -2020,177 +1968,95 @@ map: set to nil
 	a borrowed list is reassigned; a list or map is passed, copied or kept
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
 	a list or map is passed, copied or kept
-		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: lend twice at once
 	a borrowed list is reassigned; one call is lent the same record twice and changes it
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}; one call is lent the same record twice and changes it
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; one call is lent the same record twice and changes it
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	one call is lent the same record twice and changes it
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend nothing
 	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
 		map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	no rule covers *ast.StarExpr; no rule covers the type *map[string]int
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend nothing and read it
 	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
 		map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	no rule covers *ast.StarExpr; no rule covers the type *map[string]int
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend inside a closure
 	a borrowed list is reassigned; a function written in place is kept; no rule covers the type func() int
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a function written in place is kept; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type func() int; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a function written in place is kept; a list or map is passed, copied or kept; no rule covers the type func() int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	a function written in place is kept; no rule covers the type func() int
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend to a deferred call
 	a borrowed list is reassigned; the deferred call may not be made exactly once
 		map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
 	a borrowed list is reassigned; the deferred call may panic, and Rust ends at once when one panics during another
 		map parameter; map parameter, in two packages
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}; the deferred call may panic, and Rust ends at once when one panics during another
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; the deferred call may not be made exactly once
-		map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; the deferred call may panic, and Rust ends at once when one panics during another
-		map in a record
 	the deferred call may not be made exactly once
-		map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	the deferred call may panic, and Rust ends at once when one panics during another
-		map local; map local, in two packages; map from a call; map from a call, in two packages; map returned after filling; map returned after filling, in two packages; map behind a pointer; map behind a pointer, in two packages
+		map local; map local, in two packages; map from a call; map from a call, in two packages; map returned after filling; map returned after filling, in two packages; map behind a pointer; map behind a pointer, in two packages; map in a record; map in a record, in two packages
 
 map: lend beside itself
 	a borrowed list is reassigned; a call is lent a list that it changes; a list or map is passed, copied or kept
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
 	a call is lent a list that it changes; a list or map is passed, copied or kept
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a call is lent a list that it changes; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a call is lent a list that it changes; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend beside a read
 	a borrowed list is reassigned; one part of this reads a record that another part changes
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}; one part of this reads a record that another part changes
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}; one part of this reads a record that another part changes
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	one part of this reads a record that another part changes
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend inside its own loop
 	a borrowed list is reassigned; a loop changes what it goes through
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	a loop changes what it goes through
-		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
+		map local; map local, in two packages; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: keep its address
 	a list or map is changed that no variable holds; a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int
-		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]int; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
+		map local; map local, in a switch with one case; map local, in a case that is fallen into; map local, in an if with a header; map from a call; map from a call, in two packages; map from a call, in a switch with one case; map from a call, in a case that is fallen into; map from a call, in an if with a header; map returned after filling; map returned after filling, in two packages; map returned after filling, in a switch with one case; map returned after filling, in a case that is fallen into; map returned after filling, in an if with a header; map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header; map behind a pointer; map behind a pointer, in two packages; map behind a pointer, in a switch with one case; map behind a pointer, in a case that is fallen into; map behind a pointer, in an if with a header; map in a record; map in a record, in two packages; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 	not Go: it can't be split into two packages
 		map local, in two packages
 
 map: set at its own length
 	a borrowed list is changed
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: set to another
 	a borrowed list is reassigned; a list or map is passed, copied or kept; a returned list is shared
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; a returned list is shared; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; a returned list is shared; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend to change
 	a borrowed list is reassigned
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend to replace
 	a borrowed list is reassigned
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: lend onward
 	a borrowed list is reassigned
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: set from a call it is lent to
 	a borrowed list is changed; a borrowed list is reassigned
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 map: add from a call it is lent to
 	a borrowed list is changed; a borrowed list is reassigned
 		map parameter; map parameter, in two packages; map parameter, in a switch with one case; map parameter, in a case that is fallen into; map parameter, in an if with a header
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
-
-map: pass to read
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
-
-map: lend to read
-	a list or map is passed, copied or kept; no rule covers the type Shelf; no rule covers the type struct{All map[string]int}
-		map in a record, in two packages
-	a list or map is passed, copied or kept; no rule covers the type shelf; no rule covers the type struct{all map[string]int}
-		map in a record; map in a record, in a switch with one case; map in a record, in a case that is fallen into; map in a record, in an if with a header
 
 word: print
 	not Go: it can't be split into two packages
@@ -2329,6 +2195,40 @@ word: split and joined
 		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
 
 word: join a list around it
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: repeat
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: replace all
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: replace once
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: trim prefix
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: trim suffix
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: lowercase
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+	strings.ToLower can receive text outside ASCII
+		word parameter, in two packages; word in a list; word in a list, in a switch with one case; word in a list, in a case that is fallen into; word in a list, in an if with a header; word in an array; word in an array, in a switch with one case; word in an array, in a case that is fallen into; word in an array, in an if with a header; word in a map; word in a map, in a switch with one case; word in a map, in a case that is fallen into; word in a map, in an if with a header; word in an if's header; word in an if's header, in a switch with one case; word in an if's header, in a case that is fallen into; word in an if's header, in an if with a header; word in an else; word in an else, in a switch with one case; word in an else, in a case that is fallen into; word in an else, in an if with a header; word in a switch's header; word in a switch's header, in a switch with one case; word in a switch's header, in a case that is fallen into; word in a switch's header, in an if with a header; word of a linked record; word of a linked record, in two packages; word of a linked record, in a switch with one case; word of a linked record, in a case that is fallen into; word of a linked record, in an if with a header; word of a linked record passed by value; word of a linked record passed by value, in two packages; word of a linked record passed by value, in a switch with one case; word of a linked record passed by value, in a case that is fallen into; word of a linked record passed by value, in an if with a header; word of a linked record when others are shared; word of a linked record when others are shared, in two packages; word of a linked record when others are shared, in a switch with one case; word of a linked record when others are shared, in a case that is fallen into; word of a linked record when others are shared, in an if with a header; word of the next record; word of the next record, in two packages; word of the next record, in a switch with one case; word of the next record, in a case that is fallen into; word of the next record, in an if with a header; field named drop; field named drop, in two packages; field named drop, in a switch with one case; field named drop, in a case that is fallen into; field named drop, in an if with a header; shared field named drop; shared field named drop, in two packages; shared field named drop, in a switch with one case; shared field named drop, in a case that is fallen into; shared field named drop, in an if with a header; field named clone; field named clone, in two packages; field named clone, in a switch with one case; field named clone, in a case that is fallen into; field named clone, in an if with a header; shared field named clone; shared field named clone, in two packages; shared field named clone, in a switch with one case; shared field named clone, in a case that is fallen into; shared field named clone, in an if with a header; field named eq; field named eq, in two packages; field named eq, in a switch with one case; field named eq, in a case that is fallen into; field named eq, in an if with a header; shared field named eq; shared field named eq, in two packages; shared field named eq, in a switch with one case; shared field named eq, in a case that is fallen into; shared field named eq, in an if with a header; field named ne; field named ne, in two packages; field named ne, in a switch with one case; field named ne, in a case that is fallen into; field named ne, in an if with a header; shared field named ne; shared field named ne, in two packages; shared field named ne, in a switch with one case; shared field named ne, in a case that is fallen into; shared field named ne, in an if with a header; field named into; field named into, in two packages; field named into, in a switch with one case; field named into, in a case that is fallen into; field named into, in an if with a header; shared field named into; shared field named into, in two packages; shared field named into, in a switch with one case; shared field named into, in a case that is fallen into; shared field named into, in an if with a header; field named as_ref; field named as_ref, in two packages; field named as_ref, in a switch with one case; field named as_ref, in a case that is fallen into; field named as_ref, in an if with a header; shared field named as_ref; shared field named as_ref, in two packages; shared field named as_ref, in a switch with one case; shared field named as_ref, in a case that is fallen into; shared field named as_ref, in an if with a header; field named borrow; field named borrow, in two packages; field named borrow, in a switch with one case; field named borrow, in a case that is fallen into; field named borrow, in an if with a header; shared field named borrow; shared field named borrow, in two packages; shared field named borrow, in a switch with one case; shared field named borrow, in a case that is fallen into; shared field named borrow, in an if with a header; field named Default; field named Default, in two packages; field named Default, in a switch with one case; field named Default, in a case that is fallen into; field named Default, in an if with a header; shared field named Default; shared field named Default, in two packages; shared field named Default, in a switch with one case; shared field named Default, in a case that is fallen into; shared field named Default, in an if with a header; field named crate; field named crate, in two packages; field named crate, in a switch with one case; field named crate, in a case that is fallen into; field named crate, in an if with a header; shared field named crate; shared field named crate, in two packages; shared field named crate, in a switch with one case; shared field named crate, in a case that is fallen into; shared field named crate, in an if with a header; field named self; field named self, in two packages; field named self, in a switch with one case; field named self, in a case that is fallen into; field named self, in an if with a header; shared field named self; shared field named self, in two packages; shared field named self, in a switch with one case; shared field named self, in a case that is fallen into; shared field named self, in an if with a header; field named super; field named super, in two packages; field named super, in a switch with one case; field named super, in a case that is fallen into; field named super, in an if with a header; shared field named super; shared field named super, in two packages; shared field named super, in a switch with one case; shared field named super, in a case that is fallen into; shared field named super, in an if with a header; field named deref; field named deref, in two packages; field named deref, in a switch with one case; field named deref, in a case that is fallen into; field named deref, in an if with a header; shared field named deref; shared field named deref, in two packages; shared field named deref, in a switch with one case; shared field named deref, in a case that is fallen into; shared field named deref, in an if with a header
+
+word: parse decimal length
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
+word: parse decimal
 	not Go: it can't be split into two packages
 		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
 
@@ -2900,6 +2800,536 @@ line: look up in a map
 	not Go: it can't be split into two packages
 		line, in two packages; line that grows, in two packages; call that reads it, in two packages; line kept from the loop's start, in two packages; line kept after another statement, in two packages; lines added up, in two packages; builder, in two packages; trimmed line, in two packages; part of a line, in two packages; joined line, in two packages; trimmed line in an if's header, in two packages
 
+path: open
+	it uses os.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check
+		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
+	it uses os.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file must close at function exit
+		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
+
+path: change after opening
+	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
+		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
+	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
+		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
+
+path: hide after opening
+	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
+		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
+	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
+		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
+
+path: remove
+	the path is worked out again for its error
+		joined path; joined path, in two packages; joined path, in a switch with one case; joined path, in a case that is fallen into; joined path, in an if with a header; formatted path; formatted path, in two packages; formatted path, in a switch with one case; formatted path, in a case that is fallen into; formatted path, in an if with a header
+
+error: switch
+	a user-defined value is stored as an error; the error isn't tested where it's returned
+		library and own type direct; library and own type direct, in two packages; library and own type direct, in a switch with one case; library and own type direct, in a case that is fallen into; library and own type direct, in an if with a header; library and own type passed on; library and own type passed on, in two packages; library and own type passed on, in a switch with one case; library and own type passed on, in a case that is fallen into; library and own type passed on, in an if with a header; library and own type checked first; library and own type checked first, in two packages; library and own type checked first, in a switch with one case; library and own type checked first, in a case that is fallen into; library and own type checked first, in an if with a header
+	the error isn't tested where it's returned
+		library direct; library direct, in two packages; library direct, in a switch with one case; library direct, in a case that is fallen into; library direct, in an if with a header; library passed on; library passed on, in two packages; library passed on, in a switch with one case; library passed on, in a case that is fallen into; library passed on, in an if with a header; library checked first; library checked first, in two packages; library checked first, in a switch with one case; library checked first, in a case that is fallen into; library checked first, in an if with a header; library and program direct; library and program direct, in two packages; library and program direct, in a switch with one case; library and program direct, in a case that is fallen into; library and program direct, in an if with a header; library and program passed on; library and program passed on, in two packages; library and program passed on, in a switch with one case; library and program passed on, in a case that is fallen into; library and program passed on, in an if with a header; library and program checked first; library and program checked first, in two packages; library and program checked first, in a switch with one case; library and program checked first, in a case that is fallen into; library and program checked first, in an if with a header
+
+error: test
+	a user-defined value is stored as an error; the error isn't tested where it's returned
+		library and own type direct; library and own type direct, in two packages; library and own type direct, in a switch with one case; library and own type direct, in a case that is fallen into; library and own type direct, in an if with a header; library and own type passed on; library and own type passed on, in two packages; library and own type passed on, in a switch with one case; library and own type passed on, in a case that is fallen into; library and own type passed on, in an if with a header; library and own type checked first; library and own type checked first, in two packages; library and own type checked first, in a switch with one case; library and own type checked first, in a case that is fallen into; library and own type checked first, in an if with a header
+
+error: print
+	a user-defined value is stored as an error; the error isn't tested where it's returned
+		library and own type direct; library and own type direct, in two packages; library and own type direct, in a switch with one case; library and own type direct, in a case that is fallen into; library and own type direct, in an if with a header; library and own type passed on; library and own type passed on, in two packages; library and own type passed on, in a switch with one case; library and own type passed on, in a case that is fallen into; library and own type passed on, in an if with a header; library and own type checked first; library and own type checked first, in two packages; library and own type checked first, in a switch with one case; library and own type checked first, in a case that is fallen into; library and own type checked first, in an if with a header
+
+error: read text
+	a user-defined value is stored as an error; an error is returned that no rule covers; an error's text is kept or changed; the error isn't tested where it's returned
+		library and own type direct; library and own type direct, in two packages; library and own type direct, in a switch with one case; library and own type direct, in a case that is fallen into; library and own type direct, in an if with a header; library and own type passed on; library and own type passed on, in two packages; library and own type passed on, in a switch with one case; library and own type passed on, in a case that is fallen into; library and own type passed on, in an if with a header; library and own type checked first; library and own type checked first, in two packages; library and own type checked first, in a switch with one case; library and own type checked first, in a case that is fallen into; library and own type checked first, in an if with a header
+
+error: discard
+	a user-defined value is stored as an error; the error isn't tested where it's returned
+		library and own type direct; library and own type direct, in two packages; library and own type direct, in a switch with one case; library and own type direct, in a case that is fallen into; library and own type direct, in an if with a header; library and own type passed on; library and own type passed on, in two packages; library and own type passed on, in a switch with one case; library and own type passed on, in a case that is fallen into; library and own type passed on, in an if with a header; library and own type checked first; library and own type checked first, in two packages; library and own type checked first, in a switch with one case; library and own type checked first, in a case that is fallen into; library and own type checked first, in an if with a header
+
+owned: change a record by a call
+	a borrowed list is changed; a record in a map is changed by what a call gives, or together with something else
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record in a map is changed by what a call gives, or together with something else
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: add to a record's list
+	a borrowed list is changed; a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers this append
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map is changed that no variable holds; a list or map is passed, copied or kept; no rule covers this append
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: add another's text to a list
+	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers this append
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map is passed, copied or kept; no rule covers this append
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: swap two records' numbers
+	a borrowed list is changed; a record in a map is changed by what a call gives, or together with something else
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record in a map is changed by what a call gives, or together with something else
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: copy a record out
+	a record that holds a list is copied or passed
+		every way to hold it
+
+owned: call a method that prints first
+	a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: call a method with another's number
+	a borrowed list is changed; a record in a map is changed by a call that also reads the map
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record in a map is changed by a call that also reads the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: call a method with a call's number
+	a borrowed list is changed; a record is found in a map while a call works out another argument
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record is found in a map while a call works out another argument
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: call a missing record's method with a call's number
+	a borrowed list is changed; a record is found in a map while a call works out another argument
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record is found in a map while a call works out another argument
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: lend a record beside another's number
+	a borrowed list is changed; a record in a map is changed by a call that also reads the map
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record in a map is changed by a call that also reads the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: store a local and use it
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a map parameter, in two packages
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a local map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: store a local twice
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a map parameter, in two packages
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a local map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: store a local in a loop
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a map parameter, in two packages
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*Item
+		records in a local map, in two packages
+	a record kept in a map is also held, passed on or compared here; a record that holds a list is copied or passed; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: store one record under two keys
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a map parameter, in two packages
+	a borrowed list is reassigned; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: store nil
+	a borrowed list is reassigned; a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a map parameter, in two packages
+	a borrowed list is reassigned; a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: find or make from the map
+	a borrowed list is changed; a record is changed in a map that is only lent here; a record is made by reading the map that it goes into
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record is made by reading the map that it goes into
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: find and use at once
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record found in a map is still in use while something else reaches the map; a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find a missing one and print first
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find twice and change both
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find, then delete
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record found in a map is still in use while something else reaches the map; a record is changed in a map that is only lent here; no rule covers this delete
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find, then replace
+	a borrowed list is changed; a record found in a map is still in use while something else reaches the map; a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: find, then replace the map
+	a borrowed list is reassigned; a list or map is passed, copied or kept; a record found in a map is still in use while something else reaches the map; a record is changed in a map that is only lent here; a returned list is shared
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: find in a loop that deletes
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record found in a map is still in use while something else reaches the map; no rule covers this delete
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: delete inside the test
+	a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record found in a map is still in use while something else reaches the map; no rule covers this delete
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: use the missing one
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: test beside another test
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop and number them
+	a loop that can stop early changes the records of its map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop, change one and stop
+	a loop that can stop early changes the records of its map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop and delete
+	a loop changes what it goes through; a record found in a map is still in use while something else reaches the map
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a loop changes what it goes through; a record found in a map is still in use while something else reaches the map; no rule covers this delete
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop and keep the largest
+	a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop over keys and change
+	a borrowed list is changed; a loop changes what it goes through
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a loop changes what it goes through
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: share the map
+	a list or map is passed, copied or kept
+		every way to hold it
+
+owned: put the map in another record
+	a list or map is passed, copied or kept
+		every way to hold it
+
+owned: replace the map
+	a borrowed list is changed; a borrowed list is reassigned; a list or map is passed, copied or kept
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map is passed, copied or kept
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header
+
+owned: set the map to nil
+	a borrowed list is reassigned; a list or map is passed, copied or kept
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map is passed, copied or kept
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: compare two records
+	a record kept in a map is also held, passed on or compared here; no rule covers the type Box; no rule covers the type map[string]*Item; no rule covers the type struct{Items map[string]*Item; Total int}
+		records in a local's map, in two packages; records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type box; no rule covers the type map[string]*item; no rule covers the type struct{items map[string]*item; total int}
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*Item
+		records in a local map, in two packages; records in a map parameter, in two packages
+	a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*item
+		records in a local map; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a map parameter; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: use in a closure
+	a function written in place is kept; a record is changed in a map that is only lent here; no rule covers the type func() int
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a function written in place is kept; no rule covers the type func() int
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: use in a deferred call
+	a record is changed in a map that is only lent here; the deferred call may not be made exactly once
+		records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a record is changed in a map that is only lent here; the deferred call may panic, and Rust ends at once when one panics during another
+		records in a map parameter; records in a map parameter, in two packages
+	the deferred call may not be made exactly once
+		records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	the deferred call may panic, and Rust ends at once when one panics during another
+		records in a local map; records in a local map, in two packages; records in a local's map; records in a local's map, in two packages; records in a receiver's map; records in a receiver's map, in two packages; records in a parameter's map; records in a parameter's map, in two packages
+
+owned: keep a record's list
+	a borrowed list is changed; a list or map is passed, copied or kept; no rule covers this append
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+	a list or map is passed, copied or kept; no rule covers this append
+		records in a local map; records in a local map, in two packages; records in a local map, in a switch with one case; records in a local map, in a case that is fallen into; records in a local map, in an if with a header; records in a local's map; records in a local's map, in two packages; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header; records in a receiver's map; records in a receiver's map, in two packages; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in two packages; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+
+owned: trim a record's name
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: change two fields together
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: change a record
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: change a missing record
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: change a record's text
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: change a record by another
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: replace what a pointer leads to
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: call a method
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: call a method on a missing record
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: lend a record
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: store a new record
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: store a record built from the map
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: store a local
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: delete a record
+	no rule covers this delete
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find and change
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find or add
+	a borrowed list is changed; a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find or leave
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find or leave, testing for nil
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find or make
+	a borrowed list is changed; a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find or make by a call
+	a borrowed list is changed; a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find a missing one and use it
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: find, change the key
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop and change
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: loop and change by key
+	a record is changed in a map that is only lent here
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owned: pass the map
+	a borrowed list is changed
+		records in a map parameter; records in a map parameter, in two packages; records in a map parameter, in a switch with one case; records in a map parameter, in a case that is fallen into; records in a map parameter, in an if with a header
+
+owner: lose the record whose number is set
+	a record in a map is changed by what a call gives, or together with something else
+		every way to hold it
+
+owner: lose the record whose number grows
+	a record in a map is changed by what a call gives, or together with something else
+		every way to hold it
+
+owner: lose a record that is in use
+	a record found in a map is still in use while something else reaches the map
+		every way to hold it
+
+owner: copy the owner
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]*Item
+		records in a receiver's map, in two packages; records in a parameter's map, in two packages
+	a list or map is passed, copied or kept; a record that holds a list is copied or passed; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]*item
+		records in a receiver's map; records in a receiver's map, in a switch with one case; records in a receiver's map, in a case that is fallen into; records in a receiver's map, in an if with a header; records in a parameter's map; records in a parameter's map, in a switch with one case; records in a parameter's map, in a case that is fallen into; records in a parameter's map, in an if with a header
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]*Item
+		records in a local's map, in two packages
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers the type *map[string]*item
+		records in a local's map; records in a local's map, in a switch with one case; records in a local's map, in a case that is fallen into; records in a local's map, in an if with a header
+
+owner: use the owner made without a map
+	a record is made without its map, which stays nil
+		every way to hold it
+
+owner: use a zero owner
+	a record that holds a list is copied or passed
+		every way to hold it
+
+tree: change two levels down
+	a list or map is changed that no variable holds
+		every way to hold it
+
+tree: store two levels down
+	a list or map is changed that no variable holds
+		every way to hold it
+
+tree: cut a branch off in use
+	a record found in a map is still in use while something else reaches the map
+		every way to hold it
+
+tree: move a branch
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type Shelf; no rule covers the type map[string]*Shelf; no rule covers the type struct{Name string; Count int; Below map[string]*Shelf}
+		tree local, in two packages; tree parameter, in two packages; tree receiver, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*shelf; no rule covers the type shelf; no rule covers the type struct{name string; count int; below map[string]*shelf}
+		tree local; tree local, in a switch with one case; tree local, in a case that is fallen into; tree local, in an if with a header; tree parameter; tree parameter, in a switch with one case; tree parameter, in a case that is fallen into; tree parameter, in an if with a header; tree receiver; tree receiver, in a switch with one case; tree receiver, in a case that is fallen into; tree receiver, in an if with a header
+
+tree: hang a branch under itself
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type Shelf; no rule covers the type map[string]*Shelf; no rule covers the type struct{Name string; Count int; Below map[string]*Shelf}
+		tree local, in two packages; tree parameter, in two packages; tree receiver, in two packages
+	a list or map inside a shared record is changed; a part of a shared record's field is changed; a record kept in a map is also held, passed on or compared here; no rule covers the type map[string]*shelf; no rule covers the type shelf; no rule covers the type struct{name string; count int; below map[string]*shelf}
+		tree local; tree local, in a switch with one case; tree local, in a case that is fallen into; tree local, in an if with a header; tree parameter; tree parameter, in a switch with one case; tree parameter, in a case that is fallen into; tree parameter, in an if with a header; tree receiver; tree receiver, in a switch with one case; tree receiver, in a case that is fallen into; tree receiver, in an if with a header
+
+tree: walk down, change the top
+	a record found in a map is still in use while something else reaches the map
+		every way to hold it
+
+tree: loop over branches and change
+	a loop that can stop early changes the records of its map
+		every way to hold it
+
+tree: start from no branches
+	a record is made without its map, which stays nil
+		every way to hold it
+
 lock number: shift
 	a lock doesn't cover every use of the value beside it; it shifts by a number that isn't fixed, or by every bit; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V int}
 		locked local with the lock embedded, in two packages
@@ -3030,6 +3460,12 @@ lock text: loop over
 	a loop goes through text kept inside something else
 		receiver that locks; receiver that locks, in two packages; receiver that locks, in a switch with one case; receiver that locks, in a case that is fallen into; receiver that locks, in an if with a header; locked parameter beside a local of its name; locked parameter beside a local of its name, in two packages; locked parameter beside a local of its name, in a switch with one case; locked parameter beside a local of its name, in a case that is fallen into; locked parameter beside a local of its name, in an if with a header; locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
 
+lock text: lowercase
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}; strings.ToLower can receive text outside ASCII
+		locked local with the lock embedded, in two packages
+	strings.ToLower can receive text outside ASCII
+		receiver that locks; receiver that locks, in two packages; receiver that locks, in a switch with one case; receiver that locks, in a case that is fallen into; receiver that locks, in an if with a header; locked parameter beside a local of its name; locked parameter beside a local of its name, in two packages; locked parameter beside a local of its name, in a switch with one case; locked parameter beside a local of its name, in a case that is fallen into; locked parameter beside a local of its name, in an if with a header; locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
+
 lock text: print
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
 		locked local with the lock embedded, in two packages
@@ -3147,6 +3583,34 @@ lock text: split and joined
 		locked local with the lock embedded, in two packages
 
 lock text: join a list around it
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: repeat
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: replace all
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: replace once
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: trim prefix
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: trim suffix
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: parse decimal length
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
+
+lock text: parse decimal
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
 		locked local with the lock embedded, in two packages
 
