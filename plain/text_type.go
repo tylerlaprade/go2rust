@@ -93,26 +93,24 @@ func (p *programPlan) holds(v *types.Var) {
 		return
 	}
 	p.zeroes(t)
-	for {
+	searchTypes(t, func(t types.Type, visit func(types.Type) bool) bool {
 		switch inner := t.Underlying().(type) {
 		case *types.Array:
-			t = inner.Elem()
-			continue
+			return visit(inner.Elem())
 		case *types.Slice:
-			t = inner.Elem()
-			continue
+			return visit(inner.Elem())
 		case *types.Map:
 			if text := p.textOf(inner.Key()); text != nil {
 				text.compared = true
 			}
-			t = inner.Elem()
-			continue
+			return visit(inner.Elem())
 		}
 		if text := p.textOf(t); text != nil {
 			text.compared = true
+			return true
 		}
-		return
-	}
+		return false
+	})
 }
 
 func (p *programPlan) zeroes(t types.Type) {

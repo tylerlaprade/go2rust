@@ -31,22 +31,24 @@ func (j *judge) lendsShared(to *types.Var) bool {
 }
 
 func (j *judge) holdsCounted(t types.Type) bool {
-	if j.sharedPointer(t) {
-		return true
-	}
-	switch v := t.Underlying().(type) {
-	case *types.Slice:
-		return j.holdsCounted(v.Elem())
-	case *types.Array:
-		return j.holdsCounted(v.Elem())
-	case *types.Struct:
-		for f := range v.Fields() {
-			if j.holdsCounted(f.Type()) {
-				return true
+	return searchTypes(t, func(t types.Type, visit func(types.Type) bool) bool {
+		if j.sharedPointer(t) {
+			return true
+		}
+		switch v := t.Underlying().(type) {
+		case *types.Slice:
+			return visit(v.Elem())
+		case *types.Array:
+			return visit(v.Elem())
+		case *types.Struct:
+			for f := range v.Fields() {
+				if visit(f.Type()) {
+					return true
+				}
 			}
 		}
-	}
-	return false
+		return false
+	})
 }
 
 func (j *judge) hasCells(t types.Type) bool {

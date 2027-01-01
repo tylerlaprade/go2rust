@@ -14,23 +14,7 @@ type startPlan struct {
 	first  []*types.Var
 }
 
-func (j *judge) startsAs(t types.Type) bool {
-	if j.record(t) || failure(t) {
-		return false
-	}
-	switch v := t.Underlying().(type) {
-	case *types.Slice:
-		return j.startsAs(v.Elem())
-	case *types.Map:
-		return j.simple(v.Key()) && j.startsAs(v.Elem())
-	}
-	return j.simple(t)
-}
-
-func (j *judge) startsWorked(x ast.Expr, t types.Type) bool {
-	if !j.startsAs(t) {
-		return false
-	}
+func (j *judge) startsWorked(x ast.Expr) bool {
 	var calls []*ast.CallExpr
 	for n := range ast.Preorder(x) {
 		switch n := n.(type) {

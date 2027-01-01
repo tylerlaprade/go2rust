@@ -616,14 +616,7 @@ func (s *sharer) allFields(t types.Type) {
 }
 
 func leadsTo(from types.Type, field *types.Var) bool {
-	seen := map[types.Type]bool{}
-	var leads func(types.Type) bool
-	leads = func(t types.Type) bool {
-		t = types.Unalias(t)
-		if seen[t] {
-			return false
-		}
-		seen[t] = true
+	return searchTypes(from, func(t types.Type, leads func(types.Type) bool) bool {
 		switch v := t.Underlying().(type) {
 		case *types.Basic:
 			return false
@@ -644,6 +637,5 @@ func leadsTo(from types.Type, field *types.Var) bool {
 			return false
 		}
 		return true
-	}
-	return leads(from)
+	})
 }

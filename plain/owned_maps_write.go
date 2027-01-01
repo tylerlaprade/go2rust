@@ -314,17 +314,10 @@ func (j *judge) nestsElsewhere(t types.Type) bool {
 }
 
 func leadsToType(from, to types.Type) bool {
-	seen := map[types.Type]bool{}
-	var leads func(types.Type) bool
-	leads = func(t types.Type) bool {
-		t = types.Unalias(t)
+	return searchTypes(from, func(t types.Type, leads func(types.Type) bool) bool {
 		if t == to {
 			return true
 		}
-		if seen[t] {
-			return false
-		}
-		seen[t] = true
 		switch v := t.Underlying().(type) {
 		case *types.Struct:
 			for f := range v.Fields() {
@@ -336,8 +329,7 @@ func leadsToType(from, to types.Type) bool {
 			return leads(v.Elem())
 		}
 		return false
-	}
-	return leads(from)
+	})
 }
 
 func (e *writer) branching(name string, t types.Type) string {

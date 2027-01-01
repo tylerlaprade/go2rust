@@ -39,3 +39,17 @@ func pointsTo(t types.Type) types.Type {
 	}
 	return t
 }
+
+func searchTypes(root types.Type, check func(types.Type, func(types.Type) bool) bool) bool {
+	seen := map[types.Type]bool{}
+	var visit func(types.Type) bool
+	visit = func(t types.Type) bool {
+		t = types.Unalias(t)
+		if seen[t] {
+			return false
+		}
+		seen[t] = true
+		return check(t, visit)
+	}
+	return visit(root)
+}

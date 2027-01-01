@@ -38,17 +38,22 @@ func (j *judge) static(v *ast.ValueSpec, name *ast.Ident) bool {
 		return false
 	}
 	start := v.Values[slices.Index(v.Names, name)]
-	return !j.staysOnItsThread(t) && (j.startsFixed(start, t) || name.Name != "_" && j.startsWorked(start, t))
-}
-
-func (j *judge) staysOnItsThread(t types.Type) bool {
-	switch v := t.Underlying().(type) {
-	case *types.Slice:
-		return j.staysOnItsThread(v.Elem())
-	case *types.Map:
-		return j.staysOnItsThread(v.Elem())
+	fixed := j.startsFixed(start, t)
+	if !fixed && (name.Name == "_" || !j.startsWorked(start)) {
+		return false
 	}
-	return j.hasCells(t) || j.holdsCounted(t)
+	return searchTypes(t, func(t types.Type, visit func(types.Type) bool) bool {
+		if !fixed && (j.record(t) || failure(t)) {
+			return false
+		}
+		switch v := t.Underlying().(type) {
+		case *types.Slice:
+			return visit(v.Elem())
+		case *types.Map:
+			return (fixed || j.simple(v.Key())) && visit(v.Elem())
+		}
+		return (fixed || j.simple(t)) && !j.hasCells(t) && !j.holdsCounted(t)
+	})
 }
 
 func fixedValue(t types.Type) bool {
