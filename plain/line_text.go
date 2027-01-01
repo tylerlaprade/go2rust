@@ -56,8 +56,9 @@ func (j *judge) lineResult(r *ast.ReturnStmt, x ast.Expr) *types.Var {
 	if len(r.Results) != results.Len() {
 		return nil
 	}
+	boxed := j.boxes.functions[j.TypesInfo.Defs[d.Name].(*types.Func)]
 	for v := range results.Variables() {
-		if v.Name() != "" || failure(v.Type()) {
+		if v.Name() != "" || failure(v.Type()) && !boxed {
 			return nil
 		}
 	}
@@ -89,6 +90,14 @@ func (j *judge) linesReturned(result *types.Var, r *ast.ReturnStmt, uses map[typ
 		switch p := j.parents[c].(type) {
 		case *ast.ExprStmt:
 			continue
+		case *ast.ReturnStmt:
+			if outer := j.handedOn(p); outer != nil {
+				if !j.byteResults[outer.At(at)] {
+					j.byteResults[outer.At(at)] = true
+					found = append(found, j.linesReturned(outer.At(at), p, uses)...)
+				}
+				continue
+			}
 		case *ast.AssignStmt:
 			to, ok := p.Lhs[at].(*ast.Ident)
 			if ok && to.Name == "_" {
@@ -105,6 +114,37 @@ func (j *judge) linesReturned(result *types.Var, r *ast.ReturnStmt, uses map[typ
 		j.no(c, "file text may contain bytes outside UTF-8 here")
 	}
 	return found
+}
+
+func (j *judge) handedOn(r *ast.ReturnStmt) *types.Tuple {
+	d, ok := j.enclosing(r).(*ast.FuncDecl)
+	if !ok || d.Recv != nil || len(r.Results) != 1 {
+		return nil
+	}
+	results := j.TypesInfo.Defs[d.Name].(*types.Func).Signature().Results()
+	given, ok := j.TypesInfo.TypeOf(r.Results[0]).(*types.Tuple)
+	if !ok || results.At(0).Name() != "" || !types.Identical(given, results) {
+		return nil
+	}
+	return results
+}
+
+func (j *judge) handsOnOtherText(r *ast.ReturnStmt) bool {
+	results := j.handedOn(r)
+	if results == nil {
+		return false
+	}
+	c, ok := ast.Unparen(r.Results[0]).(*ast.CallExpr)
+	if !ok || j.callee(c) == nil {
+		return false
+	}
+	given := j.callee(c).Signature().Results()
+	for i := range results.Len() {
+		if j.byteResults[results.At(i)] != j.byteResults[given.At(i)] {
+			return true
+		}
+	}
+	return false
 }
 
 func (j *judge) testsLineEnd(c *ast.CallExpr) bool {
@@ -126,6 +166,9 @@ func (j *judge) checkLineWrites() {
 					j.no(s.Rhs[0], "no rule covers this change to text from a file")
 				}
 			case *ast.ReturnStmt:
+				if j.handsOnOtherText(s) {
+					j.no(s, "no rule covers this change to text from a file")
+				}
 				for i, x := range s.Results {
 					d, ok := j.enclosing(s).(*ast.FuncDecl)
 					if !ok || j.pathKind(x) == notPath {
@@ -288,7 +331,7 @@ func (e *writer) storeLine(s *ast.AssignStmt) string {
 
 func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 	results := e.fn.Sig.Results()
-	if len(r.Results) != results.Len() || !slices.ContainsFunc(slices.Collect(results.Variables()), func(v *types.Var) bool { return e.byteResults[v] }) {
+	if len(r.Results) != results.Len() || len(r.Results) == 0 || failure(results.At(results.Len()-1).Type()) || !slices.ContainsFunc(slices.Collect(results.Variables()), func(v *types.Var) bool { return e.byteResults[v] }) {
 		return ""
 	}
 	values := make([]string, len(r.Results))
@@ -296,13 +339,20 @@ func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 		switch {
 		case !e.byteResults[results.At(i)]:
 			values[i] = e.value(x)
-		case len(r.Results) == 1 && e.ownedBytes[e.object(x)]:
-			values[i] = e.expr(x)
+		case len(r.Results) == 1:
+			values[i] = e.lastLine(x)
 		default:
 			values[i] = e.ownLine(x)
 		}
 	}
 	return "return " + tuple(values) + ";\n"
+}
+
+func (e *writer) lastLine(x ast.Expr) string {
+	if e.ownedBytes[e.object(x)] {
+		return e.expr(x)
+	}
+	return e.ownLine(x)
 }
 
 func (e *writer) trimSpace(c *ast.CallExpr) string {

@@ -11,8 +11,14 @@ func readingLines(declarations, body string) string {
 	if !strings.Contains(body, "lines.Scan()") {
 		body = "for lines.Scan(){" + body + "}"
 	}
-	return "package main\nimport (\"bufio\";\"fmt\";\"os\";\"strings\")\n" + declarations + "\nfunc main(){fmt.Println(strings.TrimSpace(\" \"));file,err:=os.Open(\"in\");if err!=nil{fmt.Println(err);return};defer file.Close();lines:=bufio.NewScanner(file);" + body + "}"
+	imports := ""
+	if strings.Contains(declarations, "errors.") {
+		imports = "\"errors\";"
+	}
+	return "package main\nimport (" + imports + "\"bufio\";\"fmt\";\"os\";\"strings\")\n" + declarations + "\nfunc main(){fmt.Println(strings.TrimSpace(\" \"));file,err:=os.Open(\"in\");if err!=nil{fmt.Println(err);return};defer file.Close();lines:=bufio.NewScanner(file);" + body + "}"
 }
+
+const orError = `func f(s string)(string,error){if s==""{return "",errors.New("none")};return s,nil}`
 
 func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 	for _, c := range []struct{ declarations, body, rust string }{
@@ -38,6 +44,14 @@ func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 		{"", `line:=lines.Text();if len(line[1:])==0{fmt.Println(line)}`, "if line[1..].is_empty() {"},
 		{"", `line:=lines.Text();if len(line)<len("a"+line){fmt.Println(line)}`, `if line.len() < [b"a", line.as_slice()].concat().len() {`},
 		{"", `line:=lines.Text();fmt.Println(line[1:][2:])`, "&line[1..][2..]"},
+		{orError, `line,err:=f(lines.Text());if err!=nil{fmt.Println(err);return};fmt.Println(line)`, "fn f(s: &[u8]) -> Result<Vec<u8>, Box<dyn Error>>"},
+		{orError, `line,err:=f(lines.Text());if err!=nil{return};fmt.Println(line)`, "Ok(s.to_vec())"},
+		{orError, `line,err:=f(lines.Text());if err!=nil{return};line+="a";fmt.Println(line)`, `line.extend_from_slice(b"a");`},
+		{orError, `if line,err:=f(lines.Text());err==nil{fmt.Println("a"+line)}`, `write_bytes(&[b"a", &line, b"\n"]);`},
+		{orError + `;func g(s string)(string,error){line,err:=f(s);if err!=nil{return "",err};return line,nil}`, `line,err:=g(lines.Text());if err!=nil{return};fmt.Println(line)`, "let line = f(s)?;"},
+		{orError + `;func g(s string)(string,error){return f(s)}`, `line,err:=g(lines.Text());if err!=nil{return};fmt.Println(line)`, "fn g(s: &[u8]) -> Result<Vec<u8>, Box<dyn Error>>"},
+		{`func f(s string)(string,int){return s,1};func g(s string)(string,int){return f(s)}`, `line,n:=g(lines.Text());fmt.Println(line,n)`, "fn g(s: &[u8]) -> (Vec<u8>, isize)"},
+		{`func f(s string)(string,error){if s!="a"{return s,errors.New("b")};return "c",nil}`, `line,err:=f(lines.Text());if err!=nil{return};fmt.Println(line)`, "-> Result<String, Box<dyn Error>>"},
 	} {
 		out := Emit(checked(t, readingLines(c.declarations, c.body)))
 		if len(out.Refusals) > 0 {
@@ -74,6 +88,10 @@ func TestLinesThatCannotKeepTheirBytesAreRefused(t *testing.T) {
 		{"", `line:=lines.Text();if strings.HasPrefix("abc",line){fmt.Println(line)}`, text},
 		{"", `line:=lines.Text();if strings.Contains(line,"a"){fmt.Println(line)}`, text},
 		{"", `line:="a";for _,line=range []string{"b"}{};line=lines.Text();fmt.Println(line)`, ""},
+		{`func f(s string)(string,int){if s!=""{return s,1};return g()};func g()(string,int){return "a",2}`, `line,n:=f(lines.Text());fmt.Println(line,n)`, change},
+		{`func f(s string)(string,error){if s!=""{return s,nil};return g()};func g()(string,error){return "a",errors.New("b")}`, `line,err:=f(lines.Text());if err!=nil{return};fmt.Println(line)`, change},
+		{`func f(s string)(string,int){return s,1};func g(s string)(line string,n int){return f(s)}`, `line,n:=g(lines.Text());fmt.Println(line,n)`, text},
+		{`func f(s string)(string,error){return s,fmt.Errorf("no %s",s)}`, `_,err:=f(lines.Text());if err!=nil{fmt.Println(err)}`, text},
 	} {
 		out := Emit(checked(t, readingLines(c.declarations, c.body)))
 		found := len(out.Refusals) > 0 && c.why == ""

@@ -93,6 +93,7 @@ var lineUses = []lineUse{
 	{"pass trimmed text", `fmt.Println(same(strings.TrimSpace(VALUE)))`},
 	{"pass and wrap", `fmt.Println(wrap(VALUE), wrap("fixed"))`},
 	{"get a result and an error", `text, err := read(VALUE); if err != nil { fmt.Println(err) } else { fmt.Println(text) }`},
+	{"get a result or stop", `text, err := read(VALUE); if err != nil { return }; text += "."; fmt.Println(text)`},
 	{"get two results", `s, n := cut(VALUE); fmt.Println(s, n)`},
 	{"get a named result", `s, ok := named(VALUE); fmt.Println(s, ok)`},
 	{"write to a file", `save(VALUE, strings.TrimSpace(VALUE)+"\n"+VALUE[1:])`},

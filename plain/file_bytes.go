@@ -90,6 +90,9 @@ func (j *judge) planBytes() {
 			}
 			target = j.lineVariable(p, x)
 		case *ast.ReturnStmt:
+			if j.boxes.unread[x] {
+				continue
+			}
 			if result := j.lineResult(p, x); result != nil {
 				if !j.byteResults[result] {
 					j.byteResults[result] = true
