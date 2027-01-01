@@ -6,8 +6,10 @@ import (
 	"go/ast"
 	"go/token"
 	"maps"
-	"os/exec"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/tools/go/packages"
@@ -176,17 +178,7 @@ func (t *translator) askForInitTasks(undecided []*packages.Package) error {
 		t.initTasks = map[string]bool{}
 	}
 	for tested, built := range unknown {
-		var listing []string
-		if tested == "" {
-			for _, p := range built {
-				listing = append(listing, p.PkgPath)
-			}
-			slices.Sort(listing)
-			listing = append([]string{"--"}, listing...)
-		} else {
-			listing = []string{"-deps", "-test", "--", tested}
-		}
-		compiled, err := t.compiledWithInitTask(built, listing)
+		compiled, err := t.compiledWithInitTask(tested, built)
 		if err != nil {
 			return err
 		}
@@ -218,44 +210,39 @@ func (g initGraph) importing(some map[string]bool) map[string]bool {
 	return importing
 }
 
-func (t *translator) compiledWithInitTask(built []*packages.Package, listing []string) (map[string]bool, error) {
-	pathOf := map[string]string{}
-	for _, p := range built {
-		pathOf[p.ID] = p.PkgPath
-	}
-	env := goEnvironment(t.target, t.build)
-	run := func(args ...string) (string, error) {
-		cmd := exec.Command("go", args...)
-		cmd.Dir, cmd.Env = t.srcDir, env
-		out, err := cmd.Output()
-		if failed, ok := err.(*exec.ExitError); ok {
-			return "", fmt.Errorf("go %s: %w\n%s", args[0], err, failed.Stderr)
-		}
-		return string(out), err
-	}
-	listed, err := run(append([]string{"list", "-export", "-f", "{{.ImportPath}}\t{{.Export}}"}, listing...)...)
+func (t *translator) compiledWithInitTask(tested string, built []*packages.Package) (map[string]bool, error) {
+	folder, err := os.MkdirTemp("", "go2rust-compiled-")
 	if err != nil {
 		return nil, err
 	}
-	archives, packageOf := []string{"tool", "nm"}, map[string]string{}
-	for line := range strings.Lines(listed) {
-		id, archive, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		path, asked := pathOf[id]
-		if !asked {
-			continue
-		}
-		if !ok || archive == "" {
-			return nil, fmt.Errorf("go list -export gave no compiled package: %s", line)
-		}
-		packageOf[initTask(path)] = path
-		archives = append(archives, archive)
+	defer os.RemoveAll(folder)
+	symbols := []string{"tool", "nm"}
+	packageOf := map[string]string{}
+	compile := func(args ...string) error {
+		file := filepath.Join(folder, strconv.Itoa(len(symbols)))
+		symbols = append(symbols, file)
+		_, err := askGo(t.srcDir, t.target, t.build, slices.Insert(args, len(args)-1, "-o", file)...)
+		return err
 	}
-	symbols, err := run(archives...)
+	for _, p := range built {
+		packageOf[initTask(p.PkgPath)] = p.PkgPath
+		if tested == "" {
+			if err := compile("build", p.PkgPath); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if tested != "" {
+		if err := compile("test", "-c", tested); err != nil {
+			return nil, err
+		}
+	}
+	listed, err := askGo(t.srcDir, t.target, t.build, symbols...)
 	if err != nil {
 		return nil, err
 	}
 	with := map[string]bool{}
-	for symbol := range strings.Lines(symbols) {
+	for symbol := range strings.Lines(listed) {
 		if fields := strings.Fields(symbol); len(fields) > 1 && fields[len(fields)-2] != "U" {
 			if path, ok := packageOf[fields[len(fields)-1]]; ok {
 				with[path] = true
