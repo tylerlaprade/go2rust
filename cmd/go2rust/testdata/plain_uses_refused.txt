@@ -1,4 +1,4 @@
-27315 of 41927 programs are translated. The others are refused:
+29655 of 44784 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
@@ -484,6 +484,26 @@ put the pointer in a record
 	the address of something inside a record is kept in another
 		address in a field; address in a field, in two packages; address in a field, in a switch with one case; address in a field, in a case that is fallen into; address in a field, in an if with a header
 
+loop up to a field through the pointer
+	a pointer leads into something no rule follows
+		list item; list item, in two packages; list item, in a switch with one case; list item, in a case that is fallen into; list item, in an if with a header; item at a loop's index; item at a loop's index, in two packages; item at a loop's index, in a switch with one case; item at a loop's index, in a case that is fallen into; item at a loop's index, in an if with a header; array item; array item, in two packages; array item, in a switch with one case; array item, in a case that is fallen into; array item, in an if with a header; row item; row item, in two packages; row item, in a switch with one case; row item, in a case that is fallen into; row item, in an if with a header; field of a list item; field of a list item, in two packages; field of a list item, in a switch with one case; field of a list item, in a case that is fallen into; field of a list item, in an if with a header; address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	a record inside a shared one is replaced; it uses &
+		embedded in a shared record; embedded in a shared record, in two packages; embedded in a shared record, in a switch with one case; embedded in a shared record, in a case that is fallen into; embedded in a shared record, in an if with a header
+	a record is changed while a pointer to something inside it is kept
+		field; field, in two packages; field, in a switch with one case; field, in a case that is fallen into; field, in an if with a header; field of a receiver; field of a receiver, in two packages; field of a receiver, in a switch with one case; field of a receiver, in a case that is fallen into; field of a receiver, in an if with a header; embedded; embedded, in two packages; embedded, in a switch with one case; embedded, in a case that is fallen into; embedded, in an if with a header
+	it uses &
+		field of a shared record; field of a shared record, in two packages; field of a shared record, in a switch with one case; field of a shared record, in a case that is fallen into; field of a shared record, in an if with a header
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared); pointer from a call, in two packages; pointer from a call, in a switch with one case; pointer from a call, in a case that is fallen into; pointer from a call, in an if with a header
+	the address of a parameter, result or loop variable is kept
+		value parameter; value parameter, in two packages; value parameter, in a switch with one case; value parameter, in a case that is fallen into; value parameter, in an if with a header; value receiver; value receiver, in two packages; value receiver, in a switch with one case; value receiver, in a case that is fallen into; value receiver, in an if with a header; loop value; loop value, in two packages; loop value, in a switch with one case; loop value, in a case that is fallen into; loop value, in an if with a header; value parameter returned by its address; value parameter returned by its address, in two packages; value parameter returned by its address, in a switch with one case; value parameter returned by its address, in a case that is fallen into; value parameter returned by its address, in an if with a header
+
 set the pointer in an if's header
 	a pointer leads into something no rule follows
 		list item; list item, in two packages; list item, in a switch with one case; list item, in a case that is fallen into; list item, in an if with a header; item at a loop's index; item at a loop's index, in two packages; item at a loop's index, in a switch with one case; item at a loop's index, in a case that is fallen into; item at a loop's index, in an if with a header; array item; array item, in two packages; array item, in a switch with one case; array item, in a case that is fallen into; array item, in an if with a header; row item; row item, in two packages; row item, in a switch with one case; row item, in a case that is fallen into; row item, in an if with a header; field of a list item; field of a list item, in two packages; field of a list item, in a switch with one case; field of a list item, in a case that is fallen into; field of a list item, in an if with a header; address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
@@ -888,6 +908,60 @@ get the value back
 	no rule covers the type map[string]badge
 		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
 
+get the value back beside its text
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	no rule covers the type map[string]Badge
+		map value, in two packages
+	no rule covers the type map[string]badge
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+
+get the value back twice
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	no rule covers the type map[string]Badge
+		map value, in two packages
+	no rule covers the type map[string]badge
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+
+get the value back from a switch on its text
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	no rule covers the type map[string]Badge
+		map value, in two packages
+	no rule covers the type map[string]badge
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+
+get the value back or the program's own error
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	no rule covers the type map[string]Badge
+		map value, in two packages
+	no rule covers the type map[string]badge
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: it can't be split into two packages
+		local returned by its address, in two packages; local returned beside a result, in two packages; value parameter returned by its address, in two packages
+	not Go: not enough return values
+	have ()
+	want (*badge)
+		local returned by its address; local returned by its address, in a switch with one case; local returned by its address, in a case that is fallen into; local returned by its address, in an if with a header; value parameter returned by its address; value parameter returned by its address, in a switch with one case; value parameter returned by its address, in a case that is fallen into; value parameter returned by its address, in an if with a header
+	not Go: not enough return values
+	have ()
+	want (*badge, int)
+		local returned beside a result; local returned beside a result, in a switch with one case; local returned beside a result, in a case that is fallen into; local returned beside a result, in an if with a header
+
+get the program's own error after a change
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); field of a shared record, in two packages; field of a shared record, in a switch with one case; field of a shared record, in a case that is fallen into; field of a shared record, in an if with a header; embedded in a shared record (only when nothing is shared); embedded in a shared record, in two packages; embedded in a shared record, in a switch with one case; embedded in a shared record, in a case that is fallen into; embedded in a shared record, in an if with a header
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	not Go: invalid operation: cannot take address of all["a"] (map index expression of struct type badge)
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: invalid operation: cannot take address of value() (value of struct type badge)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+
 put the value in a list
 	a pointer leads into something no rule follows
 		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
@@ -911,6 +985,62 @@ put the value in a record
 		map value, in two packages
 	no rule covers the type map[string]badge
 		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+
+loop up to a field that the loop sets
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	not Go: cannot assign to struct field all["a"].count in map
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared); pointer from a call, in two packages; pointer from a call, in a switch with one case; pointer from a call, in a case that is fallen into; pointer from a call, in an if with a header
+
+loop up to a field of a record that the loop replaces
+	a part of a shared record's field is changed
+		field of a shared record; field of a shared record, in two packages; field of a shared record, in a switch with one case; field of a shared record, in a case that is fallen into; field of a shared record, in an if with a header
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	a record inside a shared one is replaced
+		embedded in a shared record; embedded in a shared record, in two packages; embedded in a shared record, in a switch with one case; embedded in a shared record, in a case that is fallen into; embedded in a shared record, in an if with a header
+	not Go: cannot assign to struct field all["a"].count in map
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared); pointer from a call, in two packages; pointer from a call, in a switch with one case; pointer from a call, in a case that is fallen into; pointer from a call, in an if with a header
+
+loop up to a field that a method changes
+	a method is called on a pointer that may be nil
+		may be nil; may be nil, in two packages; may be nil, in a switch with one case; may be nil, in a case that is fallen into; may be nil, in an if with a header; nil; nil, in two packages; nil, in a switch with one case; nil, in a case that is fallen into; nil, in an if with a header
+	a part of a shared record is changed by a call
+		field of a shared record (only when nothing is shared); field of a shared record, in two packages; field of a shared record, in a switch with one case; field of a shared record, in a case that is fallen into; field of a shared record, in an if with a header; embedded in a shared record (only when nothing is shared); embedded in a shared record, in two packages; embedded in a shared record, in a switch with one case; embedded in a shared record, in a case that is fallen into; embedded in a shared record, in an if with a header
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	not Go: cannot assign to struct field all["a"].count in map
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared); pointer from a call, in two packages; pointer from a call, in a switch with one case; pointer from a call, in a case that is fallen into; pointer from a call, in an if with a header
+
+loop up to a field and set another
+	a pointer leads into something no rule follows
+		address in a list; address in a list, in two packages; address in a list, in a switch with one case; address in a list, in a case that is fallen into; address in a list, in an if with a header
+	not Go: cannot assign to struct field all["a"].count in map
+		map value; map value, in a switch with one case; map value, in a case that is fallen into; map value, in an if with a header
+	not Go: cannot assign to value().count (neither addressable nor a map index expression)
+		returned value; returned value, in a switch with one case; returned value, in a case that is fallen into; returned value, in an if with a header
+	not Go: it can't be split into two packages
+		map value, in two packages; returned value, in two packages
+	something is changed that isn't a variable
+		pointer from a call (only when nothing is shared); pointer from a call, in two packages; pointer from a call, in a switch with one case; pointer from a call, in a case that is fallen into; pointer from a call, in an if with a header
 
 append a call that changes it
 	a method is called on a pointer that may be nil
@@ -3300,6 +3430,24 @@ lock record: pass both
 	a lock doesn't cover every use of the value beside it; no rule covers the type store; no rule covers the type struct{sync.Mutex; v badge}
 		locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
 
+lock record: get the value back beside its text
+	not Go: cannot use 2nd function result (value of type string) as *store value in multiple assignment
+		receiver that locks; locked parameter beside a local of its name
+	not Go: cannot use 2nd function result (value of type string) as store value in multiple assignment
+		locked local with the lock embedded
+	not Go: it can't be split into two packages
+		receiver that locks, in two packages; locked parameter beside a local of its name, in two packages; locked local with the lock embedded, in two packages
+
+lock record: get the program's own error after a change
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{Mu sync.Mutex; V Badge}
+		receiver that locks, in two packages; locked parameter beside a local of its name, in two packages
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+	a lock doesn't cover every use of the value beside it; no rule covers the type store; no rule covers the type struct{mu sync.Mutex; v badge}
+		receiver that locks; receiver that locks, in a switch with one case; receiver that locks, in a case that is fallen into; receiver that locks, in an if with a header; locked parameter beside a local of its name; locked parameter beside a local of its name, in a switch with one case; locked parameter beside a local of its name, in a case that is fallen into; locked parameter beside a local of its name, in an if with a header
+	a lock doesn't cover every use of the value beside it; no rule covers the type store; no rule covers the type struct{sync.Mutex; v badge}
+		locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
+
 lock record: get the pointer back
 	a function returns the address of something inside a record it wasn't lent, or was lent several; a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{Mu sync.Mutex; V Badge}
 		receiver that locks, in two packages; locked parameter beside a local of its name, in two packages
@@ -3357,6 +3505,16 @@ lock record: put the pointer in a record
 		locked local with the lock embedded
 	not Go: it can't be split into two packages
 		receiver that locks, in two packages; locked parameter beside a local of its name, in two packages; locked local with the lock embedded, in two packages
+
+lock record: loop up to a field through the pointer
+	a lock doesn't cover every use of the value beside it; a record is changed while a pointer to something inside it is kept; no rule covers the type Store; no rule covers the type struct{Mu sync.Mutex; V Badge}
+		receiver that locks, in two packages; locked parameter beside a local of its name, in two packages
+	a lock doesn't cover every use of the value beside it; a record is changed while a pointer to something inside it is kept; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+	a lock doesn't cover every use of the value beside it; a record is changed while a pointer to something inside it is kept; no rule covers the type store; no rule covers the type struct{mu sync.Mutex; v badge}
+		receiver that locks; receiver that locks, in a switch with one case; receiver that locks, in a case that is fallen into; receiver that locks, in an if with a header; locked parameter beside a local of its name; locked parameter beside a local of its name, in a switch with one case; locked parameter beside a local of its name, in a case that is fallen into; locked parameter beside a local of its name, in an if with a header
+	a lock doesn't cover every use of the value beside it; a record is changed while a pointer to something inside it is kept; no rule covers the type store; no rule covers the type struct{sync.Mutex; v badge}
+		locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
 
 lock record: loop over a field's text
 	a lock doesn't cover every use of the value beside it; a loop goes through text kept inside something else; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
@@ -3590,6 +3748,18 @@ lock record: get the value back
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
 		locked local with the lock embedded, in two packages
 
+lock record: get the value back twice
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: get the value back from a switch on its text
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: get the value back or the program's own error
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
 lock record: put the value in a list
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
 		locked local with the lock embedded, in two packages
@@ -3599,6 +3769,22 @@ lock record: append the value
 		locked local with the lock embedded, in two packages
 
 lock record: loop up to a field
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: loop up to a field that the loop sets
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: loop up to a field of a record that the loop replaces
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: loop up to a field that a method changes
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
+		locked local with the lock embedded, in two packages
+
+lock record: loop up to a field and set another
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V Badge}
 		locked local with the lock embedded, in two packages
 
@@ -3770,6 +3956,278 @@ generic: share
 	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers kind in place of a type parameter
 		text type
 	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers none in place of a type parameter
+		empty record
+
+generic: push and pop by address
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type shelf[bag]
+		record with a list
+	it uses &; no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type [][40]int; no rule covers the type shelf[[40]int]
+		long array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use &x (value of type *int) as *uint8 value in argument to s.push
+		small number
+	not Go: cannot use &x (value of type *string) as *kind value in argument to s.push
+		text type
+
+generic: pop by address from nothing
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type shelf[bag]
+		record with a list
+	no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type shelf[[40]int]
+		long array
+	no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers *ast.StarExpr; no rule covers a pointer to uint8 in place of one to a type parameter; no rule covers the type *uint8
+		small number
+	no rule covers *ast.StarExpr; no rule covers kind in place of a type parameter; no rule covers the type *kind
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: push by address and change it
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type shelf[bag]
+		record with a list
+	it uses &; no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type shelf[[40]int]
+		long array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use &x (value of type *int) as *uint8 value in argument to s.push
+		small number
+	not Go: cannot use &x (value of type *string) as *kind value in argument to s.push
+		text type
+
+generic: replace what was popped
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type shelf[bag]
+		record with a list
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &; no rule covers *ast.StarExpr; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	it uses &; no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type shelf[[40]int]
+		long array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use &x (value of type *int) as *uint8 value in argument to s.push
+		small number
+	not Go: cannot use &x (value of type *string) as *kind value in argument to s.push
+		text type
+
+generic: push what was popped
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag; no rule covers the type shelf[bag]
+		record with a list
+	a list or map is passed, copied or kept; it uses &; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &; no rule covers *ast.StarExpr; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	it uses &; no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type [][40]int; no rule covers the type shelf[[40]int]
+		long array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers none in place of a type parameter
+		empty record
+	not Go: cannot use &x (value of type *int) as *uint8 value in argument to s.push
+		small number
+	not Go: cannot use &x (value of type *string) as *kind value in argument to s.push
+		text type
+
+generic: first by address
+	a list or map is passed, copied or kept; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type []bag
+		record with a list
+	no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type [][40]int
+		long array
+	no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers *ast.StarExpr; no rule covers a pointer to uint8 in place of one to a type parameter; no rule covers the type *uint8
+		small number
+	no rule covers *ast.StarExpr; no rule covers kind in place of a type parameter; no rule covers the type *kind
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: first by address of nothing
+	no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int; no rule covers the type [][40]int
+		long array
+	no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; big number
+	no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text
+	no rule covers a pointer to uint8 in place of one to a type parameter; no rule covers the type *uint8
+		small number
+	no rule covers bag in place of a type parameter; no rule covers the type []bag
+		record with a list
+	no rule covers kind in place of a type parameter; no rule covers the type *kind
+		text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: read through an address
+	a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	it uses &; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	it uses &; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int
+		long array
+	it uses &; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; small number; big number
+	it uses &; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text; text type
+	no rule covers []int in place of a type parameter
+		list
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: pass an address through
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers bag in place of a type parameter
+		record with a list
+	a list or map is passed, copied or kept; a shared slice is used outside its local bindings; it uses &; no rule covers *ast.StarExpr; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	it uses &; no rule covers *ast.StarExpr; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	it uses &; no rule covers *ast.StarExpr; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int
+		long array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; small number; big number
+	it uses &; no rule covers *ast.StarExpr; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text; text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: pass an address through and read it
+	a list or map inside a shared record is changed; a record that holds a list is copied or passed; no rule covers bag in place of a type parameter; no rule covers the type bag
+		record with a list
+	a list or map is passed, copied or kept; it uses &; no rule covers []int in place of a type parameter; no rule covers the type *[]int
+		list
+	it uses &; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	it uses &; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int
+		long array
+	it uses &; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	it uses &; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	it uses &; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	it uses &; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; small number; big number
+	it uses &; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text; text type
+	no rule covers none in place of a type parameter
+		empty record
+
+generic: set through an address
+	a record that holds a list is copied or passed; a value is replaced through a pointer to a type parameter; no rule covers bag in place of a type parameter
+		record with a list
+	a shared slice is used outside its local bindings; a value is replaced through a pointer to a type parameter; no rule covers []int in place of a type parameter
+		list
+	a value is replaced through a pointer to a type parameter
+		record; record with text; record with a pointer; generic record
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers *spot in place of a type parameter; no rule covers the type **spot
+		pointer
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers [40]int in place of a type parameter; no rule covers the type *[40]int
+		long array
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers a pointer to [2]int in place of one to a type parameter; no rule covers the type *[2]int
+		array
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers a pointer to bool in place of one to a type parameter; no rule covers the type *bool
+		boolean
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers a pointer to float64 in place of one to a type parameter; no rule covers the type *float64
+		fraction
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers a pointer to int in place of one to a type parameter; no rule covers the type *int
+		int; small number; big number
+	a value is replaced through a pointer to a type parameter; it uses &; no rule covers a pointer to string in place of one to a type parameter; no rule covers the type *string
+		text; text type
+	a value is replaced through a pointer to a type parameter; no rule covers none in place of a type parameter
 		empty record
 
 generic: pass a local
