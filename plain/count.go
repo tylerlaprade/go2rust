@@ -76,7 +76,7 @@ func (e *writer) stableLoop(loop *ast.ForStmt) types.Object {
 		return nil
 	}
 	obj := e.object(init.Lhs[0])
-	if obj == nil || !is(obj.Type(), types.IsInteger) || e.assigns(loop.Body, obj) {
+	if obj == nil || !is(obj.Type(), types.IsInteger) || e.changesVariable(loop.Body, obj) {
 		return nil
 	}
 	post, ok := loop.Post.(*ast.IncDecStmt)
