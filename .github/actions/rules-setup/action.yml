@@ -27,6 +27,7 @@ runs:
       run: |
         go run ./tools/newest-go -move "$GO"
         GOTOOLCHAIN="$GO" tools/retry.sh go version
+        GOTOOLCHAIN="$GO" go run ./tools/godebug-table -update
         echo "GOTOOLCHAIN=$GO" >> "$GITHUB_ENV"
     - name: Install Boehm GC on Linux
       if: runner.os == 'Linux'
