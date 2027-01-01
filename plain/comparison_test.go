@@ -18,6 +18,16 @@ func main() { b := &badge{}; b.count++; switch find([]*badge{b}) { case nil: fmt
 			source: `func main() { all := []string{"a", "b"}; want := all[1]; for _, x := range all { switch x { case want: fmt.Println(x) } } }`,
 			want:   []string{"if x.as_str() == want.as_str()"}, not: []string{"== &"},
 		},
+		"a switch works its value out once": {
+			source: `type dice struct { faces []int; at int }
+func (d *dice) roll() int { d.at++; return d.faces[d.at-1] }
+func main() { d := dice{faces: []int{6, 5, 1}}; switch (d.roll()) { case 6: fmt.Println("six"); fallthrough; case 5: fmt.Println("five"); default: fmt.Println("low") }; fmt.Println(d.at) }`,
+			want: []string{"= d.roll();", "if tag1 == 6 ", "if tag1 == 5 "}, not: []string{"d.roll() =="},
+		},
+		"a switch on text in a list keeps its own copy": {
+			source: `func main() { words := []string{"stop", "go"}; first, second := "go", "stop"; for i := range words { switch words[i] { case first: fmt.Println("first"); case second: fmt.Println("second") } } }`,
+			want:   []string{"= item1.clone();", "if tag2 == first ", "if tag2 == second "}, not: []string{"item1 =="},
+		},
 		"a body that is fallen into is the same both times": {
 			source: `type badge struct{ name string; count int }
 func (b *badge) bump() int { b.count++; b.name += "!"; return b.count }

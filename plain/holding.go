@@ -25,8 +25,21 @@ type holding struct {
 	passing  bool
 }
 
+func (e *writer) keep(x ast.Expr, name string) (forget func()) {
+	x = ast.Unparen(x)
+	e.early[x] = name
+	return func() { delete(e.early, x) }
+}
+
+func (e *writer) kept(x ast.Expr) string {
+	if x == nil {
+		return ""
+	}
+	return e.early[ast.Unparen(x)]
+}
+
 func (e *writer) holding(x ast.Expr) holding {
-	if e.early[x] != "" {
+	if e.kept(x) != "" {
 		switch {
 		case e.refers(x):
 			return holding{form: reference, optional: e.optional(x)}

@@ -219,8 +219,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	if e.valueFirst(x, op, operand) {
 		name := e.temp("value")
-		e.early[operand] = name
-		defer delete(e.early, operand)
+		defer e.keep(operand, name)()
 		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
 	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
@@ -229,7 +228,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	if slot, ok := x.(*ast.IndexExpr); ok && e.sets[e.object(slot.X)] {
 		return e.expr(slot.X) + ".insert(" + e.value(slot.Index) + ");\n"
 	}
-	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.early[operand] != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
+	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.kept(operand) != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
 		return put(e.expr(slot.X), e.value(slot.Index), right)
 	}
 	if grown := e.extend(x, op, operand); grown != "" {
@@ -270,7 +269,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
 	}
-	if op == token.ASSIGN && e.early[operand] != "" {
+	if op == token.ASSIGN && e.kept(operand) != "" {
 		return pre.String() + put(place, key, right)
 	}
 	if key != "" || pre.Len() > 0 {
@@ -282,7 +281,7 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 }
 
 func (e *writer) valueFirst(x ast.Expr, op token.Token, operand ast.Expr) bool {
-	if operand == nil || e.early[operand] != "" || !e.callsTheProgram(operand) {
+	if operand == nil || e.kept(operand) != "" || !e.callsTheProgram(operand) {
 		return false
 	}
 	switch v := ast.Unparen(x).(type) {

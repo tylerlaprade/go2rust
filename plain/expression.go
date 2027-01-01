@@ -73,7 +73,7 @@ func (e *writer) cloned(t types.Type, place, ref string) string {
 }
 
 func (e *writer) ref(x ast.Expr) string {
-	if name := e.early[x]; name != "" {
+	if name := e.kept(x); name != "" {
 		return "&" + name
 	}
 	if words, text := e.wordsOf(x); words != "" {
@@ -188,6 +188,9 @@ func (e *writer) constantName(x ast.Expr) string {
 }
 
 func (e *writer) expr(x ast.Expr) string {
+	if name := e.kept(x); name != "" {
+		return name
+	}
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
 		if e.durations && duration(tv.Type) {
@@ -435,6 +438,9 @@ func (e *writer) index(x ast.Expr) string {
 	if e.unsigned[e.object(x)] {
 		return e.expr(x)
 	}
+	if name := e.kept(x); name != "" && !types.Identical(e.typ(x), types.Typ[types.Uint]) {
+		return "(" + name + " as usize)"
+	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
 		return "(" + e.index(sub.X) + " - 1)"
 	}
@@ -661,7 +667,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			op = token.LEQ
 		}
 	}
-	if e.builtin(x) != "len" || e.early[x] != "" || e.TypesInfo.Types[x].Value != nil {
+	if e.builtin(x) != "len" || e.kept(x) != "" || e.TypesInfo.Types[x].Value != nil {
 		return ""
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {

@@ -202,7 +202,7 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 	if !ok || e.owners[v] {
 		return ""
 	}
-	if name := e.early[operand]; name != "" {
+	if name := e.kept(operand); name != "" {
 		if op == token.ADD_ASSIGN {
 			return e.expr(x) + " += &" + name + ";\n"
 		}

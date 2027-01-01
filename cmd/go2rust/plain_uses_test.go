@@ -52,6 +52,7 @@ func families() []family {
 		{prefix: "word: ", holders: wordHolders(), uses: wordUses, parts: wordParts},
 		{prefix: "return: ", holders: wordFunctions, uses: wordReturns, parts: wordParts, leaves: true},
 		{prefix: "crowd: ", holders: crowdHolders, uses: crowdUses, parts: crowdParts},
+		{prefix: "choice: ", holders: choiceHolders, uses: choiceUses, parts: choiceParts},
 		{prefix: "line: ", holders: lineHolders(), uses: lineUses, parts: lineParts},
 	}
 }

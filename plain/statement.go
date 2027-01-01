@@ -656,8 +656,7 @@ func (e *writer) chained(v *ast.SwitchStmt) string {
 			value = e.value(v.Tag)
 		}
 		fmt.Fprintf(&pre, "let %s = %s;\n", tag, value)
-		e.early[v.Tag] = tag
-		defer delete(e.early, v.Tag)
+		defer e.keep(v.Tag, tag)()
 	}
 	tests := caseTests(v)
 	bodies := make([]string, len(v.Body.List))
