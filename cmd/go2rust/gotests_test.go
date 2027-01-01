@@ -20,6 +20,7 @@ var varies = []struct {
 	{regexp.MustCompile(`\b[0-9]+\.[0-9]{2,3}s\b`), "0s"},
 	{regexp.MustCompile(`\t *[0-9.]+ ns/op`), "\tns/op"},
 	{regexp.MustCompile(`goroutine [0-9]+`), "goroutine N"},
+	{regexp.MustCompile(`(?m)^(panic: .*) \[recovered(, repanicked)?\]$`), "$1"},
 	{regexp.MustCompile(` \+0x[0-9a-f]+`), ""},
 	{regexp.MustCompile(`(?m)^(\S.*)\((\.\.\.|(\{?0x[0-9a-f]+\??(, )?\}?(, )?)+)\)$`), "$1()"},
 	{regexp.MustCompile(`(?m)^\t.*[/\\](\w+\.go:[0-9]+)$`), "\t$1"},
