@@ -38,8 +38,8 @@ func main() {
 		s.InjectKey(tcell.KeyCtrlC, 0, tcell.ModCtrl)
 		s.InjectKey(tcell.KeyF5, 0, tcell.ModShift)
 		s.InjectMouse(3, 1, tcell.Button1|tcell.WheelUp, tcell.ModCtrl)
-		fmt.Println(s.InjectKeyBytes([]byte("aé")))
-		s.PostEventWait(tcell.NewEventInterrupt("stop"))
+		typed := s.InjectKeyBytes([]byte("aé"))
+		s.PostEventWait(tcell.NewEventInterrupt(fmt.Sprint("stop ", typed)))
 	}()
 	for {
 		switch e := s.PollEvent().(type) {
