@@ -114,3 +114,58 @@ func (j *judge) rangeTail(v *ast.SliceExpr) bool {
 	loop, ok := j.parents[v].(*ast.RangeStmt)
 	return ok && loop.X == v && v.High == nil && j.loans[j.object(v.X)] && borrowedList(j.TypesInfo.TypeOf(v.X)) != nil
 }
+
+func listResults(results *types.Tuple) bool {
+	for result := range results.Variables() {
+		list := borrowedList(result.Type())
+		if result.Name() != "" || list == nil || !sharesNothing(list.Elem()) {
+			return false
+		}
+	}
+	return results.Len() > 1
+}
+
+func (j *judge) separateLists(back *ast.ReturnStmt) bool {
+	fn, ok := j.enclosing(back).(*ast.FuncDecl)
+	if !ok || !listResults(j.TypesInfo.Defs[fn.Name].(*types.Func).Signature().Results()) {
+		return false
+	}
+	seen := map[*types.Var]bool{}
+	for _, x := range back.Results {
+		v, ok := j.object(x).(*types.Var)
+		if !ok || seen[v] || v.Kind() != types.LocalVar || v.Pos() < fn.Pos() || j.loans[v] || j.view(x) {
+			return false
+		}
+		seen[v] = true
+		for _, id := range j.reader.uses[v] {
+			if j.enclosing(id) != fn {
+				return false
+			}
+			switch p := j.parents[id].(type) {
+			case *ast.ReturnStmt:
+			case *ast.AssignStmt:
+				if !j.grows(p) {
+					return false
+				}
+			case *ast.CallExpr:
+				if j.builtin(p) != "append" && j.builtin(p) != "len" && !j.lends(p, id) {
+					return false
+				}
+				if _, later := j.parents[p].(*ast.DeferStmt); later {
+					return false
+				}
+			case *ast.RangeStmt:
+				if p.X != id {
+					return false
+				}
+			case *ast.IndexExpr:
+				if p.X != id {
+					return false
+				}
+			default:
+				return false
+			}
+		}
+	}
+	return true
+}

@@ -310,8 +310,12 @@ func (e *writer) stmt(s ast.Stmt) string {
 				return "return " + pointer + ";\n"
 			}
 		}
-		if len(v.Results) == 1 && borrowedList(e.typ(v.Results[0])) != nil {
-			return "return " + e.expr(v.Results[0]) + ";\n"
+		if len(v.Results) > 0 && borrowedList(e.typ(v.Results[0])) != nil {
+			var lists []string
+			for _, x := range v.Results {
+				lists = append(lists, e.expr(x))
+			}
+			return "return " + tuple(lists) + ";\n"
 		}
 		if d, ok := e.fn.Node.(*ast.FuncDecl); ok {
 			if fn, ok := e.TypesInfo.Defs[d.Name].(*types.Func); ok && e.fixed[fn] {

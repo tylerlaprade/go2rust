@@ -850,15 +850,25 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 	case *ast.UnaryExpr:
 		return j.lentCollection(j.TypesInfo.TypeOf(p))
 	case *ast.ReturnStmt:
+		if len(p.Results) > 1 {
+			return j.separateLists(p)
+		}
 		return len(p.Results) == 1 && borrowedCollection(j.TypesInfo.TypeOf(e)) && (literal || j.returnsList(e) || j.object(e) != nil && !j.loans[j.object(e)] && !packageVariable(j.object(e)))
 	case *ast.Field:
 		if len(p.Names) == 0 && borrowedCollection(j.TypesInfo.TypeOf(e)) {
 			fields, ok := j.parents[p].(*ast.FieldList)
-			if !ok || len(fields.List) != 1 {
+			if !ok {
 				return false
 			}
 			fn, ok := j.parents[fields].(*ast.FuncType)
-			return ok && fields == fn.Results
+			if !ok || fields != fn.Results {
+				return false
+			}
+			if len(fields.List) == 1 {
+				return true
+			}
+			decl, ok := j.parents[fn].(*ast.FuncDecl)
+			return ok && listResults(j.TypesInfo.Defs[decl.Name].(*types.Func).Signature().Results())
 		}
 		return j.loans[j.object(e)]
 	case *ast.IndexExpr:
@@ -890,6 +900,14 @@ func identsOf(names []*ast.Ident) []ast.Expr {
 
 func (j *judge) madeHere(names, values []ast.Expr, name ast.Expr) bool {
 	at := slices.Index(names, name)
+	if at >= 0 && len(values) == 1 && len(names) > 1 {
+		c, ok := values[0].(*ast.CallExpr)
+		if !ok || j.TypesInfo.Defs[name.(*ast.Ident)] == nil || j.view(name) {
+			return false
+		}
+		fn := j.callee(c)
+		return j.ownFunction(fn) && listResults(fn.Signature().Results())
+	}
 	if at < 0 || len(names) != len(values) {
 		return false
 	}
