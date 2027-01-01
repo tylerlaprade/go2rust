@@ -321,8 +321,12 @@ func is(t types.Type, info types.BasicInfo) bool {
 func (j *judge) statement(n ast.Node) {
 	switch n := n.(type) {
 	case *ast.File, *ast.CommentGroup, *ast.Comment, *ast.GenDecl, *ast.FieldList, *ast.Field,
-		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.SwitchStmt, *ast.CaseClause, *ast.ReturnStmt,
+		*ast.BlockStmt, *ast.ExprStmt, *ast.IfStmt, *ast.ForStmt, *ast.CaseClause, *ast.ReturnStmt,
 		*ast.DeclStmt, *ast.LabeledStmt, *ast.EmptyStmt:
+	case *ast.SwitchStmt:
+		for _, test := range caseTests(n) {
+			j.compareErrors(test)
+		}
 	case *ast.DeferStmt:
 		j.defers(n)
 	case *ast.GoStmt:

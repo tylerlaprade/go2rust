@@ -154,6 +154,9 @@ func (e *writer) constantName(x ast.Expr) string {
 }
 
 func (e *writer) expr(x ast.Expr) string {
+	if name := e.early[x]; name != "" {
+		return name
+	}
 	tv := e.TypesInfo.Types[x]
 	if tv.Value != nil {
 		if e.durations && duration(tv.Type) {
@@ -551,7 +554,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			op = token.LEQ
 		}
 	}
-	if e.builtin(x) != "len" || e.TypesInfo.Types[x].Value != nil {
+	if e.builtin(x) != "len" || e.early[x] != "" || e.TypesInfo.Types[x].Value != nil {
 		return ""
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
