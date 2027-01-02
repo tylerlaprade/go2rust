@@ -19,6 +19,7 @@ var lineParts = map[string]string{
 
 var lineLoops = []struct{ name, loop, value string }{
 	{"line", "for lines.Scan() {\n\tline := lines.Text()\n\tBODY\n\tfmt.Println(line)\n}", "line"},
+	{"saved line", "var saved []string\nfor lines.Scan() { saved = append(saved, lines.Text()) }\nfor _, line := range saved {\n\tBODY\n\tfmt.Println(line)\n}", "line"},
 	{"line that grows", "for lines.Scan() {\n\tline := lines.Text()\n\tline += \"~\"\n\tBODY\n\tfmt.Println(line)\n}", "line"},
 	{"call that reads it", "for lines.Scan() {\n\tBODY\n}", "lines.Text()"},
 	{"line kept from the loop's start", "last := \"\"\nfor lines.Scan() {\n\tlast = lines.Text()\n\tBODY\n}\nfmt.Println(last)", "last"},
@@ -55,6 +56,8 @@ var lineUses = []heldUse{
 	{"join trimmed text", `s := strings.TrimSpace(VALUE) + ";"; fmt.Println(s)`},
 	{"measure", `fmt.Println(len(VALUE))`},
 	{"measure a part", `fmt.Println(len(VALUE[1:]))`},
+	{"join with itself", `fmt.Println(len(VALUE + VALUE))`},
+	{"join with a suffix", `fmt.Println(len(VALUE + "!"))`},
 	{"measure a join", `fmt.Println(len("a" + VALUE))`},
 	{"measure trimmed text", `fmt.Println(len(strings.TrimSpace(VALUE)))`},
 	{"test a part's length", `if len(VALUE[1:]) == 1 { fmt.Println("one") }; if len(VALUE[1:]) > 0 { fmt.Println("some") }`},

@@ -119,5 +119,5 @@ func (e *writer) borrowsFromLocal(id *ast.Ident, v *types.Var) bool {
 	if v == nil || v.IsField() || v.Kind() != types.LocalVar || v.Parent() == e.Package.Types.Scope() {
 		return false
 	}
-	return e.view(id) || e.refers(id) || e.borrowing[v] || e.borrows[v] == byRef
+	return e.byteText[v] && !e.ownedBytes[v] || e.view(id) || e.refers(id) || e.borrowing[v] || e.borrows[v] == byRef
 }

@@ -220,6 +220,9 @@ func (e *writer) asBytes(x ast.Expr, borrow string) string {
 		case bytePart:
 			return "&" + place
 		case byteSlice:
+			if v := e.object(x); borrow == asSlice && e.byteText[v] && e.borrows[v] == byRef {
+				return place + ".as_slice()"
+			}
 			return place
 		}
 	}

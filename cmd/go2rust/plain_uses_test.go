@@ -570,10 +570,32 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"arithmetic and comparisons": `func check(a, b, c int) {
+    fmt.Println(a+b*c, (a+b)*c, a-(b-c), a+b+c, (a+b)%c, -a*b, a+b<c, a<b && (b<c || c<a), (a==b)==(b==c))
+}
+func main() { check(1, 2, 3); check(4, -2, -3) }`,
+	"step after a nested continue": `func main() {
+    n := 0
+outer:
+    for i:=0; i<3; i++ {
+        for j:=0; j<2; j++ {
+            n++
+            if i == 1 { continue outer }
+        }
+    }
+    fmt.Println(n)
+}`,
 	"network from an address": `import "net"
 func main() { _, n, err := net.ParseCIDR("::ffff:192.0.2.65/120"); if err != nil { return }; fmt.Println(n.String(), n.Mask.String(), n.Contains(n.IP)) }`,
 	"integer as text":       `func main() { for i := range []string{"a", "b"} { fmt.Printf("%s\n", i) } }`,
 	"input lines in a list": `func main() { file, err := os.Open("rough.txt"); if err != nil { return }; defer file.Close(); lines := bufio.NewScanner(file); var all []string; for lines.Scan() { all = append(all, lines.Text()) }; for _, line := range all { fmt.Println(line) } }`,
+	"lists returned in reverse": `func pair() ([]int, []int) { var a []int; b := []int{1}; return a, b }
+func reverse() ([]int, []int) { a, b := pair(); return b, a }
+func main() { a, b := reverse(); fmt.Println(len(a), len(b)) }`,
+	"call in a returned pair": `func pair() ([]int, []int) { var a []int; b := []int{1}; return a, b }
+func size(a []int) int { fmt.Println("called"); return len(a) }
+func sizes() (int, int) { a, b := pair(); return len(a), size(b) }
+func main() { a, b := sizes(); fmt.Println(a, b) }`,
 	"independent lists": `func pair() ([]int, []int) { a := []int{1}; b := []int{2}; return a, b }
 func main() { a, b := pair(); a[0] = 7; fmt.Println(a[0], b[0]) }`,
 	"the same list twice": `func pair() ([]int, []int) { a := []int{1}; return a, a }

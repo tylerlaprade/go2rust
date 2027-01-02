@@ -147,3 +147,15 @@ func TestLineListsCannotMixRepresentations(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlySavingTheCurrentLineMovesIt(t *testing.T) {
+	for _, body := range []string{`all=append(all,lines.Text())`, `s:=lines.Text();all=append(all,s)`} {
+		out := Emit(checked(t, readingLines("", `var all []string;for lines.Scan(){`+body+`};fmt.Println(len(all))`)))
+		if len(out.Refusals) > 0 {
+			t.Fatal(out.Refusals)
+		}
+		if rust := out.Files[0].Rust; !strings.Contains(rust, ".push(") || strings.Contains(rust, ".clone()") || strings.Contains(rust, ".to_vec()") {
+			t.Errorf("%s", rust)
+		}
+	}
+}

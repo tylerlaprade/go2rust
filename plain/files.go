@@ -408,7 +408,7 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 	}
 	list := loop.Body.List
 	if len(reads) == 1 {
-		if line := e.newLocal(reads[0]); line != nil && onlyDeclares(list, e.parents[reads[0]], line.Name()) {
+		if line := e.newLocal(reads[0]); line != nil && !e.hidesNames(e.parents[reads[0]], loop.Post, nil) && onlyDeclares(list, e.parents[reads[0]], line.Name()) {
 			at := slices.Index(list, e.parents[reads[0]].(ast.Stmt))
 			first := list[at]
 			e.ownedBytes[line] = true
@@ -418,7 +418,11 @@ func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body s
 			marks := rules.CommentMark(first.Pos()) + rules.TrailingMark(first.Pos(), first.End())
 			return "for " + head + e.name(line) + " in " + from, e.statements(list[:at]) + marks + e.statements(list[at+1:]) + rules.CommentMark(loop.Body.Rbrace)
 		}
-		if set, ok := e.parents[reads[0]].(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
+		at := e.parents[reads[0]]
+		if call, ok := at.(*ast.CallExpr); ok && e.builtin(call) == "append" {
+			at = e.parents[call]
+		}
+		if set, ok := at.(*ast.AssignStmt); ok && slices.Contains(list, ast.Stmt(set)) {
 			e.bytesOnlyRead[reads[0]] = true
 		}
 	}

@@ -312,7 +312,7 @@ func (e *writer) ownLine(x ast.Expr) string {
 	if form != byteList {
 		return place + ".to_vec()"
 	}
-	if c, ok := x.(*ast.CallExpr); ok && !e.givesLine(c) && !e.bytesOnlyRead[c] || e.object(x) != nil {
+	if c, ok := x.(*ast.CallExpr); ok && !e.givesLine(c) && !e.bytesOnlyRead[c] || e.object(x) != nil && !e.lastUse(x) {
 		return place + ".clone()"
 	}
 	return place
