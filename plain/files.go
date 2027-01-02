@@ -222,9 +222,6 @@ func (j *judge) planFiles() {
 	j.settlePathErrors()
 	j.passedAsText()
 	j.settleWriters()
-	if len(j.scanners) > 0 {
-		j.planBytes()
-	}
 }
 
 func (j *judge) fileUse(id *ast.Ident) bool {

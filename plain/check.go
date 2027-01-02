@@ -123,6 +123,13 @@ func planTogether(judges []*judge, named bool) {
 		}
 	}
 	planBoxes(judges)
+	for _, j := range judges {
+		if len(j.Syntax) > 0 {
+			j.planGoroutines()
+			j.planFiles()
+		}
+	}
+	planInputText(judges)
 }
 
 func planPrograms(judges []*judge) {
@@ -169,8 +176,6 @@ func (j *judge) inspect() {
 	if len(j.Syntax) == 0 {
 		return
 	}
-	j.planGoroutines()
-	j.planFiles()
 	j.planTables()
 	for _, f := range j.Syntax {
 		j.file(f)
@@ -966,7 +971,8 @@ func (j *judge) call(c *ast.CallExpr) {
 	fun := j.TypesInfo.Types[c.Fun]
 	if fun.IsType() {
 		if j.rawConversion(c) {
-			if parent, ok := j.parents[c].(*ast.CallExpr); !ok || j.functionName(parent) != "strings.SplitAfter" || parent.Args[0] != c {
+			parent, ok := j.parents[c].(*ast.CallExpr)
+			if !ok || !(j.functionName(parent) == "strings.SplitAfter" && parent.Args[0] == c || plainText(fun.Type) && j.byteText[j.parameter(parent, c)]) {
 				j.no(c, "file bytes may not be valid UTF-8 here")
 			}
 			return

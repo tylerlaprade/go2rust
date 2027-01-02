@@ -29,13 +29,13 @@ func (j *judge) holdsLine(x ast.Expr) *types.Var {
 	return v
 }
 
-func (j *judge) handlesLines(obj types.Object) bool {
+func (j *judge) handlesLines(obj types.Object, caller *judge) bool {
 	fn, ok := obj.(*types.Func)
 	if !ok {
 		return false
 	}
 	for v := range fn.Signature().Params().Variables() {
-		if j.byteText[v] || j.lineLists[v] {
+		if j.byteText[v] && !caller.byteText[v] || j.lineLists[v] {
 			return true
 		}
 	}

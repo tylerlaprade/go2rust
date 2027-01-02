@@ -37,3 +37,26 @@ func main(){`
 		}
 	}
 }
+
+func TestInputParameters(t *testing.T) {
+	const read = `package main
+import ("fmt";"io";"os")
+func main(){b,err:=io.ReadAll(os.Stdin);if err!=nil{return};show(string(b));show("λ")}
+func show(s string){`
+	for _, use := range []string{"fmt.Println(len(s))", "if s!=\"\" {fmt.Println(s[0])}"} {
+		out := Emit(checked(t, read+use+"}"))
+		if len(out.Refusals) > 0 {
+			t.Error(out.Refusals)
+			continue
+		}
+		code := rendered(out)
+		if !strings.Contains(code, "fn show(s: &[u8])") || !strings.Contains(code, "show(&b)") {
+			t.Error(code)
+		}
+	}
+	for _, use := range []string{"fmt.Println(s[:]) ;var saved any=s;fmt.Println(saved)", "for i:=range s{fmt.Println(i)}"} {
+		if len(Emit(checked(t, read+use+"}")).Refusals) == 0 {
+			t.Errorf("accepted %s", use)
+		}
+	}
+}

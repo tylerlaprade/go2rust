@@ -81,8 +81,12 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 			args[i] = e.lendRecord(x, e.parameter(c, x))
 		case e.lendsShared(e.parameter(c, x)):
 			args[i] = e.lendTo(c, x, e.parameter(c, x))
-		case e.byteText[e.textParameter(c, x)]:
-			args[i] = e.asBytes(x, asReference)
+		case e.byteText[e.parameter(c, x)]:
+			if e.rawConversion(x) {
+				args[i] = e.expr(x.(*ast.CallExpr).Args[0]).prefix("&").code
+			} else {
+				args[i] = e.asBytes(x, asReference)
+			}
 		case fn != nil && i < fn.Signature().Params().Len() && e.dimensions[fn.Signature().Params().At(i)]:
 			args[i] = e.index(x)
 		case e.lent[e.parameter(c, x)]:

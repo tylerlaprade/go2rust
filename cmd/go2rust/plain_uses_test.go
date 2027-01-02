@@ -573,6 +573,8 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"input as text": `func size(s string) int{return len(s)}
+func main(){data,err:=io.ReadAll(os.Stdin);if err!=nil{return};fmt.Println(size(string(data)),size("λ"))}`,
 	"read all input": `func main(){data,err:=io.ReadAll(os.Stdin);if err!=nil{fmt.Printf("%s",err);return};fmt.Println(len(data))}`,
 	"fresh rows": `type Lights [][]bool
 func (l Lights) Change(i int) {l[i][0]=true}

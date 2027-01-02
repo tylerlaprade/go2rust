@@ -44,6 +44,45 @@ func (j *judge) textParameter(c *ast.CallExpr, x ast.Expr) *types.Var {
 	return nil
 }
 
+func planInputText(judges []*judge) {
+	for _, j := range judges {
+		for v := range j.data {
+			value, ok := v.(*types.Var)
+			if !ok {
+				continue
+			}
+			for _, use := range j.reader.uses[value] {
+				x, ok := j.parents[use].(*ast.CallExpr)
+				if !ok || !j.rawConversion(x) || !plainText(j.TypesInfo.TypeOf(x)) {
+					continue
+				}
+				call, ok := j.parents[x].(*ast.CallExpr)
+				if !ok {
+					continue
+				}
+				switch j.parents[call].(type) {
+				case *ast.GoStmt, *ast.DeferStmt:
+					continue
+				}
+				to := j.parameter(call, x)
+				if to == nil || !plainText(to.Type()) || j.callee(call).Signature().Recv() != nil {
+					continue
+				}
+				for _, other := range judges {
+					if len(other.Syntax) > 0 {
+						other.byteText[to] = true
+					}
+				}
+			}
+		}
+	}
+	for _, j := range judges {
+		if len(j.scanners) > 0 || len(j.byteText) > 0 {
+			j.planBytes()
+		}
+	}
+}
+
 func (j *judge) planBytes() {
 	var todo []ast.Expr
 	uses := map[types.Object][]ast.Expr{}
@@ -56,6 +95,9 @@ func (j *judge) planBytes() {
 				}
 			case *ast.Ident:
 				if obj, ok := j.TypesInfo.Uses[v].(*types.Var); ok && (types.Identical(obj.Type(), types.Typ[types.String]) || lineList(obj.Type())) {
+					if j.byteText[obj] {
+						todo = append(todo, v)
+					}
 					uses[obj] = append(uses[obj], v)
 				}
 			}
