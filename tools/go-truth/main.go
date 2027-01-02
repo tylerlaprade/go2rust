@@ -44,6 +44,7 @@ func main() {
 	timeout := flag.Duration("timeout", time.Minute, "how long one run may take")
 	shard := flag.String("shard", "0/1", "which part of the fixtures to check, as part/parts, counted from 0")
 	write := flag.Bool("write", false, "replace each expected_output.txt that differs with what Go printed")
+	lists := flag.Bool("lists", false, "check only that every fixture, and every deleted one, is in the lists that need it, and run nothing")
 	program := flag.String("program", "", "run this translated program once in the one fixture named, in place of Go's")
 	printed := flag.String("printed", "", "with -program, write what the program printed to this file")
 	profile := flag.String("profile", "", "with -program, the cargo profile it was built with, such as release")
@@ -57,6 +58,9 @@ func main() {
 	}
 	if (*program != "") != slices.Contains(knownProfiles, *profile) {
 		fatal(fmt.Errorf("-program needs -profile, one of %s", strings.Join(knownProfiles, ", ")))
+	}
+	if *lists && (*program != "" || *write || flag.NArg() > 0) {
+		fatal(errors.New("-lists checks every fixture and runs none, so it takes no fixture, -program or -write"))
 	}
 	if *runs < 1 || *jobs < 1 {
 		fatal(errors.New("-runs and -jobs must be positive"))
@@ -132,6 +136,9 @@ func main() {
 			fatal(err)
 		}
 		problems = append(problems, listProblems...)
+		if *lists {
+			fixtures = nil
+		}
 		fixtures, err = part(fixtures, *shard)
 		if err != nil {
 			fatal(err)
