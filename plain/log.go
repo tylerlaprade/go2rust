@@ -18,6 +18,15 @@ pub(super) fn log(text: &str) {
 }
 `
 
+const localStamp = `now.format("%Y/%m/%d %H:%M:%S")`
+
+const timedLogLine = `
+pub(super) fn log(text: &str) {
+    let now = chrono::Local::now();
+    eprintln!(LINE, ` + localStamp + `);
+}
+`
+
 const logMessage = `
 pub(super) fn log_message(text: &str) {
     log(text.strip_suffix('\n').unwrap_or(text));
@@ -100,36 +109,31 @@ func (j *judge) logCall(c *ast.CallExpr, name string) {
 	}
 }
 
-func planLog(judges []*judge) string {
-	timed, prefix := true, ""
+type logPlan struct {
+	prefix string
+	timed  bool
+}
+
+func planLog(judges []*judge) logPlan {
+	plan := logPlan{timed: true}
 	for _, j := range judges {
 		for _, c := range j.logSettings() {
-			k := j.TypesInfo.Types[c.Args[0]].Value
-			if j.functionName(c) == "log.SetPrefix" && k != nil {
-				prefix = constant.StringVal(k)
-			} else {
-				timed = false
-			}
-		}
-	}
-	if !timed {
-		return prefix
-	}
-	for _, j := range judges {
-		for _, f := range j.Syntax {
-			for n := range ast.Preorder(f) {
-				if c, ok := n.(*ast.CallExpr); ok && j.logs(c) {
-					j.no(c, "log prints the local time")
+			if j.functionName(c) == "log.SetPrefix" {
+				if k := j.TypesInfo.Types[c.Args[0]].Value; k != nil {
+					plan.prefix = constant.StringVal(k)
 				}
+			} else {
+				plan.timed = false
 			}
 		}
 	}
-	return prefix
+	return plan
 }
 
 func (e *writer) setsLog(*ast.CallExpr) string { return "" }
 
 func (e *writer) log(c *ast.CallExpr) string {
+	e.localTime = e.logPlan.timed
 	name := e.functionName(c)
 	panics := strings.HasPrefix(name, "log.Panic")
 	var code string
@@ -148,7 +152,11 @@ func (e *writer) log(c *ast.CallExpr) string {
 }
 
 func (e *writer) logWith(helper, text string) string {
-	e.helpers["log"] = strings.Replace(logLine, "LINE", rules.TextLiteral(braced(e.logPrefix)+"{text}\n"), 1)
+	body, format := logLine, braced(e.logPlan.prefix)+"{text}\n"
+	if e.logPlan.timed {
+		body, format = timedLogLine, braced(e.logPlan.prefix)+"{} {text}"
+	}
+	e.helpers["log"] = strings.Replace(body, "LINE", rules.TextLiteral(format), 1)
 	if helper == "log_message" {
 		e.helpers[helper] = logMessage
 	}
@@ -225,7 +233,14 @@ func (e *writer) logsBytes(c *ast.CallExpr) string {
 		}
 	}
 	e.writeBytes(nil, true)
-	e.helpers["log_bytes"] = strings.Replace(logBytes, "PREFIX", bytesLiteral(e.logPrefix), 1)
+	body, prefix := logBytes, bytesLiteral(e.logPlan.prefix)
+	if e.logPlan.timed {
+		body = strings.Replace(body, "    write_error", `    let now = chrono::Local::now();
+    let stamp = `+localStamp+`.to_string();
+    write_error`, 1)
+		prefix += `, stamp.as_bytes(), b" "`
+	}
+	e.helpers["log_bytes"] = strings.Replace(body, "PREFIX", prefix, 1)
 	return "log_bytes(&[" + strings.Join(parts, ", ") + "])"
 }
 

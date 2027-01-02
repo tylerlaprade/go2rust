@@ -38,6 +38,8 @@ The output needs nothing else from go2rust, so you can move it to another folder
 
 A small program can use several packages of its own without bringing along Go's runtime or standard library. You get `Cargo.toml`, `src/main.rs` and Rust modules for the other packages. A package may also have a [file of helpers](docs/plain_helpers.md), for example to stop reading at Go's line length limit or to parse a network such as `192.0.2.1/24`. The translator adds `fastrand` for random draws and [`go_input`](go_input/README.md) for typed input to `Cargo.toml` when the program needs them. It names any Go tests it leaves out. If it can't translate the whole program, it lists the places it couldn't translate and writes nothing. If the translated program crashes, it exits with 101 instead of Go's 2 and prints Rust's message. The Rust keeps close to your Go, so `cargo build` and `cargo clippy` list places you may want to tidy, and `cargo clippy --fix` makes many of those changes for you.
 
+Programs that print the local time in `log` use `chrono`. On Linux and macOS, the time can differ from Go’s if `TZ` names a missing zone or gives a rule such as `UTC+3`.
+
 You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
 
 1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.

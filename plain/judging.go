@@ -20,9 +20,9 @@ type judging struct {
 }
 
 type programPlans struct {
-	ordered   map[types.Object]string
-	logPrefix string
-	starts    startPlan
+	ordered map[types.Object]string
+	logPlan logPlan
+	starts  startPlan
 }
 
 func (g judging) settle() (programPlans, []Refusal) {
@@ -72,7 +72,7 @@ func (g judging) run(named bool) (programPlans, []Refusal) {
 	checkParallelExits(g.judges)
 	forbidScanComparisons(g.judges)
 	forbidReadersBesideScans(g.judges)
-	plans := programPlans{logPrefix: planLog(g.judges), starts: planStarts(g.judges)}
+	plans := programPlans{logPlan: planLog(g.judges), starts: planStarts(g.judges)}
 	var reasons []Refusal
 	for _, j := range g.judges {
 		reasons = append(reasons, j.whys...)

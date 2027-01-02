@@ -23,6 +23,7 @@ type Translation struct {
 	Panics    bool
 	Random    bool
 	GoInput   bool
+	LocalTime bool
 	GoNotice  bool
 	LeftOut   []Refusal
 	Refusals  []Refusal
@@ -98,7 +99,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	var files []File
 	var leftOut []Refusal
 	helpers := map[string]string{}
-	var random, goInput, notice bool
+	var random, goInput, localTime, notice bool
 	durations := durationsAreRusts(judges)
 	for _, j := range judges {
 		j.readCells()
@@ -106,7 +107,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	onlyRead := onlyReadOutside(judges, made)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, ordered: plans.ordered, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]rustExpr{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
+		e := writer{judge: j, ordered: plans.ordered, startUp: plans.starts, logPlan: plans.logPlan, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]rustExpr{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
 		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -150,6 +151,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		e.finishConstants(files[start:])
 		random = random || e.random
 		goInput = goInput || e.goInput
+		localTime = localTime || e.localTime
 		e.finishSlices()
 		e.modules(&files[start], names, helpers)
 		notice = notice || e.methods.growth || e.helpers["random_f32"] != ""
@@ -168,7 +170,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: slices.ContainsFunc(pkgs, calculates), Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
+	return Translation{Files: files, Helpers: helpers, Overflows: slices.ContainsFunc(pkgs, calculates), Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, LocalTime: localTime, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -303,7 +305,7 @@ func finish(files []File) {
 type writer struct {
 	changedBindings map[types.Object]bool
 	leading         leading
-	logPrefix       string
+	logPlan         logPlan
 	leaves          map[*ast.ReturnStmt]string
 	dimensions      map[types.Object]bool
 	counting
@@ -327,6 +329,7 @@ type writer struct {
 	clock         bool
 	characters    map[types.Object]bool
 	goInput       bool
+	localTime     bool
 	constants     map[*types.Const]bool
 	declared      map[*types.Const]string
 	constantDecls []constantDecl

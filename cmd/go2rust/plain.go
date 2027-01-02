@@ -22,6 +22,7 @@ type plainOutcome struct {
 	random    bool
 	goNotice  bool
 	goInput   bool
+	localTime bool
 	reason    string
 	leftOut   []string
 }
@@ -48,7 +49,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 		if out.files == nil {
 			return plainOutcome{reason: out.reason}, nil
 		}
-		if first.random != out.random || first.goInput != out.goInput || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
+		if first.localTime != out.localTime || first.random != out.random || first.goInput != out.goInput || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
 			return plainOutcome{reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
@@ -114,7 +115,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, goNotice: result.GoNotice, leftOut: leftOut}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, localTime: result.LocalTime, goNotice: result.GoNotice, leftOut: leftOut}, nil
 }
 
 func (t *translator) sourceName(file string) (string, error) {
@@ -251,6 +252,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 		written["go-license.txt"] = string(goLicense)
 	}
 	var crates string
+	if o.plain.localTime {
+		crates += `chrono = { version = "0.4.46", default-features = false, features = ["clock"] }` + "\n"
+	}
 	if o.plain.random {
 		crates += randomDependency + "\n"
 	}
@@ -309,6 +313,9 @@ func (o *outputTree) reportPlain(shown string) {
 		fmt.Printf("Go code left out: %s\n", line)
 	}
 	var crates []string
+	if o.plain.localTime {
+		crates = append(crates, "chrono for local time")
+	}
 	if o.plain.random {
 		crates = append(crates, "fastrand for random numbers")
 	}

@@ -66,11 +66,8 @@ func TestLogPrefix(t *testing.T) {
 }
 
 func TestLogThatIsRefused(t *testing.T) {
-	const timed = "log prints the local time"
+
 	for _, test := range []struct{ imports, settings, body, want string }{
-		{"", ``, `log.Println("x")`, timed},
-		{"", ``, `log.Fatal("x")`, timed},
-		{"", `log.SetPrefix("a: ")`, `log.Println("x")`, timed},
 		{"", `log.SetFlags(log.LstdFlags)`, ``, "log prints more than the text"},
 		{"", `log.SetFlags(log.Lshortfile)`, ``, "log prints more than the text"},
 		{"", `log.SetFlags(0);log.SetPrefix("a\n")`, ``, "log's prefix ends a line"},
@@ -118,5 +115,27 @@ func TestHelpersNamedLikeTheProgramsOwn(t *testing.T) {
 	}
 	if text := onOneLine(out.Files[0].Rust); !strings.Contains(text, `helpers::log("x");`) {
 		t.Error(text)
+	}
+}
+
+func TestDefaultLogClock(t *testing.T) {
+	for _, tc := range []struct {
+		body  string
+		timed bool
+	}{
+		{`log.Println("line")`, true},
+		{`log.Fatal("missing")`, true},
+		{`log.SetPrefix("{app} ");log.Printf("path %s","tmp")`, true},
+		{`log.SetFlags(0);log.Printf("path %s","tmp")`, false},
+		{`log.SetPrefix("name")`, false},
+	} {
+		out := Emit(checked(t, "package main;import \"log\";func main(){"+tc.body+"}"))
+		if len(out.Refusals) != 0 {
+			t.Errorf("%s: %v", tc.body, out.Refusals)
+			continue
+		}
+		if rust := rendered(out); out.LocalTime != tc.timed || strings.Contains(rust, "chrono::Local::now()") != tc.timed {
+			t.Errorf("%s: %s", tc.body, rust)
+		}
 	}
 }

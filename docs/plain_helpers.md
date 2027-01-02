@@ -63,7 +63,7 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `error_helpers.go` | `is_failure`, `same_failure`, `describe` | 8, 7, 3 | `errors.Is` follows causes and handles nil. Printing a nil error gives `<nil>`. |
 | `error_helpers.go` | `atoi` | 16 or 15 | Conversion distinguishes bad syntax and overflow. The pair keeps the value on error. The other form returns a boxed error. |
 | `failures.go` | `invalid_syntax`, `out_of_range`, each named error of the program | 4 each | Repeated reads of one error must refer to the same object. |
-| `log.go` | `log`, `log_message`, `log_bytes` | 4, 3, 5 | The prefix and message go to standard error with a final newline. A message can already end in a newline or contain arbitrary bytes. |
+| `log.go` | `log`, `log_message`, `log_bytes` | 4, 3, 5 or 7 | The prefix, optional date and time, and message go to standard error with a final newline. A message can already end in a newline or contain arbitrary bytes. |
 | `defer.go` | `defer`, `Deferred::drop` | 3, 3 | Calls saved for function exit run in reverse order, including during unwinding. |
 | `goroutines.go` | `go` | 11 | A panic in a worker must stop the program after that worker unwinds. |
 | `time.go` | `sleep_nanos` | 5 | A negative duration returns immediately. |
@@ -81,4 +81,4 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `absent.go` | `drop` | 6 or 8 | The last owner unlinks a chain or several branches without a recursive call for each record. |
 | `owned_maps_write.go` | `drop` | 4 + twice the number of child maps | A tree stored in maps can also be deeper than the thread stack. |
 
-The separate crates `fastrand` and [`go_input`](../go_input/README.md) supply random draws and typed input. Their source isn't written into the program.
+The separate crates `chrono`, `fastrand` and [`go_input`](../go_input/README.md) supply local time, random draws and typed input. Their source isn't written into the program.
