@@ -249,6 +249,15 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 		"Cargo.toml": fmt.Sprintf(plainManifest, name),
 		".gitignore": "/target/\n",
 	}
+	if _, library := o.plain.files["lib.rs"]; library {
+		written["Cargo.toml"] += "autolib = false\n"
+	}
+	for file := range o.plain.files {
+		if strings.HasPrefix(file, "bin/") {
+			written["Cargo.toml"] += fmt.Sprintf("autobins = false\n\n[[bin]]\nname = %q\npath = \"src/main.rs\"\n", name)
+			break
+		}
+	}
 	if o.plain.goNotice {
 		written["go-license.txt"] = string(goLicense)
 	}
