@@ -573,6 +573,9 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"show named rows": `type Lamps [][]bool
+func (l Lamps) String() string{return "lamp"}
+func main(){var l Lamps;fmt.Print(l)}`,
 	"split and read characters": `func main(){
     file,err:=os.Open("rough.txt")
     if err!=nil{return}

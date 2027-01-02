@@ -19,15 +19,16 @@ type textType struct {
 type programPlan struct {
 	*lending
 	*sharing
-	used    *cellUse
-	reader  *lender
-	texts   map[*types.Named]*textType
-	failure *types.Named
+	used     *cellUse
+	reader   *lender
+	texts    map[*types.Named]*textType
+	displays map[types.Type]*types.Func
+	failure  *types.Named
 }
 
 func planProgram(pkgs []*packages.Package) *programPlan {
 	reader := planLending(pkgs)
-	plan := &programPlan{lending: reader.lending, sharing: reader.planSharing(pkgs), used: newCellUse(), reader: reader, texts: map[*types.Named]*textType{}}
+	plan := &programPlan{lending: reader.lending, sharing: reader.planSharing(pkgs), used: newCellUse(), reader: reader, texts: map[*types.Named]*textType{}, displays: map[types.Type]*types.Func{}}
 	local := map[*types.Package]bool{}
 	for _, p := range pkgs {
 		local[p.Types] = true
@@ -148,6 +149,7 @@ func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 			p.zeroes(list.Elem())
 		}
 	case *ast.CallExpr:
+		p.printedRows(pkg.Types, v)
 		if list, ok := info.TypeOf(v).Underlying().(*types.Slice); ok && info.Types[v.Fun].IsBuiltin() && len(v.Args) > 1 && info.Types[v.Args[0]].IsType() {
 			p.zeroes(list.Elem())
 		}
@@ -305,6 +307,10 @@ func (j *judge) calm(body ast.Node) bool {
 			return false
 		case *ast.SelectorExpr:
 			if sel := j.TypesInfo.Selections[v]; sel != nil && sel.Indirect() {
+				return false
+			}
+		case *ast.AssignStmt:
+			if v.Tok == token.QUO_ASSIGN || v.Tok == token.REM_ASSIGN {
 				return false
 			}
 		case *ast.BinaryExpr:

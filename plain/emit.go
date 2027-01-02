@@ -573,6 +573,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 					out.WriteString(e.sharedDefinition(name, prefix, t))
 				} else if namedRows(t) {
 					fmt.Fprintf(&out, "#[derive(Clone)]\n%sstruct %s(%s%s);\n", prefix, name, prefix, e.rust(t.Underlying()))
+					out.WriteString(e.rowsDisplay(t))
 				} else if text := e.textOf(t); text != nil && !obj.IsAlias() {
 					out.WriteString(e.textDeclaration(name, prefix, text))
 				} else {

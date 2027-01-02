@@ -87,6 +87,9 @@ func (j *judge) rowsSignature(d *ast.FuncDecl) {
 			j.no(d, "a function takes a named list of rows")
 		}
 	}
+	if recv := fn.Signature().Recv(); recv != nil && j.displays[recv.Type()] == fn && d.Body != nil && !j.calm(d.Body) {
+		j.no(d, "a String method may panic, and fmt would carry on")
+	}
 	results := fn.Signature().Results()
 	for i := range results.Len() {
 		v := results.At(i)
@@ -138,7 +141,7 @@ func (j *judge) rowsUse(x ast.Expr) bool {
 	case *ast.RangeStmt:
 		return !receiver && p.X == x && p.Value == nil
 	case *ast.CallExpr:
-		return j.builtin(p) == "len" || !receiver && j.builtin(p) == "append" && p.Args[0] == x && j.movesRow(p)
+		return j.printsRows(p) || j.builtin(p) == "len" || !receiver && j.builtin(p) == "append" && p.Args[0] == x && j.movesRow(p)
 	case *ast.IndexExpr:
 		if p.X != x {
 			return false
@@ -261,4 +264,50 @@ func (j *judge) movesRow(c *ast.CallExpr) bool {
 		}
 	}
 	return true
+}
+
+func (p *programPlan) printedRows(pkg *types.Package, c *ast.CallExpr) {
+	if len(c.Args) != 1 {
+		return
+	}
+	t := p.reader.info[pkg].TypeOf(c.Args[0])
+	if !namedRows(t) {
+		return
+	}
+	fn := p.reader.called(pkg, c)
+	if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "fmt" || fn.Name() != "Print" {
+		return
+	}
+	var method *types.Func
+	for m := range t.(*types.Named).Methods() {
+		if m.Name() == "Error" || m.Name() == "Format" {
+			return
+		}
+		if m.Name() == "String" {
+			sig := m.Signature()
+			if sig.Recv().Type() == t && sig.Params().Len() == 0 && sig.Results().Len() == 1 && plainText(sig.Results().At(0).Type()) {
+				method = m
+			}
+		}
+	}
+	if method != nil {
+		p.displays[t] = method
+	}
+}
+
+func (j *judge) printsRows(c *ast.CallExpr) bool {
+	_, direct := j.parents[c].(*ast.ExprStmt)
+	return direct && len(c.Args) == 1 && j.displays[j.TypesInfo.TypeOf(c.Args[0])] != nil && j.functionName(c) == "fmt.Print"
+}
+
+func (e *writer) rowsDisplay(t types.Type) string {
+	method := e.displays[t]
+	if method == nil {
+		return ""
+	}
+	call := "self." + e.name(method) + "()"
+	if !e.fixed[method] {
+		call = "&" + call
+	}
+	return "\nimpl std::fmt::Display for " + e.rust(t) + " {\nfn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {\nf.write_str(" + call + ")\n}\n}\n"
 }

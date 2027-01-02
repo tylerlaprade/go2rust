@@ -38,7 +38,7 @@ The output needs nothing else from go2rust, so you can move it to another folder
 
 A small program can use several packages of its own without bringing along Go's runtime or standard library. You get `Cargo.toml`, `src/main.rs` and Rust modules for the other packages. A package may also have a [file of helpers](docs/plain_helpers.md), for example to stop reading at Go's line length limit or to parse a network such as `192.0.2.1/24`. The translator adds `fastrand` for unseeded `math/rand` draws, `getrandom` for `crypto/rand.Int` and [`go_input`](go_input/README.md) for typed input to `Cargo.toml` when the program needs them. It names any Go tests it leaves out. If it can't translate the whole program, it lists the places it couldn't translate and writes nothing. If the translated program crashes, it exits with 101 instead of Go's 2 and prints Rust's message. The Rust keeps close to your Go, so `cargo build` and `cargo clippy` list places you may want to tidy, and `cargo clippy --fix` makes many of those changes for you.
 
-A named slice of boolean rows with one owner can keep its methods in plain Rust. A method that changes a cell borrows the rows with `&mut self`. A reader takes `&self`.
+A named slice of boolean rows with one owner can keep its methods in plain Rust. A method that changes a cell borrows the rows with `&mut self`. A reader takes `&self`. When `fmt.Print` calls the slice’s `String` method and go2rust can rule out a panic, Rust calls it through `Display`.
 
 In plain Rust, `s[i]` reads a byte even when a character takes several bytes. A line from a scanner keeps its bytes even if they aren’t valid UTF-8. A program can read all of standard input with `io.ReadAll` if it checks the error before using the bytes.
 

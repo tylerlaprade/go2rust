@@ -115,3 +115,22 @@ func TestNamedRowsFilled(t *testing.T) {
 		}
 	}
 }
+
+func TestRowsDisplayNeedsASafeString(t *testing.T) {
+	const source = `package main
+import "fmt"
+type Lights [][]bool
+func main(){var a Lights;fmt.Print(a)}
+`
+	for _, decl := range []string{
+		"func(a Lights)String()string{return fmt.Sprintf(\"%t\",a[0][0])}",
+		"func(a Lights)String()string{panic(\"fail\")}",
+		"func(a Lights)String()string{n:=3;n/=len(a);return fmt.Sprintf(\"%d\",n)}",
+		"func(a Lights)String(i int)string{return \"x\"}",
+		"func(a Lights)String()string{return \"x\"};func(a Lights)Error()string{return \"bad\"}",
+	} {
+		if len(Emit(checked(t, source+decl)).Refusals) == 0 {
+			t.Errorf("accepted %s", decl)
+		}
+	}
+}

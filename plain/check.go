@@ -1055,6 +1055,9 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		j.no(c, "it prints a list of things")
 		return
 	}
+	if j.printsRows(c) {
+		return
+	}
 	if name == "Print" || name == "Println" {
 		for _, a := range args {
 			if !failure(j.TypesInfo.TypeOf(a)) && !j.printable(a, "v") {
