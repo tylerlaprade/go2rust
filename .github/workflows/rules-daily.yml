@@ -21,6 +21,8 @@ jobs:
       random-cases: true
 
   own-library:
+    needs: fixtures
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/fixtures.yml
     with:
       os: ubuntu-latest
@@ -33,12 +35,11 @@ jobs:
   language-tests:
     name: Go's language tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
@@ -74,6 +75,8 @@ jobs:
         run: go run ./tools/program-size -build -against "$BEFORE" | tee -a "$GITHUB_STEP_SUMMARY"
 
   skipped-drops:
+    needs: fixtures
+    if: ${{ !cancelled() }}
     uses: ./.github/workflows/fixtures.yml
     with:
       os: ubuntu-24.04-arm
@@ -86,14 +89,15 @@ jobs:
 
   moving-goroutines:
     name: Goroutines that change threads (${{ matrix.os }})
+    needs: fixtures
+    if: ${{ !cancelled() }}
     runs-on: ${{ matrix.os }}
-    continue-on-error: ${{ startsWith(matrix.os, 'macos') }}
     timeout-minutes: 120
     strategy:
       fail-fast: false
       max-parallel: 3
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm, macos-latest, macos-15-intel]
+        os: [ubuntu-latest, ubuntu-24.04-arm, windows-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/rules-setup
@@ -104,18 +108,95 @@ jobs:
           PYTHONUTF8: "1"
         run: |
           export RULES_TARGETS="$(go env GOOS)/$(go env GOARCH)"
-          python3 tools/moving_goroutines.py --part "$((GITHUB_RUN_NUMBER % 14))/14" --work "$RUNNER_TEMP/moving"
+          python3 tools/moving_goroutines.py --part "$(($(date +%s) / 86400 % 14))/14" --work "$RUNNER_TEMP/moving"
 
-  verdict:
-    needs: [fixtures, own-library, language-tests, program-size, skipped-drops, moving-goroutines]
+  release:
+    needs: skipped-drops
     if: ${{ !cancelled() }}
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: ubuntu-latest
+      shards: "[0, 1, 2, 3, 4]"
+      at-once: 5
+      minutes: 120
+      targets: linux/amd64
+      profile: release
+
+  release-runtime:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      actions: write
-      checks: read
-      contents: read
-      statuses: write
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: ./.github/actions/mac-verdict
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Runtime tests
+        run: cd rt && cargo test --release
+      - name: A build without the generated flags leaves out Go lines
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/rules_lines.py --without-flags
+      - name: Edited, formatted and renamed Rust reports right Go lines or none
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: python3 tools/changed_rust.py
+      - name: Programs under a processor limit count processors as Go's do
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: tools/processor_limits.sh
+
+  go-truth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - uses: ./.github/actions/go-setup
+      - name: The check's own tests
+        run: go test ./tools/go-truth
+      - name: Every fixture's expected output is what real Go prints
+        run: go run ./tools/go-truth
+
+  fresh-crates:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Vet the Windows implementation of the fresh-crates helper
+        run: GOOS=windows GOARCH=amd64 go vet -p 2 ./tools/fresh-crates
+      - name: A crate is made again when anything it was made from changes
+        run: go test ./tools/fresh-crates
+      - name: Programs that share a cache get the crates they would get alone
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: go run ./tools/fresh-crates
+
+  speed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: The check's own tests
+        run: go test ./tools/speed
+      - name: The last ten records from master
+        run: |
+          mkdir -p "$RUNNER_TEMP/earlier"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=speed&per_page=100" --jq '[.artifacts[] | select(.expired == false and .workflow_run.head_branch == "master") | .workflow_run.id] | unique | reverse | .[:10][]' |
+            while read -r run; do
+              gh run download "$run" --name speed --dir "$RUNNER_TEMP/earlier/$run" || echo "run $run kept no record"
+            done
+      - name: Translated programs keep up with Go
+        shell: bash
+        run: go run ./tools/speed -save "$RUNNER_TEMP/speed.json" -earlier "$RUNNER_TEMP/earlier" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        with:
+          name: speed
+          path: ${{ runner.temp }}/speed.json
+          retention-days: 90

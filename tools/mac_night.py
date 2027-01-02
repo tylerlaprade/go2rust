@@ -15,6 +15,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from hosted_jobs import github
 from mac_checks import (
     CONTEXT,
     REPO,
@@ -26,7 +27,6 @@ from mac_checks import (
     record,
     tree,
 )
-from retry_mac_fixtures import github
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator

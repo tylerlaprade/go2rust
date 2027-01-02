@@ -33,12 +33,16 @@ on:
       - ".github/actions/rules-setup/**"
       - "tools/retry.sh"
       - "tools/mac_verdict.py"
-      - "tools/retry_mac_fixtures.py"
+      - "tools/hosted_jobs.py"
       - ".github/workflows/rules-mac.yml"
   workflow_dispatch:
+    inputs:
+      every-intel-fixture:
+        description: Also run every fixture on an Intel Mac, in debug and release
+        type: boolean
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ inputs.every-intel-fixture && 'intel-' || '' }}${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
@@ -175,6 +179,41 @@ jobs:
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: tools/rules_translator_tests.sh small
 
+  language-tests:
+    name: Go's language tests
+    runs-on: macos-latest
+    continue-on-error: true
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Go's own language tests
+        env:
+          RULES_WORK: ${{ runner.temp }}/language
+        run: python3 tools/go_language_tests.py
+
+  moving-goroutines:
+    name: Goroutines that change threads (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    continue-on-error: true
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+        id: setup
+      - name: Run them on a runtime that moves them at every chance
+        shell: bash
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          export RULES_TARGETS="$(go env GOOS)/$(go env GOARCH)"
+          python3 tools/moving_goroutines.py --part "$(($(date +%s) / 86400 % 14))/14" --work "$RUNNER_TEMP/moving"
+
   selfhost:
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -185,8 +224,24 @@ jobs:
       - name: The translator translates itself to the same Rust
         run: tools/rules_selfhost.sh
 
+  intel:
+    if: ${{ inputs.every-intel-fixture }}
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        built: [dev, release]
+    uses: ./.github/workflows/fixtures.yml
+    with:
+      os: macos-15-intel
+      shards: "[0, 1, 2]"
+      at-once: 2
+      minutes: 330
+      selfhost: true
+      profile: ${{ matrix.built }}
+
   verdict:
-    needs: [translate, mac, trimmed, selfhost]
+    needs: [translate, mac, trimmed, language-tests, moving-goroutines, selfhost, intel]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -198,3 +253,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/mac-verdict
+        with:
+          part: ${{ inputs.every-intel-fixture && 'every Intel fixture' || '' }}

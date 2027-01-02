@@ -232,19 +232,18 @@ class Macs(unittest.TestCase):
                 self.assertIn("    if: ${{ !cancelled() }}\n", verdict)
                 self.assertIn("- uses: ./.github/actions/mac-verdict\n", verdict)
 
-    def test_debug_and_release_runs_have_statuses_of_their_own(self) -> None:
-        for name, text in self.workflows().items():
-            with self.subTest(name):
-                profiles = re.findall(r"(?m)^ +profile: (\$.+)$", text)
-                named = re.findall(
-                    r"mac-verdict\n        with:\n          profile: (.+)\n", text
-                )
-                self.assertEqual(profiles, named * 2)
+    def test_each_kind_of_run_has_a_status_of_its_own(self) -> None:
+        part = r"mac-verdict\n        with:\n          part: (.+)\n"
+        text = (WORKFLOWS / "mac-fixtures.yml").read_text(encoding="utf-8")
+        self.assertEqual(
+            re.findall(part, text), re.findall(r"(?m)^ +profile: (\$.+)$", text)
+        )
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        self.assertRegex(text, part.replace("(.+)", r".*inputs\.every-intel-fixture.*"))
 
     def test_a_mac_job_leaves_the_result_to_the_verdict(self) -> None:
         for name, systems in (
-            ("rules-mac.yml", ["true", "true"]),
-            ("rules-daily.yml", ["${{ startsWith(matrix.os, 'macos') }}"] * 2),
+            ("rules-mac.yml", ["true"] * 4),
             ("fixtures.yml", ["${{ startsWith(inputs.os, 'macos') }}"]),
         ):
             with self.subTest(name):
@@ -256,18 +255,7 @@ class Macs(unittest.TestCase):
         on_a_mac = re.findall(
             r"(?m)^    runs-on: (?:macos-.+|\$\{\{ matrix\.os \}\})\n(.+)$", text
         )
-        self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 2)
-
-    def test_retries_name_every_scheduled_workflow_with_a_verdict(self) -> None:
-        text = (WORKFLOWS / "retry-mac-fixtures.yml").read_text(encoding="utf-8")
-        listed = re.search(r"workflows: \[(.+)\]\n", text)
-        self.assertIsNotNone(listed)
-        names = {
-            text.splitlines()[0].removeprefix("name: ")
-            for text in self.judged().values()
-            if "\n  schedule:\n" in text
-        }
-        self.assertEqual(set(listed[1].split(", ")), names)
+        self.assertEqual(on_a_mac, ["    continue-on-error: true"] * 4)
 
     def test_what_stays_off_the_mac_here_runs_daily_on_githubs(self) -> None:
         heavy = mac_checks.fixtures(heavy=True)
@@ -282,9 +270,11 @@ class Macs(unittest.TestCase):
         self.assertIn("for profile in dev release; do\n", text)
 
     def test_intel_macs_run_every_fixture_only_by_hand(self) -> None:
-        text = (WORKFLOWS / "intel-mac-fixtures.yml").read_text(encoding="utf-8")
-        self.assertIn("\non:\n  workflow_dispatch:\n", text)
-        self.assertIn('shards: "[0, 1, 2]"', text)
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        job = text.split("\n  intel:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertIn("    if: ${{ inputs.every-intel-fixture }}\n", job)
+        self.assertIn("        built: [dev, release]\n", job)
+        self.assertIn('      shards: "[0, 1, 2]"\n', job)
 
     def test_heavy_checks_stay_off_the_mac_here(self) -> None:
         self.assertIn(
@@ -297,6 +287,66 @@ class Macs(unittest.TestCase):
         self.assertIn("many_stacks", mac_checks.only_hosted("runtime"))
         for name in mac_checks.only_hosted("runtime"):
             self.assertIn(f'("{name}", ', source)
+
+
+class Nightly(unittest.TestCase):
+    def test_every_check_that_no_push_runs_is_there(self) -> None:
+        text = (WORKFLOWS / "rules-daily.yml").read_text(encoding="utf-8")
+        self.assertIn("\non:\n  schedule:\n", text)
+        for check in (
+            "own-library: true",
+            "profile: release",
+            "python3 tools/changed_rust.py",
+            "python3 tools/go_language_tests.py",
+            "python3 tools/moving_goroutines.py",
+            "python3 tools/rules_lines.py --without-flags",
+            "random-cases: true",
+            "run: cd rt && cargo test --release",
+            "run: GOOS=windows GOARCH=amd64 go vet -p 2 ./tools/fresh-crates",
+            "run: go run ./tools/fresh-crates",
+            "run: go run ./tools/go-truth",
+            "run: go run ./tools/program-size -build",
+            "run: go run ./tools/speed",
+            "run: tools/processor_limits.sh",
+            "skipped-drops: true",
+        ):
+            with self.subTest(check):
+                self.assertIn(check, text)
+
+    def test_no_nightly_check_needs_a_mac(self) -> None:
+        text = (WORKFLOWS / "rules-daily.yml").read_text(encoding="utf-8")
+        self.assertNotIn("macos", text)
+        self.assertNotIn("continue-on-error", text)
+        text = (WORKFLOWS / "rules-mac.yml").read_text(encoding="utf-8")
+        self.assertIn("run: python3 tools/go_language_tests.py\n", text)
+        self.assertIn("python3 tools/moving_goroutines.py", text)
+
+    def test_moving_goroutines_takes_its_part_of_the_fixtures_by_date(self) -> None:
+        for name in ("rules-daily.yml", "rules-mac.yml"):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                self.assertIn('--part "$(($(date +%s) / 86400 % 14))/14"', text)
+
+    def test_a_changed_fixture_is_compared_with_go(self) -> None:
+        text = (WORKFLOWS / "rules.yml").read_text(encoding="utf-8")
+        self.assertIn("run: go run ./tools/go-truth\n", text)
+        lists = re.findall(r"paths:\n((?: +- .+\n)+)", text)
+        self.assertEqual(len(lists), 2)
+        for listed in lists:
+            for path in (
+                "tests/**",
+                "cmd/go2rust/**",
+                "tools/go-truth/**",
+                "tools/internal/host/**",
+                "go.mod",
+            ):
+                self.assertIn(f'"{path}"', listed)
+
+    def test_windows_runs_everything_twice_a_week(self) -> None:
+        for name in ("windows-fixtures.yml", "windows-portable.yml"):
+            with self.subTest(name):
+                text = (WORKFLOWS / name).read_text(encoding="utf-8")
+                self.assertRegex(text, r'- cron: "[0-9]+ [0-9]+ [*] [*] 1,4"\n')
 
 
 class Fixtures(unittest.TestCase):

@@ -2,8 +2,8 @@ name: Verdict on the Mac checks
 description: Fails for a failed check, and cancels the run when a check got no Mac
 
 inputs:
-  profile:
-    description: The profile the run builds, when the workflow runs once for each
+  part:
+    description: What this run checks, when the workflow has more than one kind of run
     default: ""
 
 runs:
@@ -12,5 +12,5 @@ runs:
     - shell: bash
       env:
         GH_TOKEN: ${{ github.token }}
-        PROFILE: ${{ inputs.profile }}
-      run: python3 tools/mac_verdict.py "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_WORKFLOW${PROFILE:+ ($PROFILE)}"
+        PART: ${{ inputs.part }}
+      run: python3 tools/mac_verdict.py "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$GITHUB_WORKFLOW${PART:+ ($PART)}"

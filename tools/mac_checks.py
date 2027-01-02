@@ -8,7 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from retry_mac_fixtures import github
+from hosted_jobs import github
 
 REPO = Path(__file__).resolve().parent.parent
 CONTEXT = "Apple silicon"

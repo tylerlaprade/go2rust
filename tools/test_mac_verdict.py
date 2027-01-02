@@ -4,7 +4,24 @@ import unittest
 from unittest.mock import Mock
 
 from mac_verdict import overdue, sort_jobs, verdict
-from test_retry_mac_fixtures import A_DAY, FAILURE, NO_MAC, PASSED, VERDICT
+
+NO_MAC = {
+    "id": 17,
+    "name": "mac",
+    "conclusion": "cancelled",
+    "runner_id": 0,
+    "steps": [],
+}
+PASSED = {"name": "linux", "conclusion": "success"}
+VERDICT = {"name": "verdict", "conclusion": "cancelled", "runner_id": 5, "steps": [{}]}
+FAILURE = {
+    "annotation_level": "failure",
+    "message": "The job was not acquired by Runner of type hosted even after multiple attempts",
+}
+A_DAY = {
+    "annotation_level": "failure",
+    "message": "The job has exceeded the maximum execution time while awaiting a runner for 24h0m0s",
+}
 
 
 def state(jobs: list[dict], notes: list[dict]) -> str:

@@ -6,7 +6,7 @@ import time
 from datetime import datetime, timedelta
 from typing import TYPE_CHECKING
 
-from retry_mac_fixtures import (
+from hosted_jobs import (
     NO_RUNNER,
     VERDICT,
     WAITED_A_DAY,

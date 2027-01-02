@@ -2,7 +2,7 @@ name: Windows fixtures
 
 on:
   schedule:
-    - cron: "37 3 * * *"
+    - cron: "37 3 * * 1,4"
   workflow_dispatch:
     inputs:
       start-record:
