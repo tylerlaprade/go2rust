@@ -486,6 +486,9 @@ func (e *writer) compareWords(v *ast.BinaryExpr) rustExpr {
 }
 
 func (e *writer) receiver(v *types.Var) string {
+	if namedRows(v.Type()) {
+		return e.reference(v) + "self"
+	}
 	if text := e.textOf(v.Type()); text != nil {
 		if text.built {
 			if e.assigns(e.fn.Node, v) {

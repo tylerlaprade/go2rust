@@ -401,10 +401,11 @@ func (j *judge) statement(n ast.Node) {
 			j.no(n, "a named type is a long array")
 		}
 	case *ast.FuncDecl:
+		j.rowsSignature(n)
 		if recv := j.TypesInfo.Defs[n.Name].(*types.Func).Signature().Recv(); recv != nil {
 			if j.textOf(recv.Type()) != nil {
 				j.textMethod(n)
-			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !j.lentPointer(recv.Type()) && !j.sharedPointer(recv.Type()) {
+			} else if _, ok := recv.Type().Underlying().(*types.Struct); !ok && !namedRows(recv.Type()) && !j.lentPointer(recv.Type()) && !j.sharedPointer(recv.Type()) {
 				j.no(n, "a method needs a receiver other than a record")
 			}
 		}
@@ -778,6 +779,10 @@ func (j *judge) expression(e ast.Expr) {
 				}
 			}
 			j.no(e, reason)
+		}
+	case namedRows(t):
+		if !tv.IsType() && !j.rowsUse(e) {
+			j.no(e, "a named list of rows may be shared or used outside its owner")
 		}
 	case !j.many(t):
 		j.unsupportedType(e, t, "")

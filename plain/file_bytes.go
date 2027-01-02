@@ -207,7 +207,7 @@ func (e *writer) measured(x ast.Expr) string {
 		place, _ := e.bytePlace(x)
 		return place
 	}
-	return e.expr(x).postfix()
+	return e.listBase(x, e.expr(x)).postfix()
 }
 
 func bytesOfText(rust string) bool { return strings.HasPrefix(rust, "b") && isText(rust[1:]) }

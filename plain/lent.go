@@ -39,8 +39,12 @@ func (j *judge) lentTo(c *ast.CallExpr) []lentPlace {
 		return nil
 	}
 	var all []lentPlace
-	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok && (j.takesPointer(fn) || j.lendsShared(fn.Signature().Recv())) {
-		all = append(all, lentPlace{pointee(sel.X), fn.Signature().Recv(), j.takesPointer(fn) && j.mutable[fn.Signature().Recv()]})
+	if sel, ok := ast.Unparen(c.Fun).(*ast.SelectorExpr); ok {
+		recv := fn.Signature().Recv()
+		borrow := j.takesPointer(fn) || recv != nil && namedRows(recv.Type())
+		if borrow || j.lendsShared(recv) {
+			all = append(all, lentPlace{pointee(sel.X), recv, borrow && j.mutable[recv]})
+		}
 	}
 	for _, x := range c.Args {
 		if to := j.parameter(c, x); j.lendsRecord(to) || j.lendsShared(to) {

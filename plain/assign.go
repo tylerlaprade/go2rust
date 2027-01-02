@@ -295,7 +295,7 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (rustExpr, string
 			fmt.Fprintf(pre, "let %s = %s;\n", name, index)
 			index = name
 		}
-		return base.at(index), ""
+		return e.listBase(v.X, base).at(index), ""
 	}
 	panic(fmt.Sprintf("plain: unchecked assignment to %T", x))
 }

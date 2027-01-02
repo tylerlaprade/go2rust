@@ -289,7 +289,7 @@ func (e *writer) expr(x ast.Expr) rustExpr {
 			}
 			return atom(read + ".unwrap_or_default()")
 		}
-		return e.expr(v.X).at(e.index(v.Index))
+		return e.listBase(v.X, e.expr(v.X)).at(e.index(v.Index))
 	case *ast.SelectorExpr:
 		if obj := e.TypesInfo.Uses[v.Sel]; isSentinel(obj) {
 			if e.local[obj.Pkg().Path()] != "" {
@@ -632,6 +632,9 @@ func (e *writer) apply(c *ast.CallExpr) rustExpr {
 				e.maps = true
 				return atom("HashMap::new()")
 			case *types.Slice:
+				if namedRows(e.typ(c)) {
+					return atom(e.rust(e.typ(c)) + "(vec![" + e.zero(t.Elem()) + "; " + e.index(c.Args[1]) + "])")
+				}
 				if len(c.Args) == 3 {
 					return atom("Vec::with_capacity(" + e.index(c.Args[2]) + ")")
 				}

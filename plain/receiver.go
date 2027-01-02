@@ -53,6 +53,11 @@ func (e *writer) receiverOf(c *ast.CallExpr, f *ast.SelectorExpr) receiver {
 		lent = value.code
 	}
 	switch {
+	case namedRows(t):
+		if v, ok := e.object(place).(*types.Var); ok && v.Kind() == types.RecvVar {
+			return receiver{value, value.code}
+		}
+		return receiver{value, value.prefix(e.reference(recv)).code}
 	case e.record(t):
 		record := e.value(f.X)
 		return receiver{record, record.code}

@@ -128,7 +128,7 @@ func (j *judge) renews(s *ast.AssignStmt) bool {
 
 func (j *judge) makes(c *ast.CallExpr) bool {
 	t := j.TypesInfo.TypeOf(c)
-	if !unnamed(t) || !j.many(t) || networkList(t) {
+	if !unnamed(t) && !(namedRows(t) && len(c.Args) == 2) || !j.many(t) || networkList(t) {
 		return false
 	}
 	list, ok := t.Underlying().(*types.Slice)
@@ -164,6 +164,9 @@ func unnamed(t types.Type) bool {
 }
 
 func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
+	if row, ok := at.X.(*ast.IndexExpr); ok && namedRows(j.TypesInfo.TypeOf(row.X)) {
+		return
+	}
 	owner, ok := at.X.(*ast.Ident)
 	held := j.heldList(at.X) || j.lentWhole(at.X)
 	if !held && (!ok || !unnamed(j.TypesInfo.TypeOf(owner))) {

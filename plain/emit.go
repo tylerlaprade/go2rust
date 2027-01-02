@@ -476,6 +476,9 @@ func (e *writer) zero(t types.Type) string {
 	if failure(t) || e.sharedPointer(t) {
 		return "None"
 	}
+	if namedRows(t) {
+		return e.rust(t) + "(Vec::new())"
+	}
 	if e.textOf(t) != nil {
 		return "Default::default()"
 	}
@@ -568,6 +571,8 @@ func (e *writer) declaration(decl ast.Decl) string {
 						break
 					}
 					out.WriteString(e.sharedDefinition(name, prefix, t))
+				} else if namedRows(t) {
+					fmt.Fprintf(&out, "#[derive(Clone)]\n%sstruct %s(%s%s);\n", prefix, name, prefix, e.rust(t.Underlying()))
 				} else if text := e.textOf(t); text != nil && !obj.IsAlias() {
 					out.WriteString(e.textDeclaration(name, prefix, text))
 				} else {

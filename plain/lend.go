@@ -63,6 +63,7 @@ func planLending(pkgs []*packages.Package) *lender {
 	}
 	l.planOwnedMaps(pkgs)
 	l.settle()
+	l.planRows()
 	l.planPointed(pkgs)
 	l.judgeTypes(pkgs)
 	return l
@@ -181,6 +182,9 @@ func (l *lender) read(p *packages.Package, f *ast.File) {
 
 func (l *lender) start(info *types.Info, name *ast.Ident, value ast.Expr) {
 	obj, ok := info.Defs[name].(*types.Var)
+	if ok && namedRows(obj.Type()) {
+		l.starts[obj] = value
+	}
 	if ok && l.recordPointer(obj.Type()) && obj.Parent() != obj.Pkg().Scope() {
 		l.starts[obj] = value
 		l.kept[obj] = true

@@ -573,6 +573,11 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"named rows": `type Lamps [][]bool
+func (l Lamps) Size() int {return len(l)}
+func (l Lamps) Change(i int) {l[i][0]=true}
+func (l Lamps) Empty() Lamps {var other Lamps;return other}
+func main(){l:=make(Lamps,2);fmt.Println(l.Size());l=l.Empty();fmt.Println(l.Size())}`,
 	"arithmetic and comparisons": `func check(a, b, c int) {
     fmt.Println(a+b*c, (a+b)*c, a-(b-c), a+b+c, (a+b)%c, -a*b, a+b<c, a<b && (b<c || c<a), (a==b)==(b==c))
 }
