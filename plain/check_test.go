@@ -76,7 +76,7 @@ func main() {
 			t.Fatalf("out of order: %v", reasons)
 		}
 	}
-	for _, want := range []string{"example.go:2: it imports regexp", "example.go:3: f can call itself", "example.go:10: it starts a goroutine"} {
+	for _, want := range []string{"example.go:2: it imports regexp", "example.go:10: it starts a goroutine"} {
 		if !strings.Contains(strings.Join(reasons, "\n"), want) {
 			t.Errorf("missing %q in %q", want, reasons)
 		}
@@ -169,5 +169,18 @@ func main(){}`)
 	const want = "os.Chmod os.File.Chmod os.File.Chmod os.Root.Chmod os.Stat os.File.Stat os.Root.Stat os.Root.ReadFile os.ReadFile log.Println log.Logger.Println math/rand.Intn math/rand.Rand.Intn math/rand.Seed math/rand.Rand.Seed time.Unix time.Time.Unix strings.Reader.Read os.File.Read io/fs.FileInfo.Size"
 	if strings.Join(got, " ") != want {
 		t.Fatal(got)
+	}
+}
+
+func TestPlainRecursion(t *testing.T) {
+	for _, tc := range []struct{ functions, call, expected string }{
+		{`func sum(n int)int{if n==0{return 0};return n+sum(n-1)}`, "sum(4)", "n + sum(n - 1)"},
+		{`func even(n int)bool{if n==0{return true};return odd(n-1)};func odd(n int)bool{if n==0{return false};return even(n-1)}`, "odd(3)", "even(n - 1)"},
+		{`type tree struct{n int};func(t tree)height(n int)int{if n==0{return t.n};return t.height(n-1)}`, "tree{4}.height(3)", ".height(n - 1)"},
+	} {
+		rust := translated(t, tc.functions+";func main(){fmt.Println("+tc.call+")}")
+		if !strings.Contains(rust, tc.expected) {
+			t.Errorf("missing %s in %s", tc.expected, rust)
+		}
 	}
 }

@@ -81,6 +81,10 @@ func TestPlainValuePrograms(t *testing.T) {
 	comparePlain(t, programs, inputs, "dev")
 }
 
+func TestPlainCompileOnly(t *testing.T) {
+	comparePlain(t, plainPrograms(t, "compile_only"), nil, "dev", "release")
+}
+
 func TestPlainProgramsDoWhatGoDoes(t *testing.T) {
 	plainProgramsMatchGo(t, plainPrograms(t, "accepted"), "dev")
 }
@@ -289,6 +293,9 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
+	}
+	if len(inputs) == 0 {
+		return
 	}
 	eachProgram(t, programs, func(name, dir string) error {
 		binary := filepath.Join(dir, "in-go.exe")

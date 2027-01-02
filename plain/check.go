@@ -175,7 +175,6 @@ func (j *judge) inspect() {
 	for _, f := range j.Syntax {
 		j.file(f)
 	}
-	j.callsItself()
 	j.whys = inOrder(j.whys)
 }
 
@@ -240,36 +239,6 @@ func (j *judge) unsupportedType(at ast.Expr, t types.Type, reason string) {
 		}
 	}
 	j.no(at, "no rule covers the type "+spelling, missing...)
-}
-
-func (j *judge) callsItself() {
-	uses := map[types.Object][]types.Object{}
-	for _, f := range j.Syntax {
-		for _, d := range f.Decls {
-			if d, ok := d.(*ast.FuncDecl); ok && d.Body != nil {
-				ast.Inspect(d.Body, func(n ast.Node) bool {
-					if id, ok := n.(*ast.Ident); ok {
-						uses[j.TypesInfo.Defs[d.Name]] = append(uses[j.TypesInfo.Defs[d.Name]], j.TypesInfo.Uses[id])
-					}
-					return true
-				})
-			}
-		}
-	}
-	for start := range uses {
-		seen, todo := map[types.Object]bool{}, uses[start]
-		for len(todo) > 0 && !seen[start] {
-			f := todo[len(todo)-1]
-			todo = todo[:len(todo)-1]
-			if !seen[f] {
-				seen[f] = true
-				todo = append(slices.Clone(todo), uses[f]...)
-			}
-		}
-		if seen[start] {
-			j.no(start, start.Name()+" can call itself")
-		}
-	}
 }
 
 func (j *judge) indexParents(f *ast.File) {

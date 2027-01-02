@@ -40,6 +40,8 @@ A small program can use several packages of its own without bringing along Go's 
 
 Programs that print the local time in `log` use `chrono`. On Linux and macOS, the time can differ from Go’s if `TZ` names a missing zone or gives a rule such as `UTC+3`.
 
+A recursive function can run out of stack sooner in Rust, especially on Windows. If the calls never stop, a release build can loop forever where Go would crash.
+
 You can edit your Rust and still get back a part of Go's library that was left out, if you have the Go source:
 
 1. Add a file such as `keep.go` to the Go package whose Rust needs the part, and use it there: `var _ = strings.Fields`.
