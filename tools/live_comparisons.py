@@ -7,9 +7,11 @@ import tempfile
 from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 RECORD = "last-live-comparisons"
+RECORDED_BRANCH = "master"
 LONGEST = 14
 
 
@@ -45,23 +47,28 @@ def gh(*arguments: str) -> str:
     ).stdout
 
 
+def newest_run(artifacts: list[dict[str, Any]]) -> int:
+    runs = [
+        artifact["workflow_run"]["id"]
+        for artifact in sorted(
+            artifacts, key=lambda one: one["created_at"], reverse=True
+        )
+        if not artifact["expired"]
+        and artifact["workflow_run"]["head_branch"] == RECORDED_BRANCH
+    ]
+    if not runs:
+        sys.exit(f"{RECORDED_BRANCH} has no earlier record: start one with --start")
+    return runs[0]
+
+
 def last_record() -> dict[str, str]:
     repository = os.environ["GITHUB_REPOSITORY"]
     listed = json.loads(
         gh("api", f"repos/{repository}/actions/artifacts?name={RECORD}&per_page=100")
     )
-    runs = [
-        artifact["workflow_run"]["id"]
-        for artifact in sorted(
-            listed["artifacts"], key=lambda one: one["created_at"], reverse=True
-        )
-        if not artifact["expired"]
-        and artifact["workflow_run"]["head_branch"] == os.environ["GITHUB_REF_NAME"]
-    ]
-    if not runs:
-        sys.exit("there is no earlier record: start one with --start")
+    run = newest_run(listed["artifacts"])
     with tempfile.TemporaryDirectory() as folder:
-        gh("run", "download", str(runs[0]), "-n", RECORD, "-D", folder)
+        gh("run", "download", str(run), "-n", RECORD, "-D", folder)
         return json.loads((Path(folder) / "record.json").read_text(encoding="utf-8"))
 
 
