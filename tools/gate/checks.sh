@@ -9,6 +9,9 @@ mapfile -t folders <<<"$names"
 if ! unformatted=$(gofmt -l "${folders[@]}") || [[ -n "$unformatted" ]]; then
     failed+=("gofmt -w $unformatted")
 fi
+commit=$(git rev-parse HEAD)
+tools/retry.sh git fetch -q --no-tags --unshallow --filter=blob:none origin "$commit"
+go run ./tools/go-truth -lists || failed+=("the lists of fixtures")
 git ls-files -z '*.sh' | xargs -0 /home/linuxbrew/.linuxbrew/bin/shellcheck || failed+=(ShellCheck)
 printf './%s/...\n' "${folders[@]}" | xargs go vet || failed+=("go vet")
 python3 -m unittest discover -s tools -p 'test_*.py' || failed+=("the tools' Python tests")
