@@ -171,8 +171,9 @@ func (j *judge) rowsUse(x ast.Expr) bool {
 		if !j.ownFunction(fn) || fn.Signature().Recv() == nil || receiver && j.mutable[fn.Signature().Recv()] {
 			return false
 		}
+		explicitWrite := j.mutable[fn.Signature().Recv()] && j.hiddenByRust(p, fn)
 		for _, arg := range c.Args {
-			if !is(j.TypesInfo.TypeOf(arg), types.IsInteger|types.IsBoolean) || j.callsTheProgram(arg) {
+			if !is(j.TypesInfo.TypeOf(arg), types.IsInteger|types.IsBoolean) || j.callsTheProgram(arg) || explicitWrite && j.usesIn(arg, v) > 0 {
 				return false
 			}
 		}

@@ -30,6 +30,16 @@ func TestNamedRows(t *testing.T) {
 	}
 }
 
+func TestRowWriteReadingTheSameOwner(t *testing.T) {
+	for _, name := range rustsOnValues {
+		method := "func (c Cells) " + name + "(x bool){c[0][0]=x}\n"
+		body := "func main(){c:=fresh(1);c." + name + "(!c[0][0])}"
+		if len(Emit(checked(t, cells+method+body)).Refusals) == 0 {
+			t.Errorf("accepted %s", name)
+		}
+	}
+}
+
 func TestNamedRowAliases(t *testing.T) {
 	for _, body := range []string{
 		"b:=c;println(b.Size())",

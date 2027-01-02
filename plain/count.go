@@ -318,7 +318,7 @@ func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object
 	if !e.clone(e.typ(scan.reads[0])) {
 		pattern = "&" + item
 	}
-	list := e.expr(scan.list).postfix()
+	list := e.listBase(scan.list, e.expr(scan.list)).postfix()
 	if scan.saved != nil {
 		list = atom(list).at(atom("").span(e.indexValue(scan.saved), "..").code).code
 	}
