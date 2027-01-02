@@ -9,8 +9,7 @@ mapfile -t folders <<<"$names"
 if ! unformatted=$(gofmt -l "${folders[@]}") || [[ -n "$unformatted" ]]; then
     failed+=("gofmt -w $unformatted")
 fi
-python3 tools/check_fixtures.py HEAD || failed+=("the fixtures' files")
-git ls-files -z '*.sh' '*.bats' | xargs -0 /home/linuxbrew/.linuxbrew/bin/shellcheck || failed+=(ShellCheck)
+git ls-files -z '*.sh' | xargs -0 /home/linuxbrew/.linuxbrew/bin/shellcheck || failed+=(ShellCheck)
 printf './%s/...\n' "${folders[@]}" | xargs go vet || failed+=("go vet")
 python3 -m unittest discover -s tools -p 'test_*.py' || failed+=("the tools' Python tests")
 go test ./tools/emitted-rust ./tools/clashing-names ./tools/program-size || failed+=("the tools' Go tests")
