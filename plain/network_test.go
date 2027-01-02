@@ -43,3 +43,15 @@ func TestNoNilNetworkInList(t *testing.T) {
 		t.Error("accepted a nil element")
 	}
 }
+
+func TestNetworkMethodsStayTogether(t *testing.T) {
+	p := checked(t, `package main;import("os";"fmt";"net")
+func main(){_,n,err:=net.ParseCIDR("::1/64");if err!=nil{return};fmt.Println(n.String()); if err:=os.Remove("missing");err!=nil{fmt.Println(err)}}`)
+	out := Emit(p)
+	text := out.Helpers["helpers.rs"]
+	start := strings.Index(text, "impl Network {")
+	end := strings.Index(text, "impl std::fmt::Display for Network")
+	if start < 0 || end < start || strings.Contains(text[start:end], "fn message(") {
+		t.Errorf("%v: %s", out.Refusals, text)
+	}
+}

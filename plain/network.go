@@ -155,6 +155,8 @@ func (e *writer) finishNetwork() {
 	if methods != "" {
 		e.helpers["Network"] += "\nimpl Network {" + methods + "}\n"
 	}
+	e.helpers["Network"] += e.helpers["network_display"]
+	delete(e.helpers, "network_display")
 }
 
 const networkType = `
