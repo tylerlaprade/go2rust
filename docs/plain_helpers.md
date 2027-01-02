@@ -28,6 +28,7 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `files.go` | `scan_lines` | 18 | A scanner strips LF and a preceding CR, accepts a final unterminated line and stops at its token limit. |
 | `files.go` | `scan_lines`, `ScanLines::next` | 8, 19 | When the program checks `Scanner.Err`, the iterator keeps the read error or reports an overlong token. |
 | `stdin.go` | `standard_input` | 36 | File and pipe reads leave unread bytes for the next consumer. This includes 13 lines for `Input::read`, which retries a would-block error and uses the console reader on Windows. |
+| `stdin.go` | `read_all` | 5 or 6 | The program checks the read before using the bytes. When it prints the error, the message names /dev/stdin. |
 | `stdin.go` | `read_byte` | 7 | A failed single-byte read leaves the destination unchanged. |
 | `line_reader.go` | `LineReader::read_line` | 20 | A buffered reader keeps the delimiter and saves any bytes read beyond it for the next call. |
 | `scan.go` | `scan_result` | 6 | A failed scan still returns the number of arguments it filled. |

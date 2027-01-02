@@ -182,6 +182,7 @@ func TestPlainInput(t *testing.T) {
 func TestPlainInputOpenOnlyForWriting(t *testing.T) {
 	for _, tc := range []struct{ kind, name, want string }{
 		{"input", "lines_until", "failed to read: read /dev/stdin: "},
+		{"input", "read_all", "input: read /dev/stdin: "},
 		{"files", "bytes", "45 45 45 45\nnothing to read\n"},
 	} {
 		inGo, inRust := bothPrograms(t, tc.kind, tc.name)

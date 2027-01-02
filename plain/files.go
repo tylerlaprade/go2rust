@@ -85,6 +85,8 @@ func (j *judge) fileMethod(c *ast.CallExpr) {
 
 func (j *judge) fileCall(c *ast.CallExpr) {
 	switch j.functionName(c) {
+	case "io.ReadAll":
+		j.checkReadAll(c)
 	case "os.File.Read":
 		j.inputRead(c)
 	case "os.Open", "os.Create":

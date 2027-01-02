@@ -573,6 +573,7 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"read all input": `func main(){data,err:=io.ReadAll(os.Stdin);if err!=nil{fmt.Printf("%s",err);return};fmt.Println(len(data))}`,
 	"fresh rows": `type Lights [][]bool
 func (l Lights) Change(i int) {l[i][0]=true}
 func main(){
@@ -684,7 +685,7 @@ func written(program string, parts map[string]string) string {
 		}
 	}
 	imports := ""
-	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings", "sync", "time"} {
+	for _, path := range []string{"bufio", "errors", "fmt", "io", "log", "os", "strconv", "strings", "sync", "time"} {
 		if regexp.MustCompile(`\b`+path+`\.[A-Z]`).MatchString(text) && !strings.Contains(text, "import \""+path+"\"") {
 			imports += "\t\"" + path + "\"\n"
 		}

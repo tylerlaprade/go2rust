@@ -39,6 +39,7 @@ func libraryFunctions() map[string]libraryRule {
 		"bufio.Scanner.Text":       callResult((*writer).scannedLine),
 		"bufio.Scanner.Err":        callResult((*writer).scannedLine),
 		"bufio.Reader.ReadString":  callResult((*writer).readLine),
+		"io.ReadAll":               callResult((*writer).readAll),
 		"os.ReadFile":              callResult((*writer).readFile),
 		"os.Create":                callResult((*writer).openFile),
 		"os.Getenv":                callResult((*writer).environment),

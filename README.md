@@ -40,7 +40,7 @@ A small program can use several packages of its own without bringing along Go's 
 
 A named slice of boolean rows with one owner can keep its methods in plain Rust. A method that changes a cell borrows the rows with `&mut self`. A reader takes `&self`.
 
-In plain Rust, `s[i]` reads a byte even when a character takes several bytes. A line from a scanner keeps its bytes even if they aren’t valid UTF-8.
+In plain Rust, `s[i]` reads a byte even when a character takes several bytes. A line from a scanner keeps its bytes even if they aren’t valid UTF-8. A program can read all of standard input with `io.ReadAll` if it checks the error before using the bytes.
 
 Programs that print the local time in `log` use `chrono`. On Linux and macOS, the time can differ from Go’s if `TZ` names a missing zone or gives a rule such as `UTC+3`.
 

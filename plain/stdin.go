@@ -210,3 +210,37 @@ func (l *lender) runsOnce(pkg *types.Package, at ast.Node, seen map[types.Object
 	}
 	return false
 }
+
+func (j *judge) checkReadAll(c *ast.CallExpr) {
+	set, branch := j.checkedFirst(c)
+	if len(c.Args) != 1 || !j.isStandardInput(c.Args[0]) || j.reader.inputReads() != 1 || !j.reader.runsOnce(j.Types, c, map[types.Object]bool{}) {
+		j.no(c, "io.ReadAll needs a single read of standard input")
+		return
+	}
+	if set == nil {
+		j.no(c, "the read error must be checked before using any input")
+		return
+	}
+	from := c.Args[0].(*ast.SelectorExpr)
+	j.handles[c], j.handles[from], j.handles[from.X], j.handles[from.Sel] = true, true, true, true
+	j.reads[set] = branch
+	j.data[branch.value] = true
+	j.boxes.errors[branch.err] = true
+}
+
+func (e *writer) readAll(c *ast.CallExpr) string {
+	e.helpers["standard_input"] = standardInput
+	result, read := "std::io::Error", ""
+	if e.reads[e.parents[c].(*ast.AssignStmt)].used {
+		result, read = "String", `.map_err(|error| format!("read /dev/stdin: {}", message(&error)))`
+		e.helpers["message"] = errorMessage
+	}
+	e.helpers["read_all"] = `
+pub(super) fn read_all() -> Result<Vec<u8>, ` + result + `> {
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut standard_input(), &mut bytes)` + read + `?;
+    Ok(bytes)
+}
+`
+	return "read_all()"
+}
