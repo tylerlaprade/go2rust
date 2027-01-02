@@ -47,6 +47,9 @@ func TestDurationsOutsideRustsStayNanoseconds(t *testing.T) {
 		"in a list":        "d := []time.Duration{time.Second}; time.Sleep(d[0])",
 	} {
 		out := Emit(checked(t, "package main\nimport (\"fmt\"; \"time\")\nfunc main(){ fmt.Println(1); "+body+" }"))
+		if strings.Contains(rendered(out), "sleep_nanos") {
+			t.Error(name)
+		}
 		if len(out.Refusals) != 0 {
 			t.Errorf("%s: %v", name, out.Refusals)
 			continue

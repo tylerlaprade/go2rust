@@ -82,9 +82,6 @@ func (e *writer) drawValue(c *ast.CallExpr) string {
 const randomBelow = `
 pub(super) fn random_below(limit: i64) -> Result<i64, getrandom::Error> {
     assert!(limit > 0);
-    if limit == 1 {
-        return Ok(0);
-    }
     let mask = (limit as u64).next_power_of_two() - 1;
     loop {
         let value = getrandom::u64()? & mask;

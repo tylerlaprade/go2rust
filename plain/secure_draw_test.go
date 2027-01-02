@@ -68,7 +68,7 @@ mod getrandom {
     pub type Error = ();
     pub static CALLS: AtomicUsize = AtomicUsize::new(0);
     pub fn u64() -> Result<u64, Error> {
-        let draws = [u64::MAX, 0, 3, 2, u64::MAX, i64::MAX as u64, i64::MAX as u64 - 1];
+        let draws = [0, u64::MAX, 0, 3, 2, u64::MAX, i64::MAX as u64, i64::MAX as u64 - 1];
         draws.get(CALLS.fetch_add(1, Ordering::Relaxed)).copied().ok_or(())
     }
 }
@@ -83,14 +83,14 @@ fn main() {
         assert!(std::panic::catch_unwind(|| random_below(bad)).is_err());
     }
     assert_eq!(random_below(1), Ok(0));
-    assert_eq!(getrandom::CALLS.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert_eq!(getrandom::CALLS.load(std::sync::atomic::Ordering::Relaxed), 1);
     assert_eq!(random_below(2), Ok(1));
     assert_eq!(random_below(3), Ok(0));
     assert_eq!(random_below(3), Ok(2));
     assert_eq!(random_below(1 << 62), Ok((1 << 62) - 1));
     assert_eq!(random_below(i64::MAX), Ok(i64::MAX - 1));
     assert_eq!(random_below(2), Err(()));
-    assert_eq!(random_below(1), Ok(0));
+    assert_eq!(random_below(1), Err(()));
     println!("done");
 }
 `

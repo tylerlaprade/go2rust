@@ -23,14 +23,8 @@ func (e *writer) sleep(c *ast.CallExpr) string {
 		nanos, _ := constant.Int64Val(k)
 		return e.sleeper() + "(" + e.wait(nanos) + ")"
 	}
-	e.helpers["sleep_nanos"] = `
-pub(super) fn sleep_nanos(nanos:i64) {
-    if nanos>0 {
-        std::thread::sleep(std::time::Duration::from_nanos(nanos as u64));
-    }
-}
-`
-	return "sleep_nanos(" + e.expr(x).code + ")"
+	nanos := e.expr(x).method("max", "0").cast("u64")
+	return e.sleeper() + "(std::time::Duration::from_nanos(" + nanos.code + "))"
 }
 
 func (e *writer) sleeper() string {
