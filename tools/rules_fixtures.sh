@@ -2,8 +2,6 @@
 # Runs fixtures through the translator (cmd/go2rust) and compares
 # each program's output with its expected_output.txt.
 #
-#   tools/rules_fixtures.sh [fixture ...]    default: every fixture in tests/ and tests/XFAIL/
-#
 # Environment:
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
@@ -42,7 +40,7 @@ built=$profile
 
 if [[ $# -eq 0 ]]; then
     every=()
-    for d in "$repo"/tests/*/ "$repo"/tests/XFAIL/*/; do
+    for d in "$repo"/tests/*/; do
         d=${d%/}
         if [[ -f "$d/main.go" && -f "$d/expected_output.txt" ]]; then
             every+=("${d#"$repo/tests/"}")
@@ -77,7 +75,7 @@ for name in "$@"; do
     out="$work/out/$name"
     log="$work/logs/$name"
     mkdir -p "$log"
-    if [[ $'\n'"$skip_names"$'\n' == *$'\n'"${name#XFAIL/}"$'\n'* ]]; then
+    if [[ $'\n'"$skip_names"$'\n' == *$'\n'"$name"$'\n'* ]]; then
         if [[ "$system" == windows ]] && ! "$go_truth" "$src" > "$log/go.txt" 2>&1; then
             echo "$name failed Go validation"
             cat "$log/go.txt"

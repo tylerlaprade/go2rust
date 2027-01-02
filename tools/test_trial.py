@@ -64,7 +64,7 @@ class Trial(unittest.TestCase):
 
     def test_remote(self) -> None:
         for system, test in [
-            ("darwin/arm64", "XFAIL/fifty_thousand_waiting_goroutines"),
+            ("darwin/arm64", "fifty_thousand_waiting_goroutines"),
             ("windows/arm64", "hello_world"),
             ("linux/amd64", "cmd/go2rust/TestCargoTestDoesWhatGoTestDoes"),
         ]:
@@ -123,6 +123,6 @@ class Trial(unittest.TestCase):
             for name in mac_checks.checks(kind):
                 with self.subTest(name):
                     self.assertEqual(
-                        bool(stress.search(name.removeprefix("XFAIL/"))),
+                        bool(stress.search(name)),
                         name in mac_checks.only_hosted(kind),
                     )

@@ -624,7 +624,7 @@ def same_output(
 def without_flags() -> bool:
     os.environ["RULES_PROFILE"] = "release"
     translator, work = prepare("go2rust-lines")
-    fixture = REPO / "tests/XFAIL/similar_statements_report_their_own_lines"
+    fixture = REPO / "tests/similar_statements_report_their_own_lines"
     sources = {
         "similar": fixture / "main.go",
         "crash": REPO / "tools/testdata/positions/main.go",

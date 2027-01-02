@@ -41,9 +41,7 @@ class Setup(unittest.TestCase):
 
     def test_programs_are_built_with_the_newest_rust(self) -> None:
         action = WORKFLOWS.parent / "actions" / "rules-setup" / "action.yml"
-        for file in (action, WORKFLOWS / "old-translator.yml"):
-            with self.subTest(file.name):
-                self.assertIn("rustup update stable", file.read_text(encoding="utf-8"))
+        self.assertIn("rustup update stable", action.read_text(encoding="utf-8"))
 
     def test_finds_a_step_that_runs_after_failed_setup(self) -> None:
         job = (
@@ -67,7 +65,7 @@ BARE_DOWNLOAD = re.compile(
     r"|actions/setup-go@"
 )
 GO_SETUP = pathlib.Path("actions", "go-setup", "action.yml")
-OWN_DOWNLOADS = {"gate.yml", "old-translator.yml"}
+OWN_DOWNLOADS = {"gate.yml"}
 
 
 def bare_downloads(text: str) -> list[str]:
@@ -111,7 +109,11 @@ class Downloads(unittest.TestCase):
 
 
 def fixtures_named(text: str) -> set[str]:
-    named = set(re.findall(r"\bXFAIL/\w+", text))
+    named = set()
+    for variables in re.findall(r"tools/rules_fixtures\.sh ((?:\$\w+ ?)+)", text):
+        for variable in re.findall(r"\w+", variables):
+            for listed in re.findall(rf'^ +{variable}="([^"]*)"$', text, re.MULTILINE):
+                named.update(listed.split())
     for listed in re.findall(
         r"tools/rules_fixtures\.sh\n((?:          [\w/]+\n)+)", text
     ):
@@ -269,7 +271,7 @@ class Macs(unittest.TestCase):
 
     def test_what_stays_off_the_mac_here_runs_daily_on_githubs(self) -> None:
         heavy = mac_checks.fixtures(heavy=True)
-        self.assertIn("XFAIL/fifty_thousand_waiting_goroutines", heavy)
+        self.assertIn("fifty_thousand_waiting_goroutines", heavy)
         self.assertEqual(set(heavy) & set(mac_checks.fixtures(heavy=False)), set())
         hosted = {
             name for kind in ("dev", "release") for name in mac_checks.only_hosted(kind)
@@ -286,7 +288,7 @@ class Macs(unittest.TestCase):
 
     def test_heavy_checks_stay_off_the_mac_here(self) -> None:
         self.assertIn(
-            "XFAIL/thousands_of_goroutines_wait_at_once",
+            "thousands_of_goroutines_wait_at_once",
             mac_checks.only_hosted("release"),
         )
         source = (WORKFLOWS.parent.parent / "rt/tests/runtime.rs").read_text(
@@ -323,9 +325,15 @@ class Fixtures(unittest.TestCase):
         }
         self.assertEqual(missing, {})
 
-    def test_finds_plain_names_and_known_failures(self) -> None:
-        text = "          tools/rules_fixtures.sh\n          worker_pools\n          XFAIL/new_of_a_value\n      - run: x\n"
-        self.assertEqual(fixtures_named(text), {"worker_pools", "XFAIL/new_of_a_value"})
+    def test_finds_names_in_lists_and_variables(self) -> None:
+        text = (
+            "          tools/rules_fixtures.sh\n          worker_pools\n      - run: x\n"
+            '          both="hello_world new_of_a_value"\n'
+            "          tools/rules_fixtures.sh $both || failed=1\n"
+        )
+        self.assertEqual(
+            fixtures_named(text), {"worker_pools", "hello_world", "new_of_a_value"}
+        )
 
 
 if __name__ == "__main__":

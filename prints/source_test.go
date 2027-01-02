@@ -41,7 +41,7 @@ func TestThePrinterIsComparedWithTheFmtOfThisGo(t *testing.T) {
 			t.Fatal(err)
 		}
 		if now := codeHash(t, source); now != compared {
-			t.Errorf("Go's %s changed since rt/src/fmt.rs was last compared with it: compare them, add what differs to tests/XFAIL/prints_that_types_settle, then put %q here", file, now)
+			t.Errorf("Go's %s changed since rt/src/fmt.rs was last compared with it: compare them, add what differs to tests/prints_that_types_settle, then put %q here", file, now)
 		}
 	}
 }

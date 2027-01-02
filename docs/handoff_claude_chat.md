@@ -43,7 +43,7 @@ Local branches already merged into master were deleted, apart from those still c
 - Calls a function defers with a pointer parameter keep nothing: they run before it returns. A variable's own deferred calls still make it shared, because they run after the body that declares it.
 - Tests:
   - `facts/escape_test.go` pins 31 cases.
-  - `tests/XFAIL/pointers_to_variables_for_calls` is a behavior fixture for kept and not-kept pointers.
+  - `tests/pointers_to_variables_for_calls` is a behavior fixture for kept and not-kept pointers.
   - `docs/translation_rules.md` 1.2 has the rule.
 
 **The crash.**

@@ -92,8 +92,8 @@ output. This is the largest readability gain on the table.
   (`abi.Type`, `UncommonType`, `Method`, `StructType` and the rest). The
   translator writes them as static data. The runtime's descriptor
   layer is what gc's linker would emit, and nothing more.
-- `reflect`, `internal/reflectlite` and `internal/abi` move to the
-  source tier, over about 40 runtime hooks: `typedmemmove`,
+- `reflect`, `internal/reflectlite` and `internal/abi` are translated
+  from source, over about 40 runtime hooks: `typedmemmove`,
   `mapaccess`, `chansend`, `resolveNameOff`, `call` and the others
   listed in `reflect/value.go`. `rt/src/native/reflect.rs` and
   `internal_reflectlite.rs` are deleted.

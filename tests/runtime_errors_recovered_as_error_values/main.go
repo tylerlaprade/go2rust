@@ -2,7 +2,7 @@
 // values; a *T error panicked with is found by errors.As; strings and other
 // values come back as themselves. The last panic ends the program with exit
 // status 2. A failed type assertion and a slice's bounds are in
-// tests/XFAIL/runtime_error_messages_from_recover (#630).
+// tests/runtime_error_messages_from_recover (#630).
 package main
 
 import (

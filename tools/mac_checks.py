@@ -44,8 +44,7 @@ def tree() -> tuple[str, str]:
 
 
 def fixture_of(path: str) -> str:
-    folders = path.split("/")[1:]
-    return "/".join(folders[: 2 if folders[0] == "XFAIL" else 1])
+    return path.split("/")[1]
 
 
 def fixtures(*, heavy: bool) -> list[str]:
@@ -56,14 +55,13 @@ def fixtures(*, heavy: bool) -> list[str]:
     names = [
         fixture_of(path)
         for path in sorted(paths)
-        if re.fullmatch(r"tests/(XFAIL/)?[^/]+/main\.go", path)
+        if re.fullmatch(r"tests/[^/]+/main\.go", path)
         and path.replace("main.go", "expected_output.txt") in paths
     ]
     return [
         name
         for name in names
-        if bool(re.search(stress, base := name.removeprefix("XFAIL/"))) == heavy
-        and base not in left_out
+        if bool(re.search(stress, name)) == heavy and name not in left_out
     ]
 
 

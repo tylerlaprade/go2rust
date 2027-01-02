@@ -97,7 +97,7 @@ func TestAStandardPackageIsNamedOnlyWhereItsPlaceShows(t *testing.T) {
 func TestGoOrderIsTheOrderGoStartsPackagesIn(t *testing.T) {
 	for _, dir := range []string{
 		filepath.Join("testdata", "files_processes_http"),
-		filepath.Join("..", "..", "tests", "XFAIL", "packages_start_in_go_s_order"),
+		filepath.Join("..", "..", "tests", "packages_start_in_go_s_order"),
 	} {
 		t.Run(filepath.Base(dir), func(t *testing.T) {
 			t.Parallel()

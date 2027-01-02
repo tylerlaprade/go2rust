@@ -47,90 +47,90 @@ jobs:
         run: >-
           tools/rules_fixtures.sh
           goroutines_run_beside_one_collecting_in_a_loop
-          XFAIL/threads_end_while_the_collector_runs
-          XFAIL/recover_works_when_a_goroutine_changes_threads
-          XFAIL/deadlock_is_reported_once
-          XFAIL/several_goroutines_start_programs
-          XFAIL/similar_statements_report_their_own_lines
-          XFAIL/identical_functions_and_tails_report_their_own_lines
-          XFAIL/deferred_calls_report_the_closing_brace
-          XFAIL/operands_copied_before_a_later_call
-          XFAIL/deferred_calls_see_the_panics_beneath_them
+          threads_end_while_the_collector_runs
+          recover_works_when_a_goroutine_changes_threads
+          deadlock_is_reported_once
+          several_goroutines_start_programs
+          similar_statements_report_their_own_lines
+          identical_functions_and_tails_report_their_own_lines
+          deferred_calls_report_the_closing_brace
+          operands_copied_before_a_later_call
+          deferred_calls_see_the_panics_beneath_them
           deferred_methods_recover_through_interfaces
-          XFAIL/deferred_literals_in_recursion_see_their_own_frames
-          XFAIL/runtime_panics_let_go_of_their_locks
-          XFAIL/random_panics_and_recovers
-          XFAIL/reflect_method_expressions
-          XFAIL/method_functions_called_without_naming_their_types
-          XFAIL/returns_from_ranges_over_functions_set_results_first
-          XFAIL/runtime_types_have_gos_methods
-          XFAIL/generic_methods_match_by_signature
-          XFAIL/unsigned_indexes_past_the_largest_int
-          XFAIL/uintptr_is_not_uint
+          deferred_literals_in_recursion_see_their_own_frames
+          runtime_panics_let_go_of_their_locks
+          random_panics_and_recovers
+          reflect_method_expressions
+          method_functions_called_without_naming_their_types
+          returns_from_ranges_over_functions_set_results_first
+          runtime_types_have_gos_methods
+          generic_methods_match_by_signature
+          unsigned_indexes_past_the_largest_int
+          uintptr_is_not_uint
           type_parameters_passed_to_wider_constraints
-          XFAIL/range_functions_misused
-          XFAIL/map_entries_and_range_targets_in_order
-          XFAIL/range_function_targets_before_the_check
-          XFAIL/unexported_names_belong_to_their_package
-          XFAIL/structs_made_by_reflect_have_their_fields_methods
-          XFAIL/type_arguments_named_by_import_path
-          XFAIL/types_defined_from_the_runtimes_structs
-          XFAIL/goto_out_of_a_range_over_a_function
-          XFAIL/runtime_structs_have_their_fields
-          XFAIL/variables_declared_after_a_goto_label
-          XFAIL/unnamed_types_shared_by_packages
-          XFAIL/new_of_a_value
-          XFAIL/promoted_fields_in_composite_literals
-          XFAIL/nil_pointers_dereferenced_for_methods_and_ranges
-          XFAIL/constants_of_unions_of_numbers
-          XFAIL/complex_constants_converted_to_type_parameters
-          XFAIL/type_parameters_hidden_by_local_types
-          XFAIL/unexported_methods_of_one_name
-          XFAIL/yield_functions_of_named_types
-          XFAIL/deferred_and_spawned_prints
-          XFAIL/nil_pointers_and_stack_overflows_end_the_program
-          XFAIL/generic_closures_and_range_bodies_report_go_lines
-          XFAIL/signals_do_what_go_s_runtime_does_with_them
-          XFAIL/printed_stacks_have_every_frame_go_prints
-          XFAIL/faults_do_as_in_go_whatever_os_signal_is_told
-          XFAIL/stack_overflows_end_the_program_after_os_signal_is_told_again
-          XFAIL/stack_overflows_end_the_program_whatever_os_signal_is_told
-          XFAIL/stacks_that_overflow_at_the_same_moment_end_the_program
-          XFAIL/faults_at_unexpected_addresses_panic_when_asked
-          XFAIL/discarded_reads_fault
-          XFAIL/deferred_calls_of_every_number_run
-          XFAIL/endless_recursion_among_many_goroutines
-          XFAIL/goroutines_go_as_deep_as_main
-          XFAIL/recoveries_return_to_every_kind_of_deferring_function
-          XFAIL/faults_are_recovered_by_every_kind_of_deferred_function
-          XFAIL/faults_are_recovered_in_every_place_they_happen
-          XFAIL/faults_while_collecting_leave_stacks_untouched
-          XFAIL/library_calls_are_left_by_panics_and_goexit
-          XFAIL/programs_and_their_children_see_only_the_variables_they_are_given
-          XFAIL/godebug_counts_what_a_setting_changed
-          XFAIL/traces_name_a_goroutine_s_labels
-          XFAIL/godebug_settings_come_from_the_module
-          XFAIL/math_functions_give_the_bits_go_s_instructions_give
-          XFAIL/packages_start_in_go_s_order
-          XFAIL/packages_of_another_module_start_in_go_s_order
-          XFAIL/every_bound_of_a_slice_expression
-          XFAIL/signal_masks_stay_the_program_s_own
-          XFAIL/locked_goroutines_stay_put
+          range_functions_misused
+          map_entries_and_range_targets_in_order
+          range_function_targets_before_the_check
+          unexported_names_belong_to_their_package
+          structs_made_by_reflect_have_their_fields_methods
+          type_arguments_named_by_import_path
+          types_defined_from_the_runtimes_structs
+          goto_out_of_a_range_over_a_function
+          runtime_structs_have_their_fields
+          variables_declared_after_a_goto_label
+          unnamed_types_shared_by_packages
+          new_of_a_value
+          promoted_fields_in_composite_literals
+          nil_pointers_dereferenced_for_methods_and_ranges
+          constants_of_unions_of_numbers
+          complex_constants_converted_to_type_parameters
+          type_parameters_hidden_by_local_types
+          unexported_methods_of_one_name
+          yield_functions_of_named_types
+          deferred_and_spawned_prints
+          nil_pointers_and_stack_overflows_end_the_program
+          generic_closures_and_range_bodies_report_go_lines
+          signals_do_what_go_s_runtime_does_with_them
+          printed_stacks_have_every_frame_go_prints
+          faults_do_as_in_go_whatever_os_signal_is_told
+          stack_overflows_end_the_program_after_os_signal_is_told_again
+          stack_overflows_end_the_program_whatever_os_signal_is_told
+          stacks_that_overflow_at_the_same_moment_end_the_program
+          faults_at_unexpected_addresses_panic_when_asked
+          discarded_reads_fault
+          deferred_calls_of_every_number_run
+          endless_recursion_among_many_goroutines
+          goroutines_go_as_deep_as_main
+          recoveries_return_to_every_kind_of_deferring_function
+          faults_are_recovered_by_every_kind_of_deferred_function
+          faults_are_recovered_in_every_place_they_happen
+          faults_while_collecting_leave_stacks_untouched
+          library_calls_are_left_by_panics_and_goexit
+          programs_and_their_children_see_only_the_variables_they_are_given
+          godebug_counts_what_a_setting_changed
+          traces_name_a_goroutine_s_labels
+          godebug_settings_come_from_the_module
+          math_functions_give_the_bits_go_s_instructions_give
+          packages_start_in_go_s_order
+          packages_of_another_module_start_in_go_s_order
+          every_bound_of_a_slice_expression
+          signal_masks_stay_the_program_s_own
+          locked_goroutines_stay_put
           goroutines_ready_at_once_all_run
-          XFAIL/goroutines_run_while_the_one_that_woke_them_is_busy
+          goroutines_run_while_the_one_that_woke_them_is_busy
           channel_close_and_select_semantics
           channel_range_values_changed_in_their_bodies
           disjoint_pointer_projections
           atomic_operations
           mutex_counter
           realistic_worker_pool_fan_in_and_rwmutex
-          XFAIL/http_server_and_client_over_loopback
-          XFAIL/unaligned_words_read_and_write
-          XFAIL/unsafe_pointer_ops
-          XFAIL/unsafe_array_viewed_as_another_array_type
-          XFAIL/unsafe_string_shares_its_bytes
-          XFAIL/pointer_free_values_keep_nothing_alive
-          XFAIL/finalizers_run_after_collection
+          http_server_and_client_over_loopback
+          unaligned_words_read_and_write
+          unsafe_pointer_ops
+          unsafe_array_viewed_as_another_array_type
+          unsafe_string_shares_its_bytes
+          pointer_free_values_keep_nothing_alive
+          finalizers_run_after_collection
           unsafe_float_bits
           append_growth_copies_struct_elements
           array_rows_assigned_and_copied
@@ -145,7 +145,7 @@ jobs:
           converted_shift_counts
           integer_overflow_wraps
           nil_array_pointer_range
-          XFAIL/nil_projection_bounds
+          nil_projection_bounds
           panic_runtime_error_exit
           recover_nil_pointer_runtime_error
       - name: A build without the generated flags leaves out Go lines

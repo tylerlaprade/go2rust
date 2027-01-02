@@ -143,8 +143,7 @@ def stays_right(counts: Counter[str]) -> bool:
 def with_goroutines(tests: Path) -> list[str]:
     return sorted(
         main.parent.relative_to(tests).as_posix()
-        for pattern in ("*/main.go", "XFAIL/*/main.go")
-        for main in tests.glob(pattern)
+        for main in tests.glob("*/main.go")
         if (main.parent / "expected_output.txt").exists()
         and STARTS.search(main.read_text(encoding="utf-8"))
     )

@@ -373,7 +373,7 @@ func TestTwoTranslatorsAtOnceLeaveNoMixedCrate(t *testing.T) {
 
 func TestFourTargetsTakeLittleMoreMemoryThanTwo(t *testing.T) {
 	const mostTimesTheMemoryOfTwo = 1.4
-	program, err := filepath.Abs("../../tests/XFAIL/http_client")
+	program, err := filepath.Abs("../../tests/http_client")
 	if err != nil {
 		t.Fatal(err)
 	}

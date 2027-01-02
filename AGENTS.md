@@ -11,29 +11,20 @@ The goal is one finished transpiler that does what the project first promised.
 - **A sum is written as the Go wrote it.** `x*x + y*y` becomes `((x * x) + (y * y))`. Go's compiler rounds some such sums once on ARM, so a floating-point result there can differ from Go's, usually in the last digit and by more where a later step magnifies it. Such a difference, in a program or in the translated standard library, is not a bug and gets no rule.
 - **A crash doesn't have to look like Go's.** The program must crash where Go does, after the same output, deferred calls and calls to the panic value's `Error` or `String`, and end with a failing exit status. Its report needs only the panic's message. A recovered panic, and anything the program prints itself, such as a line number from `runtime.Caller`, still match Go's.
 - Use Go's AST and `go/types` for analysis. Do not build parallel type inference from names, syntax shape, or generated Rust symptoms.
-- The stdlib has a boundary: see [docs/stdlib_boundary.md](docs/stdlib_boundary.md). Source-tier packages the self-transpiled binary depends on (e.g., `go/types`, `go/ast`, `go/parser`) get transpiled like any other Go source. Do not hand-write Rust shims for them. Native-tier packages (`runtime`, `unsafe`, `sync/atomic`, `syscall`, `internal/bytealg`, and the rest of the runtime-bound layer) are hand-written Rust and are never source-transpiled.
-- Every bug gets a minimal failing test first: a fixture under `tests/XFAIL/<name>/` or a focused Go test. Self-host failures are translator bugs, not infrastructure exceptions.
+- The stdlib has a boundary: see [docs/stdlib_boundary.md](docs/stdlib_boundary.md). The standard library is translated from its Go source like any other Go. Do not hand-write Rust for a function that has a Go body the translator can translate. The packages `rules.NativePackage` lists, and the functions Go declares without a body, are hand-written Rust in `rt/src/native/`.
+- Every bug gets a minimal failing test first: a fixture under `tests/<name>/` ([tests/README.md](tests/README.md)) or a focused Go test. Self-host failures are translator bugs, not infrastructure exceptions.
 - Run tests before moving on. Use `tools/rules_fixtures.sh <fixture>` for focused fixtures, and the whole suite or `tools/rules_selfhost.sh` for broader validation.
 - Never add generated files to `.gitignore`; fix the generator or output location.
-- Keep test snapshots so a reader can see how a change affects the generated Rust. Check the change in the output before committing the affected `.rs` and `Cargo.toml` files. Regenerating an expectation doesn't show that the new output is right. Test `Cargo.lock` files stay ignored.
-- Keep generated work temporary unless it is a test snapshot. Put self-transpile workspaces, Go build caches, and Cargo targets under temp directories and remove them after validation.
+- Keep the Rust in `cmd/go2rust/testdata/readable/` current, so a reader can see how a change affects the generated Rust. Check the change in the output before committing it. Regenerating an expectation doesn't show that the new output is right.
+- Keep generated work temporary, apart from the Rust in `cmd/go2rust/testdata/readable/`. Put self-transpile workspaces, Go build caches, and Cargo targets under temp directories and remove them after validation.
 - Sort map keys before you generate output. Go's maps iterate in random order, so an unsorted one changes the output from run to run.
-- Update `README.md` when adding support for new Go syntax features.
+- Update `README.md` when a change adds or removes a difference from Go that it describes.
 - Update `ROADMAP.md` after implementing features or making phase progress.
-- Commit granularly. Code, generated snapshots, README/ROADMAP updates, and XFAIL auto-promotions belong together only when they describe the same passing feature.
+- Commit granularly. Code, fixtures and README/ROADMAP updates belong together only when they describe the same passing feature.
 
-## The Transpiler and the Old Code
+## The Transpiler
 
-The transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/`, `order/` and `plain/`, above the runtime library in `rt/` (the crate `gort`). All translator work goes there. [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
-
-`go/` is the translator it replaces, called the old translator. It gets no new work. The translator now does what a user needs from it, so `go/`, its tests and its rules will be deleted. [go/AGENTS.md](go/AGENTS.md) holds the rules for that folder, and none of them apply outside it.
-
-Until then the `Old translator` workflow runs the fixtures through `go/`, in shards, on a push that touches `go/`, `test.sh` or `tools/go-test-ratchet/`. It has no daily run. The fixtures under `tests/` and `tests/XFAIL/` are run by both translators, so a new fixture also needs the old translator's files, or the gate refuses it:
-
-1. Run `./test.sh <name>`. It writes the fixture's `main.rs` and `Cargo.toml`. If the old translator passes the fixture, the run moves it out of `XFAIL/`. If not, the run reports a failure, which is expected, and the fixture stays in `XFAIL/`.
-2. Commit the fixture's folder and `tests.bats` together. The test script updates the registration when it moves a fixture.
-
-The gate runs `tools/check_fixtures.py` before every landing, which fails within seconds when a fixture has no entry in `tests.bats` or lacks either generated file. A fixture that the old translator passes but that was left in `XFAIL/` fails its shard of the `Old translator` workflow.
+The transpiler is `cmd/go2rust`, called the translator, with `rules/`, `facts/`, `order/`, `plain/` and `prints/`, above the runtime library in `rt/` (the crate `gort`). [docs/translation_rules.md](docs/translation_rules.md) is its specification, and the next section says how it holds values and how to test it.
 
 ## The Translator
 
@@ -55,7 +46,7 @@ Testing the translator:
 - **The default output stands alone.** You can move it and build it without the go2rust checkout or cache. `cmd/go2rust/output.go` writes the module's packages by their Go paths and everything else under `vendor/`, with the runtime from the command's own embedded copy (`rt/embed.go`).
 - **With `-cache`, the output depends on the cache.** The packages a program imports go in that folder instead of the output, so that the fixtures share one build of Go's library. The scripts and workflows use it.
 - `tools/rules_cross.sh translate <dir>` writes a translation that can be moved to another system, and `tools/rules_cross.sh run <dir>` builds and runs it there. The cross-build jobs also compare Go positions before and after moving each executable and deleting its build directory (`tools/positions`).
-- `tools/rules_std.sh` type-checks every standard library package a program can import, for all targets, apart from the few it names as missing, and fails when one of those compiles. A function the standard library declares without a body needs a version in `rt/src/native/`, and this finds the ones that have none.
+- `tools/rules_std.sh` type-checks every standard library package a program can import, for all targets. A function the standard library declares without a body needs a version in `rt/src/native/`, and this finds the ones that have none.
 - `tools/rules_selfhost.sh` checks that the translator built from its own Rust translation writes the same Rust as the Go-built one.
 - `Translator` (`.github/workflows/rules.yml`) runs on pushes that can change the result. Linux runs the runtime and translator tests, `rules_std.sh`, `rules_selfhost.sh`, `rules_cross.sh` on amd64 and arm64, and every fixture. A push translates the Linux fixtures and the translator for Linux alone. `Translator daily` (`rules-daily.yml`) translates both for all targets. It also runs `tools/moving_goroutines.py` on every system: programs whose goroutines change threads at every chance, on a patched copy of the runtime, with two planted bugs it has to catch. A change to code that a patch in `tools/moving_goroutines/` touches updates the patch.
 - The same push checks that Windows on amd64 and arm64 writes the same Rust as Linux and runs the programs Linux translated. Both processors run the translator and runtime tests and a sample of fixtures in debug and release. `Windows fixtures` (`windows-fixtures.yml`) runs the full suites and self-hosting daily. `Standalone Windows programs` (`windows-portable.yml`) tests the executables on fresh runners on demand.
@@ -82,6 +73,6 @@ Testing the translator:
 
 ## Detailed Rules
 
-- [docs/stdlib_boundary.md](docs/stdlib_boundary.md): which stdlib packages are transpiled from source and which are hand-written Rust, how a package's tier is decided, and the rules for native code and hooks.
+- [docs/stdlib_boundary.md](docs/stdlib_boundary.md): which stdlib packages are transpiled from source and which are hand-written Rust, and the rules for native code and hooks.
 
 See `README.md` and `ROADMAP.md` for current feature support, limitations, and planned optimizations.

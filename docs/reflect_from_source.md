@@ -131,7 +131,7 @@ How, in order (December 2026):
 Each sub-step ends with every fixture passing and self-hosting
 identical, as before.
 
-## Step 5: the source tier
+## Step 5: translated packages
 
 `internal/abi` (two intrinsics left as hooks) and `internal/reflectlite`
 (seven hooks: `chanlen`, `maplen`, `unsafe_New`, `ifaceE2I`,

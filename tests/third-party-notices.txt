@@ -3,31 +3,31 @@ Third-party notices for the fixtures
 These files contain code copied or adapted from the Go standard library and
 Go's own tests (https://go.dev), under the license below:
 
-    XFAIL/builtin_operands_from_one_call/main.go
-    XFAIL/embedded_local_aliases_name_their_types/main.go
-    XFAIL/functions_with_many_parameters/main.go
-    XFAIL/offsetof_generic_fields/main.go
-    XFAIL/select_leaves_other_queues_in_constant_time/main.go
-    XFAIL/types_made_by_reflect/main.go
-    XFAIL/unnamed_types_shared_by_packages/pkg1/pkg1.go
-    XFAIL/unnamed_types_shared_by_packages/pkg2/pkg2.go
+    builtin_operands_from_one_call/main.go
     case_table_lookup_with_named_arrays/main.go
     case_table_lookup_with_named_arrays_goroutines/main.go
     container_heap_from_source/main.go
     defined_array_pointer_elements/main.go
+    embedded_local_aliases_name_their_types/main.go
     external_simple/vendor/github.com/shopspring/decimal/decimal-go.go
     external_simple/vendor/github.com/shopspring/decimal/rounding.go
     fprintf_printer_writer_pattern/main.go
+    functions_with_many_parameters/main.go
     make_channel_capacity_out_of_range/main.go
     named_type_over_named_basic/main.go
     nil_receiver_method_on_reassigned_range_value/main.go
+    offsetof_generic_fields/main.go
     parallel_assignment_into_interfaces_and_receivers/main.go
+    select_leaves_other_queues_in_constant_time/main.go
     stdlib_package_test_unicode_utf8_constants/main.go
     switch_default_before_cases_with_fallthrough/main.go
     switch_default_before_cases_with_fallthrough_goroutines/main.go
     time_source_shapes/main.go
     time_source_shapes_goroutines/main.go
+    types_made_by_reflect/main.go
     unnamed_generic_interfaces_need_their_method_types/main.go
+    unnamed_types_shared_by_packages/pkg1/pkg1.go
+    unnamed_types_shared_by_packages/pkg2/pkg2.go
     unsafe_float_bits/main.go
     unsafe_float_bits_goroutines/main.go
 

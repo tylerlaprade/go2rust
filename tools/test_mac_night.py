@@ -21,7 +21,7 @@ from mac_night import Night, OutOfSwapError, Rounds, Runner, now, results
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-NAMES = ["a", "b", "XFAIL/c", "d"]
+NAMES = ["a", "b", "c", "d"]
 
 
 class RoundsTest(unittest.TestCase):
@@ -47,14 +47,14 @@ class RoundsTest(unittest.TestCase):
     def test_a_round_is_carried_over_several_nights(self) -> None:
         self.note(["b", "d"], "one")
         later = Rounds(self.file)
-        self.assertEqual(later.left(NAMES), ["XFAIL/c", "a"])
+        self.assertEqual(later.left(NAMES), ["a", "c"])
         self.assertFalse(later.finish(NAMES, "one"))
 
     def test_what_changed_since_it_passed_goes_first(self) -> None:
         self.note(NAMES, "one")
         self.rounds.state["round"]["began"] = mac_night.stamp()
-        self.changes["one"] = ["tests/XFAIL/c/main.go", "rules/calls.go", "go.mod"]
-        self.assertEqual(self.rounds.left(NAMES), ["XFAIL/c", "a", "b", "d"])
+        self.changes["one"] = ["tests/c/main.go", "rules/calls.go", "go.mod"]
+        self.assertEqual(self.rounds.left(NAMES), ["c", "a", "b", "d"])
 
     def test_a_change_after_a_pass_opens_that_fixture_again(self) -> None:
         self.note(NAMES, "one")

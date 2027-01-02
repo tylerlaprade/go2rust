@@ -207,8 +207,8 @@ func TestOnlyATranslatedProgramGetsItsFixturesLimit(t *testing.T) {
 		t.Errorf("the translated program does not get its fixture's limit: %v", err)
 	}
 	for what, err := range map[string]error{
-		"Go's program":                checker{runs: 1, timeout: short}.check(dir),
-		"a fixture with test_timeout": checker{timeout: short}.checkTranslated(fixture(t, program, "", "test_timeout = '60s'\n"), translated, ""),
+		"Go's program":               checker{runs: 1, timeout: short}.check(dir),
+		"a fixture without settings": checker{timeout: short}.checkTranslated(fixture(t, program, "", ""), translated, ""),
 	} {
 		if err == nil || !strings.Contains(err.Error(), "still running after 200ms") {
 			t.Errorf("%s ends with %v", what, err)
@@ -221,20 +221,18 @@ func TestOneFixtureHasItsOwnLimit(t *testing.T) {
 		"stacks_that_overflow_at_the_same_moment_end_the_program": 2 * time.Minute,
 	}
 	got := map[string]time.Duration{}
-	for _, pattern := range []string{"../../tests/*/.go2rust.toml", "../../tests/XFAIL/*/.go2rust.toml"} {
-		files, err := filepath.Glob(pattern)
-		if err != nil || len(files) == 0 {
-			t.Fatalf("%s: %v, %v", pattern, files, err)
+	files, err := filepath.Glob("../../tests/*/.go2rust.toml")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("%v, %v", files, err)
+	}
+	for _, file := range files {
+		dir := filepath.Dir(file)
+		s, err := readSettings(dir)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for _, file := range files {
-			dir := filepath.Dir(file)
-			s, err := readSettings(dir)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if s.translatedLimit != 0 {
-				got[filepath.Base(dir)] = s.translatedLimit
-			}
+		if s.translatedLimit != 0 {
+			got[filepath.Base(dir)] = s.translatedLimit
 		}
 	}
 	if !maps.Equal(got, want) {
@@ -287,17 +285,6 @@ func TestARunPastHalfItsLimitIsReported(t *testing.T) {
 	const want = "slow took 21.5 of the 30 seconds a run may take\n"
 	if got := nearTheLimit("slow", 21500*time.Millisecond, 30*time.Second); got != want {
 		t.Errorf("got %q, want %q", got, want)
-	}
-}
-
-func TestHarnessSettingsLeaveProgramUnchanged(t *testing.T) {
-	dir := fixture(t, "", "", "test_alone = true\ntest_timeout = '30s'\n")
-	got, err := readSettings(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != (settings{}) {
-		t.Errorf("harness settings changed the program settings to %+v", got)
 	}
 }
 

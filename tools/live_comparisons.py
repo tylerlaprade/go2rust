@@ -18,8 +18,7 @@ LONGEST = 14
 def fixtures(tests: Path) -> set[str]:
     return {
         output.parent.name
-        for pattern in ("*/expected_output.txt", "XFAIL/*/expected_output.txt")
-        for output in tests.glob(pattern)
+        for output in tests.glob("*/expected_output.txt")
         if (output.parent / "main.go").exists()
     }
 

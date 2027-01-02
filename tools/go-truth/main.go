@@ -22,7 +22,6 @@ type wrongProgram struct{ error }
 
 var fixtureRoots = []string{
 	"tests",
-	"tests/XFAIL",
 	"cmd/go2rust/testdata",
 	"cmd/go2rust/testdata/readable",
 }
