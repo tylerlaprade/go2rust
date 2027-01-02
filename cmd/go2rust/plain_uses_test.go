@@ -45,7 +45,7 @@ type family struct {
 }
 
 func families() []family {
-	return append([]family{
+	return slices.Concat([]family{
 		{prefix: "", holders: recordHolders, uses: recordUses, parts: recordParts, shared: recordSteps},
 		{prefix: "text: ", holders: textHolders(), uses: append(textUses, smallTextUses("string(VALUE)")...), parts: textParts},
 		{prefix: "list: ", holders: listHolders, uses: listUses, parts: listParts, shared: listSteps},
@@ -62,7 +62,7 @@ func families() []family {
 		{prefix: "owner: ", holders: ownedHolders[2:], uses: boxUses, parts: ownedParts},
 		{prefix: "tree: ", holders: treeHolders, uses: treeUses, parts: treeParts},
 		{prefix: "parallel: ", holders: parallelHolders, uses: parallelUses},
-	}, lockFamilies()...)
+	}, lockFamilies(), packageFamilies())
 }
 
 var filesToRead = map[string]string{"lines.txt": "a\nbb\n\nlast", "rough.txt": roughLines}
@@ -643,7 +643,7 @@ func written(program string, parts map[string]string) string {
 		}
 	}
 	imports := ""
-	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings", "sync"} {
+	for _, path := range []string{"bufio", "errors", "fmt", "log", "os", "strconv", "strings", "sync", "time"} {
 		if regexp.MustCompile(`\b`+path+`\.[A-Z]`).MatchString(text) && !strings.Contains(text, "import \""+path+"\"") {
 			imports += "\t\"" + path + "\"\n"
 		}
@@ -797,6 +797,7 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 
 	rust := t.TempDir()
 	accepted := make([]bool, len(cases))
+	var libraries []string
 	for i, one := range cases {
 		if results[i].refused != "" {
 			continue
@@ -813,10 +814,14 @@ func ranCases(t *testing.T, cases []heldCase) []caseResult {
 			results[i].refused = notGo + program[at].Errors[0].Msg
 			continue
 		}
-		results[i].refused, results[i].wrong = translatedInto(filepath.Join(rust, ids[i]), program...)
+		var random bool
+		results[i].refused, results[i].wrong, random = translatedInto(filepath.Join(rust, ids[i]), program...)
+		if random && len(libraries) == 0 {
+			libraries = []string{"--extern=fastrand=" + drawLibrary(t)}
+		}
 		accepted[i] = results[i].refused == "" && results[i].wrong == ""
 	}
-	compareHeld(t, rust, files, ids, accepted, results)
+	compareHeld(t, rust, files, ids, accepted, results, libraries)
 	return results
 }
 
@@ -959,7 +964,7 @@ func heldBothWays(names []string, tried map[string]bool) []string {
 	return short
 }
 
-func translatedInto(folder string, program ...*packages.Package) (refused, wrong string) {
+func translatedInto(folder string, program ...*packages.Package) (refused, wrong string, random bool) {
 	defer func() {
 		if failure := recover(); failure != nil {
 			wrong = fmt.Sprint("the translator panics: ", failure)
@@ -972,7 +977,7 @@ func translatedInto(folder string, program ...*packages.Package) (refused, wrong
 			reasons = append(reasons, usesFolder.ReplaceAllString(r.Reason, ""))
 		}
 		slices.Sort(reasons)
-		return strings.Join(slices.Compact(reasons), "; "), ""
+		return strings.Join(slices.Compact(reasons), "; "), "", false
 	}
 	files := maps.Clone(out.Helpers)
 	if files == nil {
@@ -983,10 +988,44 @@ func translatedInto(folder string, program ...*packages.Package) (refused, wrong
 	}
 	for name, text := range files {
 		if err := writeBelow(folder, name, []byte(text)); err != nil {
-			return "", err.Error()
+			return "", err.Error(), false
 		}
 	}
-	return "", ""
+	return "", "", out.Random
+}
+
+func drawLibrary(t *testing.T) string {
+	t.Helper()
+	dir := writeModule(t, map[string]string{
+		"Cargo.toml": fmt.Sprintf(plainManifest, "draws") + "\n[dependencies]\n" + randomDependency + "\n",
+		"src/lib.rs": "",
+	})
+	build := exec.Command("cargo", "build", "-j2", "-p", "fastrand", "--message-format=json", "--target-dir", dir)
+	build.Dir = dir
+	out, err := build.Output()
+	if err != nil {
+		t.Fatal(howItStopped(err))
+	}
+	messages := json.NewDecoder(bytes.NewReader(out))
+	for messages.More() {
+		var artifact struct {
+			Reason    string
+			Target    struct{ Name string }
+			Filenames []string
+		}
+		if err := messages.Decode(&artifact); err != nil {
+			t.Fatal(err)
+		}
+		if artifact.Reason == "compiler-artifact" && artifact.Target.Name == "fastrand" {
+			for _, path := range artifact.Filenames {
+				if filepath.Ext(path) == ".rlib" {
+					return path
+				}
+			}
+		}
+	}
+	t.Fatalf("cargo did not report a fastrand library in %s", out)
+	return ""
 }
 
 const roomForWindowsExceptions = `//go:noinline
@@ -996,7 +1035,7 @@ func roomForWindowsExceptions() byte {
 	return room[len(os.Args)-1]
 }`
 
-func compareHeld(t *testing.T, rust string, files map[string]string, ids []string, accepted []bool, results []caseResult) {
+func compareHeld(t *testing.T, rust string, files map[string]string, ids []string, accepted []bool, results []caseResult, libraries []string) {
 	t.Helper()
 	for i, id := range ids {
 		if !accepted[i] {
@@ -1012,7 +1051,7 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 		}
 	}
 	rustBinary := filepath.Join(rust, "in-rust.exe")
-	for !compiledTogether(t, rust, rustBinary, ids, accepted, results) {
+	for !compiledTogether(t, rust, rustBinary, ids, accepted, results, libraries) {
 	}
 
 	goRun := map[string]string{"go.mod": files["go.mod"]}
@@ -1055,7 +1094,7 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 	}
 }
 
-func compiledTogether(t *testing.T, rust, binary string, ids []string, accepted []bool, results []caseResult) bool {
+func compiledTogether(t *testing.T, rust, binary string, ids []string, accepted []bool, results []caseResult, libraries []string) bool {
 	t.Helper()
 	modules, calls := "", ""
 	number := map[string]int{}
@@ -1071,6 +1110,7 @@ func compiledTogether(t *testing.T, rust, binary string, ids []string, accepted 
 		t.Fatal(err)
 	}
 	build := exec.Command("rustc", "--edition=2024", "--cap-lints=allow", "--error-format=json", "-Ccodegen-units=2", "-o", binary, top)
+	build.Args = append(build.Args, libraries...)
 	var messages bytes.Buffer
 	build.Stderr = &messages
 	failure := build.Run()

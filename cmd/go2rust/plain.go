@@ -223,6 +223,8 @@ func (t *translator) changedGoSettings(pkgs []*packages.Package) (string, error)
 	return "", nil
 }
 
+const randomDependency = `fastrand = "2.5.0"`
+
 const plainManifest = `[package]
 name = %q
 version = "0.1.0"
@@ -250,7 +252,7 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	}
 	var crates string
 	if o.plain.random {
-		crates += "fastrand = \"2.5.0\"\n"
+		crates += randomDependency + "\n"
 	}
 	if o.plain.goInput {
 		crates += "go_input = \"0.1.0\"\n"
