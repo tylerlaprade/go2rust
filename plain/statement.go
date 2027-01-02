@@ -195,56 +195,10 @@ func (e *writer) label(s string) string {
 func (e *writer) withInit(s, init ast.Stmt, rest func() string) string {
 	code := e.stmt(init)
 	code += rest()
-	if init != nil && e.needsBlock(s, init) {
+	if outer, ok := e.parents[s].(*ast.IfStmt); init != nil && (ok && outer.Else == s || e.hidesNames(init, e.fn.Node, s)) {
 		return "{\n" + code + "}\n"
 	}
 	return code
-}
-
-func (e *writer) needsBlock(s, init ast.Stmt) bool {
-	if outer, ok := e.parents[s].(*ast.IfStmt); ok && outer.Else == s {
-		return true
-	}
-	set, ok := init.(*ast.AssignStmt)
-	if !ok || set.Tok != token.DEFINE {
-		return false
-	}
-	declared := map[string]bool{}
-	for _, x := range set.Lhs {
-		if id := x.(*ast.Ident); id.Name != "_" && e.TypesInfo.Defs[id] != nil {
-			declared[e.rustName(e.TypesInfo.Defs[id])] = true
-		}
-	}
-	for n := range ast.Preorder(e.fn.Node) {
-		id, ok := n.(*ast.Ident)
-		if !ok || id.Pos() >= s.Pos() && id.Pos() < s.End() {
-			continue
-		}
-		obj := e.TypesInfo.ObjectOf(id)
-		if obj == nil || !declared[e.rustName(obj)] {
-			continue
-		}
-		if v, ok := obj.(*types.Var); !ok || !v.IsField() {
-			return true
-		}
-	}
-	return false
-}
-
-func (e *writer) hidesFrom(post ast.Stmt, body *ast.BlockStmt) bool {
-	if post == nil {
-		return false
-	}
-	for n := range ast.Preorder(post) {
-		id, ok := n.(*ast.Ident)
-		if !ok || e.TypesInfo.Uses[id] == nil || e.TypesInfo.Uses[id].Parent() == nil {
-			continue
-		}
-		if e.TypesInfo.Scopes[body].Lookup(id.Name) != nil {
-			return true
-		}
-	}
-	return false
 }
 
 func (e *writer) stmt(s ast.Stmt) string {
@@ -424,7 +378,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 			} else {
 				body = e.body(v.Body)
 			}
-			if t.BodyLabel != "" || e.hidesFrom(v.Post, v.Body) {
+			if t.BodyLabel != "" || e.hidesNames(v.Body, v.Post, nil) {
 				body = e.label(t.BodyLabel) + "{\n" + body + "}\n"
 			}
 			return e.label(t.Label) + head + " {\n" + body + e.stmt(v.Post) + "}\n"

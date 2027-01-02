@@ -38,17 +38,17 @@ var libraryPaths = map[string]string{
 
 var valuesOfTypes = strings.Fields("Some None Ok Err Self")
 
-func (j *judge) itemNames() map[string]bool {
-	taken := map[string]bool{}
-	for _, obj := range j.TypesInfo.Defs {
-		if obj == nil || obj.Parent() == nil || j.receivers[obj] {
-			continue
+func spelling(name string) string {
+	return strings.TrimPrefix(strings.TrimSuffix(name, nameMark), "r#")
+}
+
+func (f *File) collectNames(list []*node) {
+	for _, n := range list {
+		if strings.HasSuffix(n.text, nameMark) && word.MatchString(n.text) {
+			f.taken[spelling(n.text)] = true
 		}
-		if _, ok := obj.(*types.PkgName); !ok {
-			taken[unmarked(j.rustName(obj))] = true
-		}
+		f.collectNames(n.kids)
 	}
-	return taken
 }
 
 func (f *File) path(name string) string {
@@ -96,7 +96,7 @@ func (f *File) importOf(use string) string {
 	if open < 0 {
 		name := strings.TrimSuffix(use[strings.LastIndex(use, "::")+2:], ";")
 		switch {
-		case !f.taken[name]:
+		case !f.taken[name] || name != "Write" && f.path(name) == "":
 			return use
 		case name == "Write":
 			return strings.TrimSuffix(use, ";") + " as _;"

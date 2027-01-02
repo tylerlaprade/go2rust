@@ -147,23 +147,11 @@ func TestTemporaryNamesRespectTheProgram(t *testing.T) {
 				}
 				e := writer{judge: j}
 				e.reserveNames(p.Syntax[0].Decls[len(p.Syntax[0].Decls)-1].(*ast.FuncDecl))
-				if got := e.temp(word, "alternative"); got != "alternative" {
+				if got := spelling(e.temp(word, "alternative")); got != "alternative" {
 					t.Errorf("%s %s was hidden by %s", sample.where, word, got)
 				}
 			}
 		})
-	}
-}
-
-func TestOneUseOfTheChunkSizeNeedsNoLocal(t *testing.T) {
-	out := Emit(checked(t, `package main
-import "sync"
-func main(){n:=2;values:=make([]int,n);var wg sync.WaitGroup;wg.Add(n);for i:=range n{go func(){defer wg.Done();values[i]=7}()};wg.Wait();println(values[0])}`))
-	if len(out.Refusals) > 0 {
-		t.Fatal(out.Refusals)
-	}
-	if text := onOneLine(rendered(out)); !strings.Contains(text, "for chunk in values.chunks_mut(values.len()") || strings.Contains(text, "let share") || strings.Contains(text, ".enumerate()") {
-		t.Error(text)
 	}
 }
 

@@ -120,7 +120,7 @@ func (s *scope) walk(list []*node) {
 			end := i + 1 + slices.IndexFunc(list[i+1:], func(n *node) bool { return n.text == "|" })
 			s.declare(list[i+1 : end])
 			i = end + 1
-		case n.text == "(" && i+1 < len(list) && list[i+1].text == "=":
+		case n.text == "(" && i+1 < len(list) && list[i+1].text == "=" && len(split(n.kids)) > 1:
 			end := i + len(statements(list[i:])[0])
 			s.walk(list[i+2 : end])
 			for _, place := range split(n.kids) {
@@ -177,6 +177,10 @@ func (s *scope) named(list []*node, i int) *variable {
 }
 
 func (s *scope) place(chain []*node, assigned bool) {
+	if matches(chain, "*") {
+		s.walk(chain[1:])
+		return
+	}
 	v := s.named(chain, 0)
 	for i, n := range chain {
 		if isGroup(n) {

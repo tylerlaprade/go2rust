@@ -233,10 +233,13 @@ func (j *judge) unsupportedType(at ast.Expr, t types.Type, reason string) {
 		}
 		return path
 	})
-	if reason == "" {
-		reason = "no rule covers the type " + spelling
+	if reason != "" {
+		j.no(at, reason)
+		if len(missing) == 0 {
+			return
+		}
 	}
-	j.no(at, reason, missing...)
+	j.no(at, "no rule covers the type "+spelling, missing...)
 }
 
 func (j *judge) callsItself() {
@@ -409,7 +412,7 @@ func (j *judge) statement(n ast.Node) {
 		j.defers(n)
 	case *ast.GoStmt:
 		if _, planned := j.goroutines[n]; !planned {
-			j.no(n, "it starts a goroutine that isn't waited for in the same block")
+			j.no(n, "it starts a goroutine in a form no rule covers")
 		}
 	case *ast.TypeSpec:
 		j.typeParameters(n.TypeParams)
@@ -1061,7 +1064,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
 	j.readsWhatItChanges(c, args)
 	_, alone := j.parents[c].(*ast.ExprStmt)
-	if _, later := j.parents[c].(*ast.DeferStmt); !alone && !later && name != "Sprintf" {
+	if _, later := j.parents[c].(*ast.DeferStmt); !alone && !later && (name == "Print" || name == "Println" || name == "Printf" || printsTo("fmt."+name)) {
 		j.no(c, "it asks how much was printed")
 	}
 	if printsTo("fmt." + name) {

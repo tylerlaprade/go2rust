@@ -116,7 +116,7 @@ func (j *judge) stableLoop(loop *ast.ForStmt) types.Object {
 			return obj
 		}
 		value := j.object(bound)
-		if value == nil || j.assigns(loop.Body, value) {
+		if value == nil || j.changesVariable(loop, value) {
 			return nil
 		}
 	}
@@ -125,7 +125,7 @@ func (j *judge) stableLoop(loop *ast.ForStmt) types.Object {
 
 func (j *judge) keepsBound(body *ast.BlockStmt, bound ast.Expr) bool {
 	at := j.placeOf(bound)
-	if at == nil || at.field == nil || j.assigns(body, at.root) || !j.keepsField(at, []ast.Node{body}) {
+	if at == nil || at.field == nil || j.changesVariable(body, at.root) || !j.keepsField(at, []ast.Node{body}) {
 		return false
 	}
 	for n := range ast.Preorder(body) {

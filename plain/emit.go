@@ -124,10 +124,10 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		e.constants = map[*types.Const]bool{}
 		e.declared = map[*types.Const]string{}
 		start := len(files)
-		taken := e.itemNames()
+		taken := map[string]bool{}
 		for k, f := range p.Syntax {
 			var b strings.Builder
-			file := File{Module: names[i], Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f, taken: taken}
+			file := File{Module: spelling(names[i]), Main: p.Name == "main" && k == 0, start: rules.PackageMark(f.Package), Package: p, Source: f, taken: taken}
 			if k == 0 {
 				file.header = fileStart
 			}
@@ -212,7 +212,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	e.finishNetwork()
 	if len(e.helpers) > 0 {
 		name := "helpers"
-		for slices.Contains(names, name) || e.Package.Types.Scope().Lookup(name) != nil {
+		for slices.Contains(names, name) {
 			name += "_"
 		}
 		path := name + ".rs"
@@ -252,11 +252,7 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	for _, name := range slices.Sorted(maps.Keys(e.libraries)) {
 		first.imports = append(first.imports, "use std::"+name+";")
 	}
-	for _, use := range imports {
-		if use = first.importOf(use); use != "" {
-			first.imports = append(first.imports, use)
-		}
-	}
+	first.imports = append(first.imports, imports...)
 }
 
 func finish(files []File) bool {
@@ -265,6 +261,7 @@ func finish(files []File) bool {
 	for i, f := range files {
 		list, end := parse(f.Rust)
 		p.files = append(p.files, settled(tidied(withoutSpareLabels(withoutLabeledBodies(list)))))
+		f.collectNames(p.files[i])
 		ends[i] = end
 	}
 	for i, f := range files {
@@ -287,7 +284,17 @@ func finish(files []File) bool {
 		for _, name := range f.mods {
 			head.WriteString("mod " + name + ";\n")
 		}
-		head.WriteString("\n" + strings.Join(f.imports, "\n") + "\n\n")
+		head.WriteString("\n")
+		for _, use := range f.imports {
+			if use = f.importOf(use); use != "" {
+				head.WriteString(use + "\n")
+			}
+		}
+		head.WriteString("\n")
+		if i > 0 && files[i].Package == files[i-1].Package {
+			files[i].helperModule, files[i].helperItems = files[i-1].helperModule, files[i-1].helperItems
+		}
+		files[i].writePaths(p.files[i])
 		top, end := parse(head.String())
 		if len(p.files[i]) > 0 {
 			p.files[i][0].space = end + p.files[i][0].space
@@ -295,10 +302,6 @@ func finish(files []File) bool {
 		p.files[i] = append(top, p.files[i]...)
 	}
 	for i := range files {
-		if i > 0 && files[i].Package == files[i-1].Package {
-			files[i].helperModule, files[i].helperItems = files[i-1].helperModule, files[i-1].helperItems
-		}
-		files[i].writePaths(p.files[i])
 		f := files[i]
 		var b strings.Builder
 		write(&b, p.files[i])
@@ -357,7 +360,7 @@ func tuple(parts []string) string {
 
 func (e *writer) name(obj types.Object) string {
 	if name := e.ordered[obj]; name != "" {
-		return name + nameMark
+		return name
 	}
 	if obj == nil {
 		return "_"

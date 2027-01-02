@@ -198,12 +198,12 @@ func (e *writer) parallelRows(plan parallelLoop) string {
 	}
 	run := e.goroutines[plan.worker]
 	size := output + ".len().div_ceil(" + thread + "::available_parallelism().map_or(1, usize::from)).max(1)"
-	before, chunks := "", chunk+" in "+output+".chunks_mut("+size+")"
+	share := e.temp("share", "chunk_size", "width")
+	before := "let " + share + " = " + size + ";\n"
+	chunks := chunk + " in " + output + ".chunks_mut(" + share + ")"
 	loop := item + " in " + chunk
 	if e.judge.mentions(run.body, plan.index) > len(plan.elements) {
-		share := e.temp("share", "chunk_size", "width")
 		part := e.temp("part", "section", "batch")
-		before = "let " + share + " = " + size + ";\n"
 		chunks = "(" + part + ", " + chunk + ") in " + output + ".chunks_mut(" + share + ").enumerate()"
 		start := "(" + part + " * " + share + ")"
 		if !e.unsigned[plan.index] {

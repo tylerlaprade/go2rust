@@ -443,7 +443,7 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 		from += ".as_ref()"
 	}
 	e.namePresent(at)
-	defer delete(e.active, at.name)
+	defer delete(e.active, spelling(at.name))
 	method := ".is_some_and(|"
 	if op == token.LOR {
 		method = ".is_none_or(|"
@@ -466,7 +466,7 @@ func (e *writer) forgetPresent(cond ast.Expr) {
 	}
 	for _, one := range conjuncts(cond) {
 		if test, ok := one.(*ast.BinaryExpr); ok && e.tests[test] != nil {
-			delete(e.active, e.tests[test].name)
+			delete(e.active, spelling(e.tests[test].name))
 		}
 	}
 }

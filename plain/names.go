@@ -203,10 +203,10 @@ func (e *writer) reserveNames(d *ast.FuncDecl) {
 	e.scope = ""
 	clear(e.active)
 	for _, name := range e.local {
-		e.active[name] = true
+		e.active[spelling(name)] = true
 	}
 	for _, name := range e.Package.Types.Scope().Names() {
-		e.active[unmarked(e.rustName(e.Package.Types.Scope().Lookup(name)))] = true
+		e.active[spelling(e.rustName(e.Package.Types.Scope().Lookup(name)))] = true
 	}
 	var added []types.Object
 	for n := range ast.Preorder(d) {
@@ -221,12 +221,8 @@ func (e *writer) reserveNames(d *ast.FuncDecl) {
 			}
 			continue
 		}
-		if obj != nil && obj.Pkg() == nil {
-			continue
-		}
-		e.active[snakeCase(id.Name)] = true
-		if obj != nil {
-			e.active[unmarked(e.rustName(obj))] = true
+		if obj != nil && obj.Pkg() != nil {
+			e.active[spelling(e.rustName(obj))] = true
 		}
 	}
 	for _, obj := range added {
@@ -239,7 +235,7 @@ func (e *writer) temp(first string, alternatives ...string) string {
 	for _, name := range append([]string{first}, alternatives...) {
 		if token.IsIdentifier(name) && name != "_" && !reserved(name) && !e.active[name] {
 			e.active[name] = true
-			return name
+			return name + nameMark
 		}
 	}
 	if !token.IsIdentifier(first) || first == "_" {
@@ -249,7 +245,7 @@ func (e *writer) temp(first string, alternatives ...string) string {
 		name := first + strconv.Itoa(i)
 		if !e.active[name] {
 			e.active[name] = true
-			return name
+			return name + nameMark
 		}
 	}
 }
@@ -263,4 +259,35 @@ func (e *writer) elementName(list types.Object) string {
 		}
 	}
 	return e.temp("item", "element", "entry")
+}
+
+func (e *writer) hidesNames(bindings, references, except ast.Node) bool {
+	if references == nil {
+		return false
+	}
+	scope := e.TypesInfo.Scopes[bindings]
+	declared := map[string]bool{}
+	for n := range ast.Preorder(bindings) {
+		id, ok := n.(*ast.Ident)
+		if !ok || id.Name == "_" {
+			continue
+		}
+		if obj := e.TypesInfo.Defs[id]; obj != nil && obj.Parent() != nil && (scope == nil || obj.Parent() == scope) {
+			declared[spelling(e.name(obj))] = true
+		}
+	}
+	if len(declared) == 0 {
+		return false
+	}
+	for n := range ast.Preorder(references) {
+		id, ok := n.(*ast.Ident)
+		if !ok || except != nil && id.Pos() >= except.Pos() && id.Pos() < except.End() {
+			continue
+		}
+		obj := e.TypesInfo.ObjectOf(id)
+		if obj != nil && obj.Parent() != nil && declared[spelling(e.name(obj))] {
+			return true
+		}
+	}
+	return false
 }

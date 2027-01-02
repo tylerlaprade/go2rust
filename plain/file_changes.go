@@ -163,7 +163,7 @@ func (e *writer) failing(c *ast.CallExpr) string {
 	}
 	e.namesFailedFile()
 	cause := e.temp("error", "cause", "failure")
-	defer delete(e.active, cause)
+	defer delete(e.active, spelling(cause))
 	return call + ".map_err(|" + cause + "| file_error(\"" + action + "\", " + path + ", &" + cause + "))"
 }
 
