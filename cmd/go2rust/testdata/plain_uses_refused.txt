@@ -1,4 +1,4 @@
-37599 of 52910 programs are translated. The others are refused:
+37606 of 52918 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
@@ -5189,6 +5189,8 @@ generic: wrap around
 told
 	a function returns the address of something inside a record it wasn't lent, or was lent several
 		a promoted method keeps its receiver
+	a list or map is passed, copied or kept
+		the same list twice
 	a list or map is passed, copied or kept; no rule covers this append
 		an item appended that its list makes; an item appended that its owner counts
 	a loop changes what it goes through

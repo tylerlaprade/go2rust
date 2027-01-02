@@ -570,6 +570,24 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"network from an address": `import "net"
+func main() { _, n, err := net.ParseCIDR("::ffff:192.0.2.65/120"); if err != nil { return }; fmt.Println(n.String(), n.Mask.String(), n.Contains(n.IP)) }`,
+	"integer as text":       `func main() { for i := range []string{"a", "b"} { fmt.Printf("%s\n", i) } }`,
+	"input lines in a list": `func main() { file, err := os.Open("rough.txt"); if err != nil { return }; defer file.Close(); lines := bufio.NewScanner(file); var all []string; for lines.Scan() { all = append(all, lines.Text()) }; for _, line := range all { fmt.Println(line) } }`,
+	"independent lists": `func pair() ([]int, []int) { a := []int{1}; b := []int{2}; return a, b }
+func main() { a, b := pair(); a[0] = 7; fmt.Println(a[0], b[0]) }`,
+	"the same list twice": `func pair() ([]int, []int) { a := []int{1}; return a, a }
+func main() { a, b := pair(); a[0] = 7; fmt.Println(a[0], b[0]) }`,
+	"index before assignment": `func index(i int) int { fmt.Println("index");return i }
+func rhs() int { fmt.Println("rhs");return 2 }
+func main() { s:=[]int{7}; s[index(0)]=rhs(); s[index(0)]+=rhs(); fmt.Println(s[0]) }`,
+	"map index before assignment": `func index(i int) int { fmt.Println("index");return i }
+func rhs() int { fmt.Println("rhs");return 2 }
+func main() { s:=map[int]int{}; s[index(0)]=rhs(); fmt.Println(s[0]) }`,
+	"field index before assignment": `type item struct{ n int }
+func index(i int) int { fmt.Println("index");return i }
+func rhs() int { fmt.Println("rhs");return 2 }
+func main() { s:=[]item{{7}}; s[index(0)].n=rhs(); fmt.Println(s[0].n) }`,
 	"a file name changed by the data": `type page struct{ name string }
 
 func (p *page) rename() string { p.name = "after"; return "saved" }
