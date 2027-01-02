@@ -550,5 +550,5 @@ func (e *writer) sharedDefinition(name, prefix string, t types.Type) string {
 	if methods.Len() > 0 {
 		code += "\nimpl" + e.bounds(named.TypeParams()) + " " + e.rust(named) + " {\n" + methods.String() + "}\n"
 	}
-	return code + e.unlinking(name, t) + e.branching(name, t)
+	return code + e.unlinking(name, t)
 }

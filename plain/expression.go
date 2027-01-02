@@ -325,6 +325,9 @@ func (e *writer) expr(x ast.Expr) rustExpr {
 		}
 		return e.apply(v)
 	case *ast.StarExpr:
+		if e.flag != nil && e.object(v.X) == e.flag.value {
+			return atom(e.name(e.flag.value))
+		}
 		if e.lentPointer(e.typ(v.X)) {
 			return e.whole(v.X)
 		}
@@ -520,7 +523,7 @@ func (e *writer) composite(x *ast.CompositeLit) rustExpr {
 			}
 			items = append(items, e.name(field)+": "+val)
 		}
-		if len(items) < left && len(e.ownLinks(t))+len(e.ownBranches(t)) > 0 {
+		if len(items) < left && len(e.ownLinks(t)) > 0 {
 			items = e.everyField(t, items)
 		}
 		if len(items) < left {

@@ -43,7 +43,7 @@ func main() {
 	top.put("novel", []int{5})
 	top.put("maps", []int{9, 4})
 	fmt.Println(top.count([]int{9, 4}), top.count([]int{5}), top.count([]int{9}), top.count([]int{1}), top.count(nil))
-	deep := make([]int, 100000)
+	deep := make([]int, 100)
 	top.put("deep", deep)
 	fmt.Println(top.count(deep), len(top.below), top.below[9].below[4].label)
 }

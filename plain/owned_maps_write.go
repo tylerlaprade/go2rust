@@ -332,31 +332,6 @@ func leadsToType(from, to types.Type) bool {
 	})
 }
 
-func (e *writer) branching(name string, t types.Type) string {
-	links := e.ownBranches(t)
-	if len(links) == 0 {
-		return ""
-	}
-	next := e.linkName(name)
-	drains := func(from string) []string {
-		var all []string
-		for _, f := range links {
-			all = append(all, from+"."+e.name(f)+".drain().map(|(_, "+next+")| "+next+")")
-		}
-		return all
-	}
-	own, its := drains("self"), drains(next)
-	code := "\nimpl Drop for " + name + " {\nfn drop(&mut self) {\nlet mut rest: Vec<" + name + "> = " + own[0] + ".collect();\n"
-	for _, more := range own[1:] {
-		code += "rest.extend(" + more + ");\n"
-	}
-	code += "while let Some(mut " + next + ") = rest.pop() {\n"
-	for _, more := range its {
-		code += "rest.extend(" + more + ");\n"
-	}
-	return code + "}\n}\n}\n"
-}
-
 func (e *writer) slotMut(at *ast.IndexExpr) string {
 	return e.changedMap(at.X) + ".get_mut(" + e.ref(at.Index) + ").unwrap()"
 }
