@@ -16,15 +16,16 @@ import (
 )
 
 type plainOutcome struct {
-	files     map[string]string
-	overflows bool
-	panics    bool
-	random    bool
-	goNotice  bool
-	goInput   bool
-	localTime bool
-	reason    string
-	leftOut   []string
+	files        map[string]string
+	overflows    bool
+	panics       bool
+	random       bool
+	goNotice     bool
+	goInput      bool
+	localTime    bool
+	secureRandom bool
+	reason       string
+	leftOut      []string
 }
 
 func plainProgram(translators []*translator) (plainOutcome, error) {
@@ -49,7 +50,7 @@ func plainProgram(translators []*translator) (plainOutcome, error) {
 		if out.files == nil {
 			return plainOutcome{reason: out.reason}, nil
 		}
-		if first.localTime != out.localTime || first.random != out.random || first.goInput != out.goInput || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
+		if first.secureRandom != out.secureRandom || first.localTime != out.localTime || first.random != out.random || first.goInput != out.goInput || first.goNotice != out.goNotice || !maps.Equal(first.files, out.files) {
 			return plainOutcome{reason: "the program needs different Rust on different systems"}, nil
 		}
 		first.overflows = first.overflows || out.overflows
@@ -115,7 +116,7 @@ func (t *translator) plainFiles() (plainOutcome, error) {
 		}
 		written[name] += text
 	}
-	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, goInput: result.GoInput, localTime: result.LocalTime, goNotice: result.GoNotice, leftOut: leftOut}, nil
+	return plainOutcome{files: written, overflows: result.Overflows, panics: result.Panics, random: result.Random, secureRandom: result.SecureRandom, goInput: result.GoInput, localTime: result.LocalTime, goNotice: result.GoNotice, leftOut: leftOut}, nil
 }
 
 func (t *translator) sourceName(file string) (string, error) {
@@ -258,6 +259,9 @@ func (o *outputTree) finishPlain(formatter formatterProgram) error {
 	if o.plain.random {
 		crates += randomDependency + "\n"
 	}
+	if o.plain.secureRandom {
+		crates += `getrandom = "0.4.4"` + "\n"
+	}
 	if o.plain.goInput {
 		crates += "go_input = \"0.1.0\"\n"
 	}
@@ -318,6 +322,9 @@ func (o *outputTree) reportPlain(shown string) {
 	}
 	if o.plain.random {
 		crates = append(crates, "fastrand for random numbers")
+	}
+	if o.plain.secureRandom {
+		crates = append(crates, "getrandom for secure random numbers")
 	}
 	if o.plain.goInput {
 		crates = append(crates, "go_input to read typed input as Go does")

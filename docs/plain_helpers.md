@@ -67,6 +67,7 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `defer.go` | `defer`, `Deferred::drop` | 3, 3 | Calls saved for function exit run in reverse order, including during unwinding. |
 | `goroutines.go` | `go` | 11 | A panic in a worker must stop the program after that worker unwinds. |
 | `time.go` | `sleep_nanos` | 5 | A negative duration returns immediately. |
+| `secure_draw.go` | `random_below` | 13 | For `crypto/rand.Int` with a positive `int64` limit, draw from the system and reject values outside the range so each result is equally likely. A limit of one gives zero without a draw. |
 | `draw.go` | `entries` | 5 | A loop that picks an entry needs a fresh starting point each time, even if the map never changes. |
 
 ## Lists and records
@@ -81,4 +82,4 @@ Each source file below is in [plain](../plain). The functions are go2rust implem
 | `absent.go` | `drop` | 6 or 8 | The last owner unlinks a chain or several branches without a recursive call for each record. |
 | `owned_maps_write.go` | `drop` | 4 + twice the number of child maps | A tree stored in maps can also be deeper than the thread stack. |
 
-The separate crates `chrono`, `fastrand` and [`go_input`](../go_input/README.md) supply local time, random draws and typed input. Their source isn't written into the program.
+The separate crates `chrono`, `fastrand`, `getrandom` and [`go_input`](../go_input/README.md) supply local time, ordinary random draws, secure random draws and typed input. Their source isn't written into the program.

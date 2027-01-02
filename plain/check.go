@@ -749,8 +749,8 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "a list is read at a place found by changing it")
 		}
 		if index := j.TypesInfo.Types[e.Index]; index.Value == nil {
-			if b, ok := index.Type.Underlying().(*types.Basic); ok && (b.Kind() == types.Int64 || b.Kind() == types.Uint64) && !j.isMap(e.X) {
-				j.no(e, "a list is read by a 64-bit number")
+			if is(index.Type, types.IsInteger) && !j.isMap(e.X) && j.size(index.Type) > j.size(types.Typ[types.Uintptr]) {
+				j.no(e, "the index is wider than a pointer")
 			}
 		}
 	case *ast.UnaryExpr:

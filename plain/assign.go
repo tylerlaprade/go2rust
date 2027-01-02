@@ -166,6 +166,9 @@ func (e *writer) apart(left, right []ast.Expr) bool {
 
 func (e *writer) assignment(s *ast.AssignStmt) string {
 	if s.Tok == token.DEFINE {
+		if len(s.Rhs) == 1 && e.functionName(s.Rhs[0]) == "math/big.NewInt" {
+			return "let " + e.name(e.object(s.Lhs[0])) + ": i64 = " + e.expr(s.Rhs[0].(*ast.CallExpr).Args[0]).code + ";\n"
+		}
 		if scan := e.scanBinding(s); scan != "" {
 			return scan
 		}

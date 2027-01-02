@@ -25,6 +25,8 @@ func libraryFunctions() map[string]libraryRule {
 		"net.IPMask.String":        callResult((*writer).networkCall),
 		"net.ParseCIDR":            callResult((*writer).parseCIDR),
 		"time.Sleep":               callResult((*writer).sleep),
+		"crypto/rand.Int":          callResult((*writer).secureDraw),
+		"math/big.Int.Int64":       callResult((*writer).drawValue),
 		"math/rand.Rand.Intn":      callResult((*writer).draw),
 		"math/rand.Intn":           callResult((*writer).draw),
 		"math/rand.Float32":        callResult((*writer).drawFraction),

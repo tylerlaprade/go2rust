@@ -17,16 +17,17 @@ import (
 )
 
 type Translation struct {
-	Files     []File
-	Helpers   map[string]string
-	Overflows bool
-	Panics    bool
-	Random    bool
-	GoInput   bool
-	LocalTime bool
-	GoNotice  bool
-	LeftOut   []Refusal
-	Refusals  []Refusal
+	Files        []File
+	Helpers      map[string]string
+	Overflows    bool
+	Panics       bool
+	Random       bool
+	GoInput      bool
+	LocalTime    bool
+	SecureRandom bool
+	GoNotice     bool
+	LeftOut      []Refusal
+	Refusals     []Refusal
 }
 
 func Emit(pkgs ...*packages.Package) Translation {
@@ -99,7 +100,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	var files []File
 	var leftOut []Refusal
 	helpers := map[string]string{}
-	var random, goInput, localTime, notice bool
+	var random, secureRandom, goInput, localTime, notice bool
 	durations := durationsAreRusts(judges)
 	for _, j := range judges {
 		j.readCells()
@@ -150,6 +151,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 		}
 		e.finishConstants(files[start:])
 		random = random || e.random
+		secureRandom = secureRandom || e.secureRandom
 		goInput = goInput || e.goInput
 		localTime = localTime || e.localTime
 		e.finishSlices()
@@ -170,7 +172,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: slices.ContainsFunc(pkgs, calculates), Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, LocalTime: localTime, GoNotice: notice, LeftOut: inOrder(leftOut)}
+	return Translation{Files: files, Helpers: helpers, Overflows: slices.ContainsFunc(pkgs, calculates), Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, SecureRandom: secureRandom, GoInput: goInput, LocalTime: localTime, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -321,6 +323,7 @@ type writer struct {
 	maps          bool
 	sets          map[types.Object]bool
 	random        bool
+	secureRandom  bool
 	durations     bool
 	waits         bool
 	sleeps        bool

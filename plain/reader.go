@@ -61,6 +61,12 @@ func (j *judge) planReader(f *ast.File) {
 			continue
 		}
 		switch j.functionName(c) {
+		case "math/big.NewInt":
+			if j.newLocal(c) != nil {
+				j.randomBound(c)
+			}
+		case "crypto/rand.Int":
+			j.checkSecureDraw(c)
 		case "net.ParseCIDR":
 			j.parseNetwork(c)
 		case "net.IPNet.Contains", "net.IPNet.String", "net.IPMask.String":
