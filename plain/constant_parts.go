@@ -48,7 +48,8 @@ func (p *constantParts) part(x ast.Expr, t types.Type) (text string, typed, ok b
 	}
 	switch x := x.(type) {
 	case *ast.ParenExpr:
-		return p.part(x.X, t)
+		text, typed, ok := p.part(x.X, t)
+		return "(" + text + ")", typed, ok
 	case *ast.BasicLit:
 		switch x.Kind {
 		case token.INT:
@@ -64,7 +65,7 @@ func (p *constantParts) part(x ast.Expr, t types.Type) (text string, typed, ok b
 	case *ast.Ident, *ast.SelectorExpr:
 		if c := p.e.namedConstant(x); c != nil {
 			p.named = append(p.named, c)
-			return p.e.constantAs(c, t), true, is(c.Type(), types.IsInteger)
+			return p.e.constantAs(x, c, t), true, is(c.Type(), types.IsInteger)
 		}
 	case *ast.CallExpr:
 		if len(x.Args) != 1 || !p.e.TypesInfo.Types[x.Fun].IsType() {
@@ -75,7 +76,7 @@ func (p *constantParts) part(x ast.Expr, t types.Type) (text string, typed, ok b
 			return p.part(x.Args[0], t)
 		}
 		if text, typed, ok := p.part(x.Args[0], from); ok && typed {
-			return p.e.converted(text, from, t), true, true
+			return p.e.converted(x, text, from, t), true, true
 		}
 	case *ast.UnaryExpr:
 		text, typed, ok := p.part(x.X, t)
@@ -127,7 +128,7 @@ func (p *constantParts) operation(x *ast.BinaryExpr, t types.Type) (string, bool
 	if x.Op == token.AND_NOT {
 		op = " & !"
 	}
-	return "(" + left + op + right + ")", typed, true
+	return p.e.grouped(x, x.Op, left+op+right), typed, true
 }
 
 func untyped(t types.Type) bool {
@@ -135,15 +136,15 @@ func untyped(t types.Type) bool {
 	return ok && b.Info()&types.IsUntyped != 0
 }
 
-func (e *writer) converted(text string, from, to types.Type) string {
+func (e *writer) converted(x ast.Expr, text string, from, to types.Type) string {
 	if rules.BasicType(from.Underlying().(*types.Basic)) == rules.BasicType(to.Underlying().(*types.Basic)) {
 		return text
 	}
-	return "(" + text + " as " + e.rust(to) + ")"
+	return e.grouped(x, token.TYPE, text+" as "+e.rust(to))
 }
 
-func (e *writer) constantAs(c *types.Const, t types.Type) string {
-	return e.converted(e.name(c), types.Default(c.Type()), t)
+func (e *writer) constantAs(x ast.Expr, c *types.Const, t types.Type) string {
+	return e.converted(x, e.name(c), types.Default(c.Type()), t)
 }
 
 func fits(v constant.Value, t types.Type) bool {

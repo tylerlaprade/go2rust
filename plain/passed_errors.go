@@ -69,10 +69,10 @@ func (e *writer) passesAlone(test *ast.IfStmt, err *types.Var) bool {
 	return err != nil && test.Else == nil && e.boxes.library[err] && e.passesOn(test.Body, err)
 }
 
-func (e *writer) passedError(x ast.Expr) string {
+func (e *writer) passedError(r *ast.ReturnStmt, x ast.Expr) string {
 	text := e.expr(x)
 	if e.scannersError(e.object(x)) {
 		text += ".as_str()"
 	}
-	return "return Err(" + text + ".into());\n"
+	return e.give(r, "Err("+text+".into())")
 }

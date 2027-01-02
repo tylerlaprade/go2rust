@@ -107,10 +107,18 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 	}
 	switch p := e.parents[x].(type) {
 	case *ast.BinaryExpr:
-		if isComparison(p.Op.String()) || p.Op == token.SHL || p.Op == token.SHR || p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
+		if loop, ok := e.parents[p].(*ast.ForStmt); ok && p == loop.Cond && e.ranges[loop] != nil {
+			return false
+		}
+		if p.Op == token.SHL || p.Op == token.SHR {
+			return p.Y == x && fits(e.TypesInfo.Types[x].Value, types.Typ[types.Int32])
+		}
+		if p.X == x && (p.Op == token.QUO || p.Op == token.REM) {
 			return false
 		}
 		return e.TypesInfo.Types[p.X].Value == nil || e.TypesInfo.Types[p.Y].Value == nil
+	case *ast.CaseClause:
+		return true
 	case *ast.AssignStmt:
 		if loop, ok := e.parents[p].(*ast.ForStmt); ok && e.ranges[loop] != nil && loop.Init == p {
 			return false
@@ -181,7 +189,7 @@ func (e *writer) constantNameAs(x ast.Expr, t types.Type) string {
 		return ""
 	}
 	e.constants[c] = true
-	return e.constantAs(c, t)
+	return e.constantAs(x, c, t)
 }
 
 func (e *writer) constantName(x ast.Expr) string {
@@ -222,11 +230,7 @@ func (e *writer) expr(x ast.Expr) string {
 		if tv.Value.Kind() == constant.String && writtenOnLines(x) {
 			return linesLiteral(constant.StringVal(tv.Value))
 		}
-		text := literal(tv.Value, tv.Type)
-		if is(tv.Type, types.IsFloat) && e.startsStatic(x) {
-			return strings.TrimSuffix(withoutParens(text), e.rust(types.Default(tv.Type)))
-		}
-		return text
+		return literal(tv.Value, tv.Type)
 	}
 	switch v := x.(type) {
 	case *ast.Ident:
@@ -350,9 +354,9 @@ func (e *writer) expr(x ast.Expr) string {
 			if is(tv.Type, types.IsUnsigned) {
 				return a + ".wrapping_neg()"
 			}
-			return "(-" + a + ")"
+			return e.grouped(v, token.NOT, "-"+a)
 		case token.XOR, token.NOT:
-			return "(!" + a + ")"
+			return e.grouped(v, token.NOT, "!"+a)
 		}
 	case *ast.BinaryExpr:
 		if e.comparesFileText(v) {
@@ -387,10 +391,10 @@ func (e *writer) expr(x ast.Expr) string {
 			return err
 		}
 		if e.textOf(e.typ(v.X)) != nil {
-			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), nil)
+			return e.infix(v, e.bare(v.X), e.bare(v.Y), nil)
 		}
 		if e.unsigned[e.object(v.X)] || e.unsigned[e.object(v.Y)] {
-			return "(" + e.index(v.X) + " " + v.Op.String() + " " + e.index(v.Y) + ")"
+			return e.grouped(v, v.Op, e.index(v.X)+" "+v.Op.String()+" "+e.index(v.Y))
 		}
 		if length := e.compareLength(v); length != "" {
 			return length
@@ -407,7 +411,7 @@ func (e *writer) expr(x ast.Expr) string {
 			}
 		}
 		if !is(e.typ(v.X), types.IsString) {
-			return binary(v.Op, e.typ(v.X), e.level(v.X), e.level(v.Y), e.TypesInfo.Types[v.Y].Value)
+			return e.infix(v, e.bare(v.X), e.bare(v.Y), e.TypesInfo.Types[v.Y].Value)
 		}
 		left, right := e.expr(v.X), e.expr(v.Y)
 		if one, two := e.holding(v.X).form, e.holding(v.Y).form; one != two && !e.comparesSystemText(v) {
@@ -418,13 +422,22 @@ func (e *writer) expr(x ast.Expr) string {
 				right += ".as_str()"
 			}
 		}
-		return binary(v.Op, e.typ(v.X), left, right, e.TypesInfo.Types[v.Y].Value)
+		return e.infix(v, left, right, e.TypesInfo.Types[v.Y].Value)
 	}
 	panic(fmt.Sprintf("plain: unchecked expression %T", x))
 }
 
+func (e *writer) infix(v *ast.BinaryExpr, left, right string, k constant.Value) string {
+	t := e.typ(v.X)
+	text := binary(v.Op, t, left, right, k)
+	if wrapsDivision(v.Op, t, k) {
+		return text
+	}
+	return e.grouped(v, v.Op, text)
+}
+
 func binary(op token.Token, t types.Type, left, right string, k constant.Value) string {
-	if (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0) {
+	if wrapsDivision(op, t, k) {
 		if strings.HasPrefix(left, "*") {
 			left = "(" + left + ")"
 		}
@@ -434,9 +447,9 @@ func binary(op token.Token, t types.Type, left, right string, k constant.Value) 
 		return left + ".wrapping_rem(" + right + ")"
 	}
 	if op == token.AND_NOT {
-		return "(" + left + " & !" + right + ")"
+		return left + " & !" + right
 	}
-	return "(" + left + " " + op.String() + " " + right + ")"
+	return left + " " + op.String() + " " + right
 }
 
 func (e *writer) fields(s string, t types.Type, path []int) string {
@@ -452,6 +465,12 @@ func (e *writer) fields(s string, t types.Type, path []int) string {
 }
 
 func (e *writer) index(x ast.Expr) string {
+	cast := func(text string) string {
+		if e.beforeAngle(x) {
+			return "(" + text + " as usize)"
+		}
+		return text + " as usize"
+	}
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		text := e.constantNameAs(x, types.Default(e.typ(x)))
 		if text == "" {
@@ -463,16 +482,16 @@ func (e *writer) index(x ast.Expr) string {
 		case is(e.typ(x), types.IsInteger) && types.Identical(types.Default(e.typ(x)), types.Typ[types.Uint]) || !e.namesAConstant(x):
 			return text
 		}
-		return "(" + text + " as usize)"
+		return cast(text)
 	}
 	if e.unsigned[e.object(x)] {
 		return e.expr(x)
 	}
 	if name := e.kept(x); name != "" && !types.Identical(e.typ(x), types.Typ[types.Uint]) {
-		return "(" + name + " as usize)"
+		return cast(name)
 	}
 	if sub, ok := ast.Unparen(x).(*ast.BinaryExpr); ok && sub.Op == token.SUB && e.builtin(sub.X) == "len" && e.between(sub.Y, 1, 1) {
-		return "(" + e.index(sub.X) + " - 1)"
+		return e.index(sub.X) + " - 1"
 	}
 	if e.builtin(x) == "len" {
 		return e.lengthOf(x.(*ast.CallExpr).Args[0])
@@ -485,7 +504,7 @@ func (e *writer) index(x ast.Expr) string {
 	if types.Identical(e.typ(x), types.Typ[types.Uint]) {
 		return a
 	}
-	return "(" + a + " as usize)"
+	return cast(a)
 }
 
 func (e *writer) composite(x *ast.CompositeLit) string {
@@ -526,7 +545,7 @@ func (e *writer) composite(x *ast.CompositeLit) string {
 		if len(items) < left {
 			items = append(items, "..Default::default()")
 		}
-		return "(" + e.literalPath(x, t) + " { " + strings.Join(items, ", ") + " })"
+		return e.grouped(x, token.STRUCT, e.literalPath(x, t)+" { "+strings.Join(items, ", ")+" }")
 	case *types.Map:
 		e.maps = true
 		if len(x.Elts) == 0 {
@@ -617,15 +636,15 @@ func (e *writer) apply(c *ast.CallExpr) string {
 		if e.byteLetter(c) {
 			return e.letter(c) + ".to_string()"
 		}
-		return "(" + e.value(x) + " as " + e.rust(e.typ(c)) + ")"
+		return e.grouped(c, token.TYPE, e.value(x)+" as "+e.rust(e.typ(c)))
 	}
 	if name := e.builtin(c); name != "" {
 		switch name {
 		case "cap":
 			e.methods.capacity = true
-			return "(" + e.expr(c.Args[0]) + ".capacity() as isize)"
+			return e.grouped(c, token.TYPE, e.expr(c.Args[0])+".capacity() as isize")
 		case "len":
-			return "(" + e.lengthOf(c.Args[0]) + " as isize)"
+			return e.grouped(c, token.TYPE, e.lengthOf(c.Args[0])+" as isize")
 		case "make":
 			switch t := e.typ(c).Underlying().(type) {
 			case *types.Map:
@@ -724,7 +743,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 	}
 	if e.isArgList(x.(*ast.CallExpr).Args[0]) {
 		if e.positiveBound(y) {
-			return "(" + e.index(x) + " " + op.String() + " " + e.index(y) + ")"
+			return e.grouped(v, v.Op, e.index(x)+" "+op.String()+" "+e.index(y))
 		}
 		return ""
 	}
@@ -733,7 +752,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 		if e.isArgList(y.(*ast.CallExpr).Args[0]) {
 			return ""
 		}
-		return "(" + length + " " + op.String() + " " + e.lengthOf(y.(*ast.CallExpr).Args[0]) + ")"
+		return e.grouped(v, v.Op, length+" "+op.String()+" "+e.lengthOf(y.(*ast.CallExpr).Args[0]))
 	}
 	k := e.TypesInfo.Types[y].Value
 	if k == nil || constant.Sign(k) < 0 {
@@ -756,7 +775,7 @@ func (e *writer) compareLength(v *ast.BinaryExpr) string {
 			return "!" + list + ".is_empty()"
 		}
 	}
-	return "(" + length + " " + op.String() + " " + n + ")"
+	return e.grouped(v, v.Op, length+" "+op.String()+" "+n)
 }
 
 func (e *writer) nilValue(x ast.Expr) string {

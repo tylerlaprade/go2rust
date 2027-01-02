@@ -1,180 +1,119 @@
 package plain
 
 import (
+	"go/ast"
+	"go/constant"
+	"go/token"
+	"go/types"
 	"slices"
-	"strings"
 )
 
-const (
-	ungroupable = iota
-	either
-	both
-	comparison
-	bitOr
-	bitXor
-	bitAnd
-	shift
-	addition
-	product
-	cast
-	prefixed
-	whole
-)
-
-var strengths = map[string]int{
-	"||": either, "&&": both,
-	"==": comparison, "!=": comparison, "<": comparison, "<=": comparison, ">": comparison, ">=": comparison,
-	"|": bitOr, "^": bitXor, "&": bitAnd, "<<": shift, ">>": shift,
-	"+": addition, "-": addition, "*": product, "/": product, "%": product, "as": cast,
+func rustPriority(op token.Token) int {
+	switch op {
+	case token.LOR:
+		return 1
+	case token.LAND:
+		return 2
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ:
+		return 3
+	case token.OR:
+		return 4
+	case token.XOR:
+		return 5
+	case token.AND, token.AND_NOT:
+		return 6
+	case token.SHL, token.SHR:
+		return 7
+	case token.ADD, token.SUB:
+		return 8
+	case token.MUL, token.QUO, token.REM:
+		return 9
+	case token.TYPE:
+		return 10
+	case token.NOT:
+		return 11
+	default:
+		panic("unknown Rust operation " + op.String())
+	}
 }
 
-func strength(list []*node, i int) int {
-	if isGroup(list[i]) || !joinsTwo(list, i) || isPatternBar(list, i) || boundsTypes(list, i) {
-		return ungroupable
-	}
-	return strengths[list[i].text]
+func wrapsDivision(op token.Token, t types.Type, k constant.Value) bool {
+	return (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0)
 }
 
-func isPatternBar(list []*node, i int) bool {
-	if list[i].text != "|" {
-		return false
+func (e *writer) grouped(x ast.Expr, op token.Token, text string) string {
+	if e.needsGroup(x, op) {
+		return "(" + text + ")"
 	}
-	for next := i + 1; next < len(list) && !isGroup(list[next]); next++ {
-		if list[next].text == "=>" {
-			return true
-		}
-	}
-	for start := i - 1; start >= 0; start-- {
-		if list[start].text == "|" {
-			return start == 0 || slices.Contains([]string{",", "move", "="}, list[start-1].text)
-		}
-	}
-	return false
+	return text
 }
 
-func boundsTypes(list []*node, i int) bool {
-	switch list[i].text {
-	case "<":
-		return list[i-1].text == "::"
-	case ">":
-		for start := i - 1; start > 0; start-- {
-			if list[start].text == "<" {
-				return list[start-1].text == "::" || isPrefix(list[start-1]) || isBoundary(list[start-1])
-			}
-		}
-		return list[0].text == "<"
-	}
-	return false
-}
-
-func isBoundary(n *node) bool {
-	return isAssignment(n.text) || slices.Contains(strings.Fields("; , : => .. ..= {"), n.text) || slices.Contains(keywords, n.text) && n.text != "as" && n.text != "mut"
-}
-
-func weakest(list []*node) int {
-	found := whole
-	for i, n := range list {
-		own := strength(list, i)
-		switch {
-		case own != ungroupable:
-			found = min(found, own)
-		case isBoundary(n) || strings.HasPrefix(n.text, "|"):
-			return ungroupable
-		}
-	}
-	switch {
-	case found != whole:
-		return found
-	case operandEnd(list, 0) != len(list):
-		return ungroupable
-	case isPrefix(list[0]):
-		return prefixed
-	}
-	return whole
-}
-
-func isPrefix(n *node) bool { return slices.Contains([]string{"-", "!", "*", "&"}, n.text) }
-
-func isCall(list []*node, i int) bool {
-	return i > 0 && (isGroup(list[i-1]) || isOperand(list[i-1]) || boundsTypes(list, i-1) || i > 1 && list[i-1].text == "!" && isOperand(list[i-2]))
-}
-
-func mixesBits(a, b int) bool {
-	bits := func(s int) bool { return s >= bitOr && s <= shift }
-	numbers := func(s int) bool { return s == addition || s == product }
-	return bits(a) && numbers(b) || numbers(a) && bits(b)
-}
-
-func lendsLiteral(list []*node, i int) bool {
-	kids := list[i].kids
-	fields := len(kids) - 1
-	if i == 0 || list[i-1].text != "&" || i+1 < len(list) && list[i+1].text != "," || fields == 0 || kids[fields].text != "{" {
-		return false
-	}
-	named := func(n *node) bool { return isOperand(n) || n.text == "::" }
-	opensBlock := func(n *node) bool { return slices.Contains([]string{"if", "while", "match", "for"}, n.text) }
-	return !slices.ContainsFunc(kids[:fields], func(n *node) bool { return !named(n) }) && !slices.ContainsFunc(list[:i], opensBlock)
-}
-
-func groupsNothing(list []*node, i int) bool {
-	n := list[i]
-	if n.text != "(" || len(n.kids) == 0 || n.end != ")" || isCall(list, i) {
-		return false
-	}
-	if lendsLiteral(list, i) {
-		return true
-	}
-	inside := weakest(n.kids)
-	if inside == ungroupable {
-		return false
-	}
-	if i > 0 {
-		before := strength(list, i-1)
-		switch {
-		case before != ungroupable:
-			if before >= inside || mixesBits(before, inside) {
-				return false
-			}
-		case isPrefix(list[i-1]):
-			if inside != whole {
-				return false
-			}
-		case !isBoundary(list[i-1]) && !strings.HasPrefix(list[i-1].text, "|"):
+func (e *writer) beforeAngle(x ast.Expr) bool {
+	for {
+		p, ok := e.parents[x].(*ast.BinaryExpr)
+		if !ok {
 			return false
 		}
+		if p.X == x {
+			return p.Op == token.LSS || p.Op == token.LEQ || p.Op == token.SHL
+		}
+		x = p
 	}
-	if i+1 == len(list) {
-		return true
-	}
-	next := list[i+1].text
-	after := strength(list, i+1)
-	switch {
-	case after != ungroupable:
-		endsInType := len(n.kids) > 1 && n.kids[len(n.kids)-2].text == "as"
-		return after <= inside && (after != comparison || inside != comparison) && !mixesBits(after, inside) && !(endsInType && strings.HasPrefix(next, "<"))
-	case next == "." || next == "[" || next == "?":
-		return inside == whole
-	}
-	return isBoundary(list[i+1])
 }
 
-func isWrittenGroup(list []*node, i int) bool {
-	n := list[i]
-	return n.text == "(" && len(n.kids) == 1 && n.kids[0].text == "(" && !isCall(list, i)
-}
-
-func isWholeSide(list []*node, i int) bool {
-	ends := func(n *node) bool {
-		return isBoundary(n) || strengths[n.text] != ungroupable && strengths[n.text] <= comparison
+func (e *writer) needsGroup(x ast.Expr, op token.Token) bool {
+	switch p := e.parents[x].(type) {
+	case *ast.ReturnStmt, *ast.ValueSpec, *ast.KeyValueExpr, *ast.CompositeLit, *ast.ParenExpr:
+		return false
+	case *ast.AssignStmt:
+		if p.Tok == token.DEFINE || p.Tok == token.ASSIGN {
+			return false
+		}
+		id, ok := p.Lhs[0].(*ast.Ident)
+		return !ok || e.shared(e.object(id)) || p.Tok == token.AND_NOT_ASSIGN || p.Tok == token.QUO_ASSIGN || p.Tok == token.REM_ASSIGN || is(e.typ(x), types.IsString)
+	case *ast.CaseClause:
+		return op == token.STRUCT || rustPriority(op) <= rustPriority(token.EQL)
+	case nil:
+		return op != token.EQL
+	case *ast.SwitchStmt:
+		return op == token.STRUCT || is(e.typ(x), types.IsString)
+	case *ast.IfStmt, *ast.ForStmt:
+		return op == token.STRUCT
+	case *ast.UnaryExpr:
+		return op != token.STRUCT || p.Op != token.AND
+	case *ast.CallExpr:
+		if e.builtin(p) == "print" || e.builtin(p) == "println" {
+			return false
+		}
+		if e.TypesInfo.Types[p.Fun].IsType() {
+			return true
+		}
+		if e.ownFunction(e.callee(p)) {
+			return e.lent[e.parameter(p, x)] && op != token.STRUCT
+		}
+		if e.printsText(p) {
+			return is(e.typ(x), types.IsString) || slices.ContainsFunc(p.Args, e.byteValue)
+		}
+		if op == token.TYPE && e.TypesInfo.Types[x].Value != nil && e.namedConstant(x) != nil {
+			return false
+		}
+		name := e.functionName(p)
+		return name != "math/rand.Intn" && name != "math/rand.Rand.Intn"
+	case *ast.BinaryExpr:
+		if op == token.STRUCT || is(e.typ(x), types.IsString) || p.Op == token.AND_NOT && p.Y == x {
+			return true
+		}
+		if wrapsDivision(p.Op, e.typ(p.X), e.TypesInfo.Types[p.Y].Value) {
+			return p.X == x
+		}
+		if op == token.TYPE && e.beforeAngle(x) {
+			return true
+		}
+		inner, outer := rustPriority(op), rustPriority(p.Op)
+		if inner >= 4 && inner <= 7 && outer >= 8 || outer >= 4 && outer <= 7 && inner >= 8 && inner <= 9 {
+			return true
+		}
+		return inner < outer || inner == outer && (p.Y == x || isComparison(p.Op.String()))
 	}
-	first := i
-	if first > 0 && list[first-1].text == "-" && strength(list, first-1) == ungroupable {
-		first--
-	}
-	return (first == 0 || ends(list[first-1])) && (i+1 == len(list) || ends(list[i+1])) &&
-		(first > 0 && isComparison(list[first-1].text) || i+1 < len(list) && isComparison(list[i+1].text))
-}
-
-func isShiftCount(list []*node, i int) bool {
-	return i > 0 && strength(list, i-1) == shift && (i+1 == len(list) || list[i+1].text != "." && list[i+1].text != "as")
+	return true
 }

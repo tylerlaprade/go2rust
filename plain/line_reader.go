@@ -171,7 +171,7 @@ func (e *writer) lineBinding(s *ast.AssignStmt) string {
 	case isBlank(s.Lhs[0]):
 		return line + ";\n"
 	case s.Tok == token.DEFINE:
-		return "let mut " + e.name(e.object(s.Lhs[0])) + " = " + line + ";\n"
+		return "let " + e.changeable(e.object(s.Lhs[0])) + e.name(e.object(s.Lhs[0])) + " = " + line + ";\n"
 	}
 	return e.expr(s.Lhs[0]) + " = " + line + ";\n"
 }

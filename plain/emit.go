@@ -159,7 +159,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	overflows := finish(files)
+	finish(files)
 	for _, f := range files {
 		for _, name := range f.confused {
 			reasons = append(reasons, Refusal{Reason: "Rust would read its own name " + name + " as the program's"})
@@ -168,7 +168,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	if len(reasons) > 0 {
 		return Translation{Refusals: inOrder(reasons)}
 	}
-	return Translation{Files: files, Helpers: helpers, Overflows: overflows, Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
+	return Translation{Files: files, Helpers: helpers, Overflows: slices.ContainsFunc(pkgs, calculates), Panics: slices.ContainsFunc(pkgs, dividesOrIndexes), Random: random, GoInput: goInput, GoNotice: notice, LeftOut: inOrder(leftOut)}
 }
 
 func (e *writer) modules(first *File, names []string, helpers map[string]string) {
@@ -255,13 +255,13 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 	first.imports = append(first.imports, imports...)
 }
 
-func finish(files []File) bool {
-	p := &program{}
+func finish(files []File) {
+	items := make([][]*node, len(files))
 	ends := make([]string, len(files))
 	for i, f := range files {
 		list, end := parse(f.Rust)
-		p.files = append(p.files, settled(tidied(withoutSpareLabels(withoutLabeledBodies(list)))))
-		f.collectNames(p.files[i])
+		items[i] = list
+		f.collectNames(list)
 		ends[i] = end
 	}
 	for i, f := range files {
@@ -269,7 +269,7 @@ func finish(files []File) bool {
 			var used []string
 			for _, key := range f.helperItems {
 				for k, source := range files {
-					if source.Package == f.Package && !f.taken[key] && names(p.files[k], key) {
+					if source.Package == f.Package && !f.taken[key] && names(items[k], key) {
 						used = append(used, key)
 						break
 					}
@@ -294,28 +294,18 @@ func finish(files []File) bool {
 		if i > 0 && files[i].Package == files[i-1].Package {
 			files[i].helperModule, files[i].helperItems = files[i-1].helperModule, files[i-1].helperItems
 		}
-		files[i].writePaths(p.files[i])
-		top, end := parse(head.String())
-		if len(p.files[i]) > 0 {
-			p.files[i][0].space = end + p.files[i][0].space
-		}
-		p.files[i] = append(top, p.files[i]...)
+		files[i].writePaths(items[i])
+		write(&head, items[i])
+		files[i].Rust = f.header + f.start + unmarked(head.String()) + ends[i]
 	}
-	for i := range files {
-		f := files[i]
-		var b strings.Builder
-		write(&b, p.files[i])
-		files[i].Rust = f.start + unmarked(b.String()) + ends[i]
-		files[i].Rust = f.header + files[i].Rust
-	}
-	return p.calculates()
 }
 
 type writer struct {
-	leading    leading
-	logPrefix  string
-	leaves     map[*ast.ReturnStmt]string
-	dimensions map[types.Object]bool
+	changedBindings map[types.Object]bool
+	leading         leading
+	logPrefix       string
+	leaves          map[*ast.ReturnStmt]string
+	dimensions      map[types.Object]bool
 	counting
 	visible  map[types.Object]bool
 	onlyRead map[*types.Var]bool
@@ -545,6 +535,7 @@ func (e *writer) declaration(decl ast.Decl) string {
 		e.fn = e.Funcs[d]
 		e.reserveNames(d)
 		e.countLoops(d.Body)
+		e.planBindings(d.Body)
 		out.WriteString(rules.DocMark(d.Pos()) + e.function(d) + rules.TrailingMark(d.Pos(), d.End()) + "\n")
 		e.fn = nil
 	case *ast.GenDecl:
@@ -718,7 +709,7 @@ func (e *writer) function(d *ast.FuncDecl) string {
 			results = append(results, e.held(v))
 		}
 		if v.Name() != "" && v.Name() != "_" {
-			locals = append(locals, "let mut "+e.name(v)+": "+e.held(v)+" = "+e.zero(v.Type())+";\n")
+			locals = append(locals, "let "+e.changeable(v)+e.name(v)+": "+e.held(v)+" = "+e.zero(v.Type())+";\n")
 		}
 	}
 	head := prefix + "fn " + e.name(e.TypesInfo.Defs[d.Name]) + e.bounds(sig.TypeParams()) + "(" + strings.Join(args, ", ") + ")"

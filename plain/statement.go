@@ -68,7 +68,7 @@ func (e *writer) statements(list []ast.Stmt) string {
 				if network(read.value.Type()) {
 					success = "Some"
 				}
-				bind := "let " + success + "(mut " + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				bind := "let " + success + "(" + e.changeable(read.value) + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
 				continue
@@ -178,6 +178,38 @@ func (e *writer) insertAbsent(lookup *ast.IndexExpr, body *ast.BlockStmt) string
 	return rules.CommentMark(insert.Pos()) + entry + ".or_insert(" + e.value(insert.Rhs[0]) + ");\n" + rules.TrailingMark(insert.Pos(), insert.End()) + rules.CommentMark(body.Rbrace)
 }
 
+func (e *writer) countedJumps(loop *ast.ForStmt) {
+	t := e.Targets[loop]
+	if t == nil || t.BodyLabel == "" {
+		return
+	}
+	label := ""
+	for n := range ast.Preorder(loop.Body) {
+		b, ok := n.(*ast.BranchStmt)
+		if !ok || b.Tok != token.CONTINUE || e.Branches[b].Target != loop {
+			continue
+		}
+		for parent := e.parents[b]; parent != loop; parent = e.parents[parent] {
+			switch parent.(type) {
+			case *ast.RangeStmt, *ast.ForStmt, *ast.SwitchStmt:
+				if b.Label == nil {
+					return
+				}
+				label = strings.TrimSuffix(t.BodyLabel, "_body")
+			}
+		}
+	}
+	if label != "" {
+		t.Label = label
+	}
+	t.BodyLabel = ""
+	for b, branch := range e.Branches {
+		if b.Tok == token.CONTINUE && branch.Target == loop {
+			branch.Keyword, branch.Label = "continue", label
+		}
+	}
+}
+
 func (e *writer) target(s ast.Stmt) facts.Target {
 	if t := e.Targets[s]; t != nil {
 		return *t
@@ -257,15 +289,15 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if e.results.functions[e.fn.Sig] {
 			if e.TypesInfo.Types[v.Results[1]].IsNil() {
-				return "return Ok(" + e.returned(v, v.Results[0], nil) + ");\n"
+				return e.give(v, "Ok("+e.returned(v, v.Results[0], nil)+")")
 			}
 			c := v.Results[1].(*ast.CallExpr)
-			return "return Err(" + e.newCause(c) + ");\n"
+			return e.give(v, "Err("+e.newCause(c)+")")
 		}
 		if len(v.Results) == 1 {
 			x := v.Results[0]
 			if pointer := e.handsBack(x); pointer != "" {
-				return "return " + pointer + ";\n"
+				return e.give(v, pointer)
 			}
 		}
 		if len(v.Results) > 0 && borrowedList(e.typ(v.Results[0])) != nil {
@@ -273,11 +305,11 @@ func (e *writer) stmt(s ast.Stmt) string {
 			for _, x := range v.Results {
 				lists = append(lists, e.expr(x))
 			}
-			return "return " + tuple(lists) + ";\n"
+			return e.give(v, tuple(lists))
 		}
 		if d, ok := e.fn.Node.(*ast.FuncDecl); ok {
 			if fn, ok := e.TypesInfo.Defs[d.Name].(*types.Func); ok && e.fixed[fn] {
-				return "return " + e.expr(v.Results[0]) + ";\n"
+				return e.give(v, e.expr(v.Results[0]))
 			}
 		}
 		values := e.returnedValues(v)
@@ -291,9 +323,9 @@ func (e *writer) stmt(s ast.Stmt) string {
 			}
 		}
 		if len(values) == 0 {
-			return "return;\n"
+			return e.give(v, "")
 		}
-		return "return " + tuple(values) + ";\n"
+		return e.give(v, tuple(values))
 	case *ast.BlockStmt:
 		return "{\n" + e.body(v) + "}\n"
 	case *ast.IfStmt:
@@ -305,7 +337,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		}
 		if value := e.ifs[v]; value != nil {
 			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
-			code := "if let Ok(mut " + e.name(value) + ") = " + read
+			code := "if let Ok(" + e.changeable(value) + e.name(value) + ") = " + read
 			_, rest := tests(v.Cond)
 			for _, test := range rest {
 				code += " && " + e.expr(test)
@@ -395,6 +427,47 @@ func (e *writer) stmt(s ast.Stmt) string {
 		return e.cases(v)
 	}
 	panic(fmt.Sprintf("plain: unchecked statement %T", s))
+}
+
+func (e *writer) give(r *ast.ReturnStmt, value string) string {
+	if e.endsFunction(r) {
+		return value + "\n"
+	}
+	if value == "" {
+		return "return;\n"
+	}
+	return "return " + value + ";\n"
+}
+
+func (e *writer) endsFunction(s ast.Stmt) bool {
+	for {
+		switch p := e.parents[s].(type) {
+		case *ast.BlockStmt:
+			if p.List[len(p.List)-1] != s {
+				return false
+			}
+			s = p
+		case *ast.FuncDecl:
+			return p.Body == s
+		case *ast.IfStmt:
+			if p.Else == nil || p.Init == s {
+				return false
+			}
+			s = p
+		case *ast.CaseClause:
+			if p.Body[len(p.Body)-1] != s {
+				return false
+			}
+			block := e.parents[p].(*ast.BlockStmt)
+			sw, ok := e.parents[block].(*ast.SwitchStmt)
+			if !ok || e.target(sw).Label != "" {
+				return false
+			}
+			s = sw
+		default:
+			return false
+		}
+	}
 }
 
 func (e *writer) counter(x ast.Expr) string {
@@ -511,7 +584,7 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			}
 			if !e.needsClone(typ) {
 				if e.changesPart(v.Body, e.object(x)) {
-					initial += "let " + surelyMut + name + " = *" + name + ";\n"
+					initial += "let mut " + name + " = *" + name + ";\n"
 					return name
 				}
 				return "&" + name

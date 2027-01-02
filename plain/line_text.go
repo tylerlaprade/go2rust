@@ -279,7 +279,7 @@ func (e *writer) bindLine(left, right []ast.Expr) string {
 	default:
 		value = e.asBytes(right[0], asSlice)
 	}
-	return "let mut " + e.name(v) + " = " + value + ";\n"
+	return "let " + e.changeable(v) + e.name(v) + " = " + value + ";\n"
 }
 
 func (e *writer) madeLine(x ast.Expr) bool {
@@ -352,7 +352,7 @@ func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 			values[i] = e.ownLine(x)
 		}
 	}
-	return "return " + tuple(values) + ";\n"
+	return e.give(r, tuple(values))
 }
 
 func (e *writer) lastLine(x ast.Expr) string {

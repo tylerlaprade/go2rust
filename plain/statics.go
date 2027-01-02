@@ -185,13 +185,6 @@ func (j *judge) startsLate(t types.Type) bool {
 	return !plainText(t) && j.needsClone(t)
 }
 
-func withoutParens(s string) string {
-	if list, _ := parse(s); len(list) == 1 && list[0].text == "(" {
-		return strings.TrimSuffix(strings.TrimPrefix(s, "("), ")")
-	}
-	return s
-}
-
 func (e *writer) startsStatic(x ast.Expr) bool {
 	for n := e.parents[x]; n != nil; n = e.parents[n] {
 		switch v := n.(type) {
@@ -224,9 +217,9 @@ func (e *writer) staticItems(v *ast.ValueSpec) string {
 		start := `""`
 		switch {
 		case e.startUp.worked[obj]:
-			start = withoutParens(e.value(v.Values[i]))
+			start = e.value(v.Values[i])
 		case len(v.Values) != 0:
-			start = withoutParens(e.expr(v.Values[i]))
+			start = e.expr(v.Values[i])
 		case !plainText(obj.Type()):
 			start = e.zero(obj.Type())
 		}

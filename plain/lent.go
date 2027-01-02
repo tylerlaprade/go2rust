@@ -219,19 +219,50 @@ func (e *writer) reference(v *types.Var) string {
 	return "&"
 }
 
-func (e *writer) changeable(v types.Object) string {
-	for n := range ast.Preorder(e.fn.Node) {
-		c, ok := n.(*ast.CallExpr)
-		if !ok {
-			continue
+func (e *writer) planBindings(body *ast.BlockStmt) {
+	e.changedBindings = map[types.Object]bool{}
+	mark := func(x ast.Expr) {
+		if id, ok := ast.Unparen(x).(*ast.Ident); ok && e.TypesInfo.Defs[id] != nil {
+			v, _ := e.TypesInfo.Defs[id].(*types.Var)
+			if from := e.cursors[v]; from != nil && e.mutable[v] && !e.borrowing[from] {
+				e.changedBindings[from] = true
+			}
+			return
 		}
-		for _, place := range e.changedPlaces(c) {
-			if root, _ := e.rootOf(place); root == v {
-				return surelyMut
+		root, _ := e.rootOf(x)
+		if root == nil || e.shared(root) || e.throughCell(x) {
+			return
+		}
+		if _, indirect := root.Type().Underlying().(*types.Pointer); indirect && root != e.object(x) && !e.lentPointer(root.Type()) {
+			return
+		}
+		if at, ok := x.(*ast.IndexExpr); ok && e.view(at.X) {
+			return
+		}
+		if !e.sharedPointer(root.Type()) || root == e.object(x) {
+			e.changedBindings[root] = true
+		}
+	}
+	for n := range ast.Preorder(body) {
+		for _, place := range e.changes(n) {
+			mark(place)
+		}
+		if c, ok := n.(*ast.CallExpr); ok && slices.Contains(writesText, e.functionName(c)) {
+			mark(c.Fun.(*ast.SelectorExpr).X)
+		}
+		if s, ok := n.(ast.Stmt); ok {
+			if k := e.lookups[s]; k != nil && (k.kind == added || e.mutable[k.item]) {
+				mark(k.owner())
 			}
 		}
 	}
-	return "mut "
+}
+
+func (e *writer) changeable(v types.Object) string {
+	if e.changedBindings[v] || e.keepsError[v] || e.lineReaders[v] || e.generators[v] || e.writers[v] != nil {
+		return "mut "
+	}
+	return ""
 }
 
 func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {

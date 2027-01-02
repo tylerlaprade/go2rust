@@ -26,6 +26,7 @@ func TestAMapOwnsItsRecords(t *testing.T) {
 		`func main() { all := stock(); all["b"] = &item{"b", 2}; fmt.Println(len(all)) }`:                                                                                                                     `all.insert("b".to_string(), Item { name: "b".to_string(), count: 2 });`,
 		`func use(s *shelf) { at := s; for _, k := range []string{"a"} { next, ok := at.below[k]; if !ok { break }; at = next }; fmt.Println(at.count); s.count++ }; func main() { s := newShelf(); use(s) }`: `let mut at = &*s;`,
 		`func use(s *shelf) { at := s; for _, k := range []string{"a"} { next, ok := at.below[k]; if !ok { break }; at = next }; at.count++; fmt.Println(s.count) }; func main() { s := newShelf(); use(s) }`: `let mut at = &mut *s;`,
+		`func main() { s := newShelf(); at := s; for _, k := range []string{"a"} { next := at.below[k]; if next == nil { break }; next.count++; at = next }; fmt.Println(at.count); fmt.Println(s.count) }`:   `let mut s = new_shelf(); let mut at = &mut s;`,
 		`func use(s *shelf) { s.below["a"] = newShelf() }; func main() { s := newShelf(); use(s); fmt.Println(len(s.below)) }`:                                                                                `impl Drop for Shelf { fn drop(&mut self) { let mut rest: Vec<Shelf> = self.below.drain().map(|(_, shelf)| shelf).collect(); while let Some(mut shelf) = rest.pop() { rest.extend(shelf.below.drain().map(|(_, shelf)| shelf));`,
 	} {
 		out := Emit(checked(t, ownedRecords+program))

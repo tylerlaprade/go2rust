@@ -99,7 +99,7 @@ func (j *judge) belowTheProgram(path ast.Expr) bool {
 }
 
 func (e *writer) isMissing(c *ast.CallExpr) string {
-	return "(" + e.expr(c.Args[0]) + ".kind() == " + e.library("io") + "::ErrorKind::NotFound)"
+	return e.grouped(c, token.EQL, e.expr(c.Args[0])+".kind() == "+e.library("io")+"::ErrorKind::NotFound")
 }
 
 func (e *writer) askAboutFile(c *ast.CallExpr) string {
@@ -110,7 +110,7 @@ func (e *writer) askAboutFile(c *ast.CallExpr) string {
 }
 
 func (e *writer) fileSize(c *ast.CallExpr) string {
-	return "(" + e.expr(c.Fun.(*ast.SelectorExpr).X) + ".len() as i64)"
+	return e.grouped(c, token.TYPE, e.expr(c.Fun.(*ast.SelectorExpr).X)+".len() as i64")
 }
 
 func (e *writer) isFolder(c *ast.CallExpr) string {

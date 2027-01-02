@@ -478,7 +478,7 @@ func (e *writer) compareWords(v *ast.BinaryExpr) string {
 	if !one && !two {
 		return ""
 	}
-	return "(" + left + " " + v.Op.String() + " " + right + ")"
+	return e.grouped(v, v.Op, left+" "+v.Op.String()+" "+right)
 }
 
 func (e *writer) receiver(v *types.Var) string {
@@ -524,7 +524,7 @@ func (e *writer) compareFailures(v *ast.BinaryExpr) string {
 		}
 		return s
 	}
-	return "(" + side(v.X) + " " + v.Op.String() + " " + side(v.Y) + ")"
+	return e.grouped(v, v.Op, side(v.X)+" "+v.Op.String()+" "+side(v.Y))
 }
 
 func (e *writer) describeOnly(x ast.Expr) string {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
-	"strings"
 )
 
 type form int
@@ -160,13 +159,6 @@ func (e *writer) certain(x ast.Expr, text string) string {
 func (e *writer) bare(x ast.Expr) string {
 	if h := e.holding(x); h.form == guarded || h.form == reference && !e.sharedPointer(e.typ(x)) {
 		return "*" + e.expr(x)
-	}
-	return e.expr(x)
-}
-
-func (e *writer) level(x ast.Expr) string {
-	if text := e.bare(x); strings.HasPrefix(text, "*") {
-		return "(" + text + ")"
 	}
 	return e.expr(x)
 }

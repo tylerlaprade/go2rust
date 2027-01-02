@@ -107,7 +107,7 @@ func (e *writer) exit(c *ast.CallExpr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		n, _ := constant.Int64Val(constant.ToInt(k))
 		if n == int64(int32(n)) && e.keepsAName(x) {
-			return e.library("process") + "::exit(" + e.converted(e.expr(x), types.Typ[types.Int], types.Typ[types.Int32]) + ")"
+			return e.library("process") + "::exit(" + e.expr(x) + " as i32" + ")"
 		}
 		return e.library("process") + "::exit(" + strconv.FormatInt(int64(int32(n)), 10) + ")"
 	}

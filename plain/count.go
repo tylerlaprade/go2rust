@@ -47,6 +47,7 @@ func (e *writer) countLoops(body *ast.BlockStmt) {
 					}
 				}
 				e.ranges[v] = counter
+				e.countedJumps(v)
 				if types.Identical(counter.Type(), types.Typ[types.Int]) && e.positiveBound(v.Init.(*ast.AssignStmt).Rhs[0]) {
 					e.unsigned[counter] = true
 				}
@@ -213,7 +214,11 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	if target.BodyLabel != "" {
 		body = e.label(target.BodyLabel) + "{\n" + body + "}\n"
 	}
-	return e.label(target.Label) + "for " + e.name(obj) + " in " + over + " {\n" + body + "}\n"
+	name := "_"
+	if e.judge.mentions(loop.Body, obj) != 0 {
+		name = e.name(obj)
+	}
+	return e.label(target.Label) + "for " + name + " in " + over + " {\n" + body + "}\n"
 }
 
 func (e *writer) lengthOf(x ast.Expr) string {

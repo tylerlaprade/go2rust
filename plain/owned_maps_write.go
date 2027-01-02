@@ -350,7 +350,7 @@ func (e *writer) branching(name string, t types.Type) string {
 	for _, more := range own[1:] {
 		code += "rest.extend(" + more + ");\n"
 	}
-	code += "while let Some(" + surelyMut + next + ") = rest.pop() {\n"
+	code += "while let Some(mut " + next + ") = rest.pop() {\n"
 	for _, more := range its {
 		code += "rest.extend(" + more + ");\n"
 	}

@@ -98,3 +98,42 @@ var mark = regexp.MustCompile(`/\*\x01\w+(:\w+)?\*/`)
 func onOneLine(rust string) string {
 	return strings.Join(strings.Fields(mark.ReplaceAllString(rust, " ")), " ")
 }
+
+func TestKeepsTheBindingBeforeTheResult(t *testing.T) {
+	rust := translated(t, `func f(n int)int{x:=n*2;return x};func main(){fmt.Println(f(3))}`)
+	if !strings.Contains(rust, "let x") || strings.Contains(rust, "return ") || !strings.Contains(rust, "\nx\n") {
+		t.Error(rust)
+	}
+}
+
+func TestResultsAtTheEndOfBranches(t *testing.T) {
+	rust := translated(t, `func f(a int) int {if a==0{return 5};if a>2{return a}else{switch a{case 1:return 7;default:return 8}}};func main(){fmt.Println(f(2))}`)
+	if strings.Count(rust, "return ") != 1 || !strings.Contains(rust, "return 5;") {
+		t.Error(rust)
+	}
+}
+
+func TestDivisionByAnExpression(t *testing.T) {
+	rust := translated(t, `func main() { var x, a, b uint = 10, 0, 2; x /= a ^ b; x %= a ^ b; fmt.Println(x) }`)
+	for _, want := range []string{"x = x / (a ^ b);", "x = x % (a ^ b);"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %s in %s", want, rust)
+		}
+	}
+}
+
+func TestCastBeforeAComparison(t *testing.T) {
+	rust := translated(t, `func f(a int,b int32)bool{return a+int(b)<a};func main(){fmt.Println(f(2,-1))}`)
+	if !strings.Contains(rust, "a + (b as isize) < a") {
+		t.Error(rust)
+	}
+}
+
+func TestGroupsTypedOperands(t *testing.T) {
+	rust := translated(t, `func f(a,b,c int)int{for i:=0;i<c;i++{if a+b*c<c && (a==b || b==c){continue};a-=b-c};return (a+b)*c};func main(){fmt.Println(f(1,2,3))}`)
+	for _, want := range []string{"for _ in", "if a + b * c < c && (a == b || b == c)", "continue;", "(a + b) * c"} {
+		if !strings.Contains(rust, want) {
+			t.Errorf("missing %s in %s", want, rust)
+		}
+	}
+}

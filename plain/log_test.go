@@ -21,6 +21,7 @@ func TestLogWithoutTheTime(t *testing.T) {
 		`log.Print("{open}")`:                 `log("{open}");`,
 		`log.Print(n,n,"a",n)`:                `log(&format!("{n} {n}a{n}"));`,
 		`log.Print(s)`:                        `log_message(&s);`,
+		`log.Print(s+"!");log.Print(s)`:       `log_message(&(s.clone() + "!"));`,
 		`log.Print("a",s)`:                    `log_message(&format!("a{s}"));`,
 		`log.Print(last)`:                     `log_message(LAST);`,
 		`log.Printf("at %d\n",n)`:             `log(&format!("at {n}"));`,

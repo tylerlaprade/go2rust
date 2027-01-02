@@ -30,3 +30,30 @@ func dividesOrIndexes(p *packages.Package) bool {
 	}
 	return false
 }
+
+func calculates(p *packages.Package) bool {
+	integer := func(x ast.Expr) bool { return is(p.TypesInfo.TypeOf(x), types.IsInteger) }
+	for _, file := range p.Syntax {
+		for n := range ast.Preorder(file) {
+			switch n := n.(type) {
+			case *ast.BinaryExpr:
+				if (n.Op == token.ADD || n.Op == token.SUB || n.Op == token.MUL) && integer(n) {
+					return true
+				}
+			case *ast.UnaryExpr:
+				if n.Op == token.SUB && p.TypesInfo.Types[n].Value == nil && integer(n) {
+					return true
+				}
+			case *ast.AssignStmt:
+				if (n.Tok == token.ADD_ASSIGN || n.Tok == token.SUB_ASSIGN || n.Tok == token.MUL_ASSIGN) && integer(n.Lhs[0]) {
+					return true
+				}
+			case *ast.IncDecStmt:
+				if integer(n.X) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}

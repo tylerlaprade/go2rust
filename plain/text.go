@@ -24,7 +24,7 @@ func (e *writer) sum(x *ast.BinaryExpr) string {
 		left = add.X
 	}
 	var result strings.Builder
-	result.WriteByte('(')
+
 	if e.mayMove(left, x) {
 		result.WriteString(e.expr(left))
 	} else {
@@ -34,8 +34,7 @@ func (e *writer) sum(x *ast.BinaryExpr) string {
 		result.WriteString(" + ")
 		result.WriteString(e.ref(term))
 	}
-	result.WriteByte(')')
-	return result.String()
+	return e.grouped(x, token.ADD, result.String())
 }
 
 func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {

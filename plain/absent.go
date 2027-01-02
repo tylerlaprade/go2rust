@@ -426,7 +426,7 @@ func (e *writer) provenChain(v *ast.BinaryExpr) string {
 	if !slices.ContainsFunc(all, func(x ast.Expr) bool { return e.chains[x] != nil }) {
 		return ""
 	}
-	return "(" + e.chainFrom(all, v.Op) + ")"
+	return e.grouped(v, v.Op, e.chainFrom(all, v.Op))
 }
 
 func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
@@ -566,7 +566,7 @@ func (e *writer) comparePointers(v *ast.BinaryExpr) string {
 	if !e.optional(v.X) && !e.optional(v.Y) {
 		return not + "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")"
 	}
-	return "(" + e.pointerOf(v.X) + " " + v.Op.String() + " " + e.pointerOf(v.Y) + ")"
+	return e.grouped(v, v.Op, e.pointerOf(v.X)+" "+v.Op.String()+" "+e.pointerOf(v.Y))
 }
 
 func (e *writer) held(v *types.Var) string {
@@ -621,7 +621,7 @@ func (e *writer) unlinking(name string, t types.Type) string {
 	var own, its []string
 	for _, f := range links {
 		if !e.cells[f] {
-			change = surelyMut
+			change = "mut "
 		}
 		own = append(own, "self."+e.name(f)+".take()")
 		its = append(its, next+"."+e.name(f)+".take()")

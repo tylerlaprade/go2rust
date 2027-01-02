@@ -25,3 +25,19 @@ func Pair(n int)([]int, []int){
 	})
 	plainProgramsMatchGo(t, map[string]string{"pair": src}, "dev")
 }
+
+func TestPlainReturnedPairs(t *testing.T) {
+	const pair = "func pair()([]int,[]int){var a []int; b:=[]int{1}; return a,b}\n"
+	for name, body := range map[string]string{
+		"reverse": `func f()([]int,[]int){a,b:=pair();return b,a}
+func main(){x,_:=f();println(len(x))}`,
+		"call": `func size(b []int)int{println("called");return len(b)}
+func f()(int,int){a,b:=pair();return len(a),size(b)}
+func main(){x,y:=f();println(x,y)}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			src := writeModule(t, map[string]string{"go.mod": "module example.org/" + name + "\n\ngo 1.27\n", "main.go": "package main\n" + pair + body})
+			plainProgramsMatchGo(t, map[string]string{name: src}, "dev")
+		})
+	}
+}

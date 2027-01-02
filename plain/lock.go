@@ -487,7 +487,7 @@ func (e *writer) takeLock(at *lockTaken) string {
 	case at.whole:
 		taken = "&mut *" + taken
 	case at.changed:
-		change = surelyMut
+		change = "mut "
 	}
 	return "let " + change + e.lockName(at) + " = " + taken
 }

@@ -503,28 +503,28 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	last := ast.Unparen(r.Results[len(r.Results)-1])
 	switch {
 	case e.boxed(last):
-		return "return " + e.expr(last) + ";\n"
+		return e.give(r, e.expr(last))
 	case e.TypesInfo.Types[last].IsNil() && len(r.Results) == 1:
-		return "return Ok(());\n"
+		return e.give(r, "Ok(())")
 	case e.TypesInfo.Types[last].IsNil():
 		if e.byteResults[e.fn.Sig.Results().At(0)] {
-			return "return Ok(" + e.lastLine(r.Results[0]) + ");\n"
+			return e.give(r, "Ok("+e.lastLine(r.Results[0])+")")
 		}
-		return "return Ok(" + e.returned(r, r.Results[0], nil) + ");\n"
+		return e.give(r, "Ok("+e.returned(r, r.Results[0], nil)+")")
 	}
 	if e.singleError(e.typ(last)) {
-		return "return Err(" + e.plainValue(last) + ");\n"
+		return e.give(r, "Err("+e.plainValue(last)+")")
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
 		if e.boxes.atOnce[c] {
-			return e.failing(c) + "?;\nreturn Ok(());\n"
+			return e.failing(c) + "?;\n" + e.give(r, "Ok(())")
 		}
-		return "return Err(" + e.boxedText(c) + ".into());\n"
+		return e.give(r, "Err("+e.boxedText(c)+".into())")
 	}
 	if e.boxes.library[e.object(last)] {
-		return e.passedError(last)
+		return e.passedError(r, last)
 	}
-	return "return Err(" + e.expr(last) + ");\n"
+	return e.give(r, "Err("+e.expr(last)+")")
 }
 
 func (e *writer) ownText(x ast.Expr) bool {
@@ -562,7 +562,7 @@ func (e *writer) boxCheck(c boxCheck) string {
 		err = e.name(c.err)
 	}
 	if c.kept {
-		value = "mut " + e.name(c.value)
+		value = e.changeable(c.value) + e.name(c.value)
 		e.ownedBytes[c.value] = e.byteText[c.value]
 	} else if c.call != nil && e.callee(c.call).Signature().Results().Len() == 1 {
 		value = "()"

@@ -1,57 +1,12 @@
 package plain
 
 import (
-	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
-
-var number = regexp.MustCompile(`^([0-9]+)([iu])(8|16|32|64|size)$`)
-
-type program struct {
-	files [][]*node
-}
-
-func somewhere(at func(list []*node, i int) bool) func(*program) bool {
-	var within func(list []*node) bool
-	within = func(list []*node) bool {
-		for i, n := range list {
-			if at(list, i) || within(n.kids) {
-				return true
-			}
-		}
-		return false
-	}
-	return func(p *program) bool { return slices.ContainsFunc(p.files, within) }
-}
-
-func rangeLoop(list []*node, i int) bool {
-	return list[i].text == "for" && slices.ContainsFunc(list[i:blockIn(list, i)], func(n *node) bool { return n.text == "in" })
-}
 
 func isComparison(text string) bool {
 	return slices.Contains([]string{"==", "!=", "<", "<=", ">", ">="}, text)
-}
-
-func joinsTwo(list []*node, i int) bool {
-	return i > 0 && i+1 < len(list) && (isOperand(list[i-1]) || isGroup(list[i-1]))
-}
-
-func (p *program) calculates() bool {
-	return somewhere(func(list []*node, i int) bool {
-		switch text := list[i].text; text {
-		case "+", "+=":
-			return !matches(list[i+1:], "&") && !isText(list[i+1].text)
-		case "-=", "*=":
-			return true
-		case "*":
-			return joinsTwo(list, i)
-		case "-":
-			return joinsTwo(list, i) || !unicode.IsDigit(firstLetter(list[i+1].text))
-		}
-		return false
-	})(p)
 }
 
 func firstLetter(name string) rune {

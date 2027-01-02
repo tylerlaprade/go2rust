@@ -41,7 +41,7 @@ type step struct { number int; before *step }
 func find(n int) *step { if n > 0 { return &step{number: n} }; return nil }
 `
 	for source, wants := range map[string][]string{
-		`func main() { s := find(1); fmt.Println(s == nil, s.number) }`:                                                                                                                   {"before: Option<Rc<Step>>", "-> Option<Rc<Step>>", "return Some(Rc::new(Step {", "before: None", " None\n", "s.is_none()", "s.as_ref().unwrap().number"},
+		`func main() { s := find(1); fmt.Println(s == nil, s.number) }`:                                                                                                                   {"before: Option<Rc<Step>>", "-> Option<Rc<Step>>", "return Some(Rc::new(Step {", "before: None", "\nNone\n", "s.is_none()", "s.as_ref().unwrap().number"},
 		`func main() { if s := find(1); s != nil { fmt.Println(s.number) } }`:                                                                                                             {"if let Some(s) = find(1) {", "s.number"},
 		`func main() { s := find(1); if s != nil && s.number > 0 { fmt.Println(s.number) } }`:                                                                                             {"if let Some(s) = &s && s.number > 0"},
 		`func depth(s *step) int { n := 0; for s != nil { n++; s = s.before }; return n }; func main() { fmt.Println(depth(find(1)), depth(nil)) }`:                                       {"while let Some(step) = &s {", "s = step.before.clone()", "depth(None)"},

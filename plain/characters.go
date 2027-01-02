@@ -55,7 +55,7 @@ func (e *writer) characterAs(x *ast.BasicLit, to types.Type) string {
 		}
 		return fmt.Sprintf(`b'\x%02x'`, r)
 	}
-	return "(" + characterText(r) + " as " + rules.BasicType(t) + ")"
+	return e.grouped(x, token.TYPE, characterText(r)+" as "+rules.BasicType(t))
 }
 
 func (e *writer) besideACharacter(x ast.Expr) bool {
