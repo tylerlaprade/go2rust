@@ -129,7 +129,7 @@ func (p *constantParts) operation(x *ast.BinaryExpr, t types.Type) (rustExpr, bo
 
 func numberExpr(s string, v constant.Value) rustExpr {
 	if (v.Kind() == constant.Int || v.Kind() == constant.Float) && constant.Sign(v) < 0 {
-		return rustExpr{op: token.NOT, code: s}
+		return rustExpr{op: token.NOT, code: s, negative: true}
 	}
 	return atom(s)
 }

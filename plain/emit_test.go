@@ -137,3 +137,10 @@ func TestGroupsTypedOperands(t *testing.T) {
 		}
 	}
 }
+
+func TestDoubleNegationKeepsItsOperandsApart(t *testing.T) {
+	rust := translated(t, `func f(n int)int{return - -n};func main(){fmt.Println(f(3))}`)
+	if !strings.Contains(rust, "-(-n)") {
+		t.Error(rust)
+	}
+}

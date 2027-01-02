@@ -48,6 +48,7 @@ type rustExpr struct {
 	code       string
 	op         token.Token
 	endsInCast bool
+	negative   bool
 	record     bool
 	lazy       string
 }
@@ -85,7 +86,10 @@ func (x rustExpr) prefixOperand() string { return x.operand(token.NOT, true).cod
 
 func (x rustExpr) prefix(op string) rustExpr {
 	part := x.operand(token.NOT, true)
-	return rustExpr{code: op + part.code, op: token.NOT, endsInCast: part.endsInCast, record: part.record}
+	if op == "-" && part.negative {
+		part = atom("(" + part.code + ")")
+	}
+	return rustExpr{code: op + part.code, op: token.NOT, negative: op == "-", endsInCast: part.endsInCast, record: part.record}
 }
 
 func (x rustExpr) cast(t string) rustExpr {
