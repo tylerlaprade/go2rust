@@ -93,7 +93,7 @@ func (e *writer) readInput(c *ast.CallExpr) string {
 	if part.Low != nil {
 		at = e.index(part.Low)
 	}
-	return "read_byte(&mut " + e.expr(part.X) + "[" + at + "])"
+	return "read_byte(" + e.expr(part.X).at(at).prefix("&mut ").code + ")"
 }
 
 const readByte = `

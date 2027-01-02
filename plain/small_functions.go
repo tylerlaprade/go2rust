@@ -41,7 +41,7 @@ func (j *judge) parsesInt(c *ast.CallExpr) {
 
 func (e *writer) parseSized(c *ast.CallExpr) string {
 	size, _ := e.fixedCount(c.Args[2])
-	return e.expr(c.Args[0]) + ".parse::<" + sizedInts[size]
+	return e.expr(c.Args[0]).postfix() + ".parse::<" + sizedInts[size]
 }
 
 func (j *judge) fixedCount(x ast.Expr) (int64, bool) {
@@ -80,22 +80,22 @@ func (j *judge) changesText(c *ast.CallExpr) {
 func (e *writer) repeat(c *ast.CallExpr) string {
 	count := e.index(c.Args[1])
 	if !e.positiveBound(c.Args[1]) {
-		count = "usize::try_from(" + e.expr(c.Args[1]) + ").unwrap()"
+		count = "usize::try_from(" + e.expr(c.Args[1]).code + ").unwrap()"
 	}
-	return e.expr(c.Args[0]) + ".repeat(" + count + ")"
+	return e.expr(c.Args[0]).method("repeat", count).code
 }
 
 func (e *writer) replace(c *ast.CallExpr) string {
-	method, limit := ".replace(", ""
+	method, limit := "replace", ""
 	if len(c.Args) == 4 {
 		if most, _ := e.fixedCount(c.Args[3]); most >= 0 {
-			method, limit = ".replacen(", ", "+strconv.FormatInt(most, 10)
+			method, limit = "replacen", ", "+strconv.FormatInt(most, 10)
 		}
 	}
-	return e.expr(c.Args[0]) + method + e.ref(c.Args[1]) + ", " + e.ref(c.Args[2]) + limit + ")"
+	return e.expr(c.Args[0]).method(method, e.ref(c.Args[1]), e.ref(c.Args[2])+limit).code
 }
 
-func cutEnd(method string) libraryRule {
+func cutEnd(method string) callRule {
 	return func(e *writer, c *ast.CallExpr) string {
 		return predicate(method)(e, c) + ".unwrap_or(" + e.ref(c.Args[0]) + ")"
 	}

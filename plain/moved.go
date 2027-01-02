@@ -16,9 +16,9 @@ func (e *writer) returnedValues(r *ast.ReturnStmt) []string {
 
 func (e *writer) returned(r *ast.ReturnStmt, x ast.Expr, later []ast.Expr) string {
 	if e.ownText(x) && len(later) == 0 || e.leavesWith(r, x, later) {
-		return e.wrapped(x, e.expr(x))
+		return e.wrapped(x, e.expr(x).code)
 	}
-	return e.value(x)
+	return e.value(x).code
 }
 
 func (e *writer) leavesWith(r *ast.ReturnStmt, x ast.Expr, later []ast.Expr) bool {

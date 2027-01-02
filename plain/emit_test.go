@@ -124,7 +124,7 @@ func TestDivisionByAnExpression(t *testing.T) {
 
 func TestCastBeforeAComparison(t *testing.T) {
 	rust := translated(t, `func f(a int,b int32)bool{return a+int(b)<a};func main(){fmt.Println(f(2,-1))}`)
-	if !strings.Contains(rust, "a + (b as isize) < a") {
+	if !strings.Contains(rust, "(a + b as isize) < a") {
 		t.Error(rust)
 	}
 }

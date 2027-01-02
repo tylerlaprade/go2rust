@@ -187,7 +187,7 @@ func (j *judge) readerUse(id *ast.Ident) bool {
 
 func (e *writer) readFile(c *ast.CallExpr) string {
 	if e.isArgIndex(c.Args[0]) {
-		return e.library("fs") + "::read(" + e.expr(c.Args[0]) + ")"
+		return e.library("fs") + "::read(" + e.expr(c.Args[0]).code + ")"
 	}
 	return e.library("fs") + "::read(" + e.pathRef(c.Args[0]) + ")"
 }
@@ -202,9 +202,9 @@ func (e *writer) splitAfter(c *ast.CallExpr) string {
 	x := c.Args[0]
 	var data string
 	if e.rawConversion(x) {
-		data = "&" + e.expr(x.(*ast.CallExpr).Args[0])
+		data = e.expr(x.(*ast.CallExpr).Args[0]).prefix("&").code
 	} else {
-		data = e.expr(x) + ".as_bytes()"
+		data = e.expr(x).method("as_bytes").code
 	}
 	sep := constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value)
 	return "split_after(" + data + ", " + strconv.Itoa(int(sep[0])) + ")"

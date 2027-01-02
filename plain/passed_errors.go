@@ -70,7 +70,7 @@ func (e *writer) passesAlone(test *ast.IfStmt, err *types.Var) bool {
 }
 
 func (e *writer) passedError(r *ast.ReturnStmt, x ast.Expr) string {
-	text := e.expr(x)
+	text := e.expr(x).code
 	if e.scannersError(e.object(x)) {
 		text += ".as_str()"
 	}

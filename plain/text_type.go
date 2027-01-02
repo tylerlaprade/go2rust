@@ -427,28 +427,28 @@ func (e *writer) textLiteral(t types.Type, value string) string {
 
 func (e *writer) textConversion(c *ast.CallExpr) string {
 	to, from := e.typ(c), e.typ(c.Args[0])
-	if types.Identical(to, from) {
+	source, target := e.textOf(from), e.textOf(to)
+	if types.Identical(to, from) || source == nil && target == nil {
 		return ""
 	}
-	value := e.value(c.Args[0])
-	if text := e.textOf(from); text != nil {
-		value = e.expr(c.Args[0]) + ".0"
-		if text.built && !text.named {
-			value += ".clone()"
+	var value rustExpr
+	if source != nil {
+		value = e.expr(c.Args[0]).field("0")
+		if source.built && !source.named {
+			value = value.method("clone")
 		} else {
-			value += ".to_string()"
+			value = value.method("to_string")
 		}
+	} else {
+		value = e.value(c.Args[0])
 	}
-	if text := e.textOf(to); text != nil {
-		if text.named {
-			value += ".into()"
-		}
-		return e.rust(to) + "(" + value + ")"
+	if target == nil {
+		return value.code
 	}
-	if e.textOf(from) == nil {
-		return ""
+	if target.named {
+		value = value.method("into")
 	}
-	return value
+	return e.rust(to) + "(" + value.code + ")"
 }
 
 func (e *writer) wordsOf(x ast.Expr) (string, *textType) {
@@ -460,25 +460,25 @@ func (e *writer) wordsOf(x ast.Expr) (string, *textType) {
 	if text == nil {
 		return "", nil
 	}
-	return e.expr(c.Args[0]) + ".0", text
+	return e.expr(c.Args[0]).field("0").code, text
 }
 
-func (e *writer) compareWords(v *ast.BinaryExpr) string {
-	side := func(x ast.Expr) (string, bool) {
+func (e *writer) compareWords(v *ast.BinaryExpr) rustExpr {
+	side := func(x ast.Expr) (rustExpr, bool) {
 		if words, _ := e.wordsOf(x); words != "" {
-			return words, true
+			return atom(words), true
 		}
 		if form := e.holding(x).form; form == reference || form == guarded {
-			return "*" + e.expr(x), false
+			return e.expr(x).prefix("*"), false
 		}
 		return e.expr(x), false
 	}
 	left, one := side(v.X)
 	right, two := side(v.Y)
 	if !one && !two {
-		return ""
+		return rustExpr{}
 	}
-	return e.grouped(v, v.Op, left+" "+v.Op.String()+" "+right)
+	return left.combine(v.Op, right)
 }
 
 func (e *writer) receiver(v *types.Var) string {
@@ -505,30 +505,30 @@ func (e *writer) receiver(v *types.Var) string {
 	return e.changeable(v) + "self"
 }
 
-func (e *writer) compareFailures(v *ast.BinaryExpr) string {
+func (e *writer) compareFailures(v *ast.BinaryExpr) rustExpr {
 	if e.failure == nil || !failure(e.typ(v.X)) && !failure(e.typ(v.Y)) {
-		return ""
+		return rustExpr{}
 	}
 	borrows := e.holding(v.X).form == reference || e.holding(v.Y).form == reference
-	side := func(x ast.Expr) string {
+	side := func(x ast.Expr) rustExpr {
 		s := e.expr(x)
 		switch {
 		case e.holding(x).form == reference:
-			return "Some(" + s + ")"
+			return atom("Some(" + s.code + ")")
 		case !failure(e.typ(x)) && borrows:
-			return "Some(&" + s + ")"
+			return atom("Some(" + s.prefix("&").code + ")")
 		case !failure(e.typ(x)):
-			return "Some(" + e.plainValue(x) + ")"
+			return atom("Some(" + e.plainValue(x).code + ")")
 		case borrows:
-			return s + ".as_ref()"
+			return s.method("as_ref")
 		}
 		return s
 	}
-	return e.grouped(v, v.Op, side(v.X)+" "+v.Op.String()+" "+side(v.Y))
+	return side(v.X).combine(v.Op, side(v.Y))
 }
 
 func (e *writer) describeOnly(x ast.Expr) string {
-	s := e.expr(x)
+	s := e.expr(x).code
 	if !e.copies(e.failure) {
 		s += ".as_ref()"
 	}

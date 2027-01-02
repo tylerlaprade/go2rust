@@ -88,15 +88,15 @@ func (e *writer) argumentList(c *ast.CallExpr) []string {
 		case e.lent[e.parameter(c, x)]:
 			args[i] = e.lend(c, x)
 		case !e.lends(c, x):
-			args[i] = e.value(x)
+			args[i] = e.value(x).code
 		case e.loans[e.object(x)] || e.lentWhole(x) && e.holding(x).form == reference:
-			args[i] = e.expr(x)
+			args[i] = e.expr(x).code
 		case e.startUp.late[e.variable(x)]:
 			args[i] = "&" + e.name(e.variable(x))
 		case e.view(x):
-			args[i] = "&" + e.expr(x) + ".iter().map(std::cell::Cell::get).collect::<Vec<_>>()"
+			args[i] = e.expr(x).method("iter").method("map", "std::cell::Cell::get").method("collect::<Vec<_>>").prefix("&").code
 		default:
-			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)), "vec!")
+			args[i] = "&" + strings.TrimPrefix(e.expr(ast.Unparen(x)).code, "vec!")
 		}
 	}
 	return slices.DeleteFunc(args, func(arg string) bool { return arg == "" })

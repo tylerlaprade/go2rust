@@ -138,16 +138,16 @@ func (j *judge) comparesFileText(b *ast.BinaryExpr) bool {
 	return (b.Op == token.EQL || b.Op == token.NEQ) && j.fileText(b.X) && j.TypesInfo.Types[b.Y].Value != nil
 }
 
-func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
+func (e *writer) comparedBytes(b *ast.BinaryExpr) rustExpr {
 	text := constant.StringVal(e.TypesInfo.Types[b.Y].Value)
 	if text != "" {
-		return e.expr(b.X) + " " + b.Op.String() + " " + bytesLiteral(text)
+		return e.expr(b.X).combine(b.Op, atom(bytesLiteral(text)))
 	}
 	place, _ := e.bytePlace(b.X)
 	if b.Op == token.NEQ {
-		return "!" + place + ".is_empty()"
+		return atom("!" + place + ".is_empty()")
 	}
-	return place + ".is_empty()"
+	return atom(place + ".is_empty()")
 }
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
@@ -177,14 +177,14 @@ func (e *writer) bytePlace(x ast.Expr) (string, byteForm) {
 			high = e.index(v.High)
 		}
 		whole, _ := e.bytePlace(v.X)
-		return whole + "[" + low + ".." + high + "]", bytePart
+		return atom(whole).at(atom(low).span(atom(high), "..").code).code, bytePart
 	case *ast.BinaryExpr:
 		return joinedBytes(e.byteParts(v, asSlice)), byteList
 	}
 	if e.ownsBytes(x) && !e.scannersError(e.object(x)) {
-		return e.expr(x), byteList
+		return e.expr(x).code, byteList
 	}
-	return e.expr(x), byteSlice
+	return e.expr(x).code, byteSlice
 }
 
 func (e *writer) measured(x ast.Expr) string {
@@ -192,7 +192,7 @@ func (e *writer) measured(x ast.Expr) string {
 		place, _ := e.bytePlace(x)
 		return place
 	}
-	return e.expr(x)
+	return e.expr(x).postfix()
 }
 
 func bytesOfText(rust string) bool { return strings.HasPrefix(rust, "b") && isText(rust[1:]) }
@@ -226,7 +226,7 @@ func (e *writer) asBytes(x ast.Expr, borrow string) string {
 			return place
 		}
 	}
-	s := e.expr(x)
+	s := e.expr(x).postfix()
 	switch {
 	case e.pathKind(x) == systemText:
 		return s + ".as_encoded_bytes()"

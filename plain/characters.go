@@ -33,29 +33,29 @@ func characterText(r rune) string {
 	return "'" + text + "'"
 }
 
-func (e *writer) characterValue(x *ast.BasicLit) string {
+func (e *writer) characterValue(x *ast.BasicLit) rustExpr {
 	if r, ok := e.character(x); ok && e.besideACharacter(x) {
-		return characterText(r)
+		return atom(characterText(r))
 	}
 	return e.characterAs(x, types.Default(e.typ(x)))
 }
 
-func (e *writer) characterAs(x *ast.BasicLit, to types.Type) string {
+func (e *writer) characterAs(x *ast.BasicLit, to types.Type) rustExpr {
 	r, ok := e.character(x)
 	t, basic := to.Underlying().(*types.Basic)
 	switch {
 	case !ok || !basic || t.Info()&types.IsInteger == 0:
-		return ""
+		return atom("")
 	case t.Kind() == types.Uint8:
 		if r >= utf8.RuneSelf {
-			return ""
+			return atom("")
 		}
 		if text := characterText(r); !strings.Contains(text, `\u`) {
-			return "b" + text
+			return atom("b" + text)
 		}
-		return fmt.Sprintf(`b'\x%02x'`, r)
+		return atom(fmt.Sprintf(`b'\x%02x'`, r))
 	}
-	return e.grouped(x, token.TYPE, characterText(r)+" as "+rules.BasicType(t))
+	return atom(characterText(r)).cast(rules.BasicType(t))
 }
 
 func (e *writer) besideACharacter(x ast.Expr) bool {

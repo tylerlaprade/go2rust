@@ -132,14 +132,14 @@ func (e *writer) networkCall(c *ast.CallExpr) string {
 	sel := c.Fun.(*ast.SelectorExpr)
 	if sel.Sel.Name == "Contains" {
 		e.helpers["network_contains"] = networkContains
-		return e.expr(sel.X) + ".contains(" + e.expr(c.Args[0].(*ast.SelectorExpr).X) + ".ip)"
+		return e.expr(sel.X).method("contains", e.expr(c.Args[0].(*ast.SelectorExpr).X).field("ip").code).code
 	}
 	if part, ok := sel.X.(*ast.SelectorExpr); ok {
 		e.helpers["network_mask"] = networkMask
-		return e.expr(part.X) + ".mask_hex()"
+		return e.expr(part.X).method("mask_hex").code
 	}
 	e.helpers["network_display"] = networkDisplay
-	return e.expr(sel.X) + ".to_string()"
+	return e.expr(sel.X).method("to_string").code
 }
 
 func (e *writer) finishNetwork() {

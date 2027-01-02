@@ -217,9 +217,9 @@ func (e *writer) staticItems(v *ast.ValueSpec) string {
 		start := `""`
 		switch {
 		case e.startUp.worked[obj]:
-			start = e.value(v.Values[i])
+			start = e.value(v.Values[i]).code
 		case len(v.Values) != 0:
-			start = e.expr(v.Values[i])
+			start = e.expr(v.Values[i]).code
 		case !plainText(obj.Type()):
 			start = e.zero(obj.Type())
 		}

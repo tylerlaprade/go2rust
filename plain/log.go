@@ -195,7 +195,7 @@ func (e *writer) logsPanic(c *ast.CallExpr) string {
 	if x := e.onlyText(c); x != nil && !line {
 		text, ref = e.ref(x), message
 		if e.holding(x).form != itself && !e.lasts(x) {
-			text, ref = e.value(x), "&"+message
+			text, ref = e.value(x).code, "&"+message
 		}
 	}
 	return "let " + message + " = " + text + ";\n" + e.logWith(helper, ref) + ";\npanic!(\"{" + message + "}\")"

@@ -221,3 +221,74 @@ func TestPlainIntegersDoWhatGoDoes(t *testing.T) {
 	}
 	plainProgramsMatchGo(t, programs, "dev", "release")
 }
+
+func TestPlainBooleanSwitch(t *testing.T) {
+	for name, body := range map[string]string{
+		"or":   `b:=false;switch true||b{case false:println(1)}`,
+		"less": `i:=1;switch i<2{case false:println(1)}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := writeModule(t, map[string]string{"go.mod": "module example.org/" + name + "\n\ngo 1.27\n", "main.go": "package main\nfunc main(){" + body + "}"})
+			plainProgramsMatchGo(t, map[string]string{name: dir}, "dev")
+		})
+	}
+}
+
+func TestPlainExpressionPairs(t *testing.T) {
+	var lines strings.Builder
+	add := func(line string, args ...any) { fmt.Fprintf(&lines, line+"\n", args...) }
+	numbers := []string{"a", "-a", "^a", "int(small)", "len(list)", "list[b]", "a << 1", "a >> 1", "number(a)"}
+	for _, op := range arithmetic {
+		numbers = append(numbers, "a "+op+" b")
+	}
+	for _, x := range numbers {
+		for _, op := range append(arithmetic, comparisons...) {
+			add("fmt.Println((%s) %s b)", x, op)
+			if divides(op) {
+				add("if %s != 0 { fmt.Println(b %s (%s)) }", x, op, x)
+			} else {
+				add("fmt.Println(b %s (%s))", op, x)
+			}
+		}
+		add("fmt.Println(-(%[1]s), ^(%[1]s), int16(%[1]s), (%[1]s)<<1, (%[1]s)>>1, strconv.Itoa(%[1]s), number(%[1]s))", x)
+		add("if %[1]s >= 0 && %[1]s < len(list){fmt.Println(list[%[1]s])}", x)
+		add("for i:=range %s {fmt.Println(i)}", x)
+		add("fmt.Println(len(strconv.Itoa(%[1]s)), math.Abs(float64(%[1]s)) > 2, strconv.Itoa(%[1]s)+strconv.Itoa(b))", x)
+		add("if (%[1]s)!=0 { fmt.Println((a+b)/(%[1]s), (a-b)%%(%[1]s)) }", x)
+	}
+	flags := []string{"left", "!left", "left && right", "left || right", "left == right", "left != right", "flag(left)", "flags[b]"}
+	for _, op := range comparisons {
+		flags = append(flags, "a "+op+" b")
+	}
+	for _, x := range flags {
+		for _, op := range []string{"&&", "||", "==", "!="} {
+			add("fmt.Println((%[1]s) %[2]s right, right %[2]s (%[1]s))", x, op)
+		}
+		add("fmt.Println(!(%[1]s),flag(%[1]s))", x)
+		for _, other := range []string{"", "default:fmt.Println(2)"} {
+			add("switch %s {case false:fmt.Println(1);%s}", x, other)
+			add("switch right {case %s:fmt.Println(1);%s}", x, other)
+		}
+	}
+	for _, x := range []string{"word", "word+word", "strconv.Itoa(a)", "words[b]", "word+strconv.Itoa(b)"} {
+		add("fmt.Println(len(%[1]s),%[1]s==word,word!=%[1]s,%[1]s+word,word+(%[1]s))", x)
+		add("switch %s {case \"23\":fmt.Println(1);case \"33\":fmt.Println(2)}", x)
+	}
+	add("if (test{a}).more(b) {fmt.Println(a)}")
+	add("switch flag(left) || right {case false:fmt.Println(1);case true:fmt.Println(2)}")
+	src := `package main
+import ("fmt";"strconv";"math")
+type test struct{n int}
+func (t test) more(x int)bool{return t.n>x}
+func number(x int) int{return x+1}
+func flag(x bool)bool{fmt.Println("call");return x}
+func check(a,b int,small int8,left,right bool){
+	list:=[]int{0,1,2,3}
+	flags:=[]bool{true,false,true,false}
+    word:=strconv.Itoa(a)
+    words:=[]string{"a","b","c","d"}
+` + lines.String() + `}
+func main(){check(3,2,1,true,false);check(-4,1,-3,false,true);check(2,2,0,false,false);check(1,3,2,true,true)}`
+	dir := writeModule(t, map[string]string{"go.mod": "module example.org/pairs\n\ngo 1.27\n", "main.go": src})
+	plainProgramsMatchGo(t, map[string]string{"pairs": dir}, "dev", "release")
+}

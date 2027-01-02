@@ -6,12 +6,11 @@ import (
 	"go/token"
 	"go/types"
 	"slices"
-	"strings"
 )
 
-func (e *writer) sum(x *ast.BinaryExpr) string {
+func (e *writer) sum(x *ast.BinaryExpr) rustExpr {
 	if parts := e.parts(x); e.numbered(parts) {
-		return e.format(parts)
+		return atom(e.format(parts))
 	}
 	var terms []ast.Expr
 	var left ast.Expr = x
@@ -23,18 +22,16 @@ func (e *writer) sum(x *ast.BinaryExpr) string {
 		terms = append(terms, add.Y)
 		left = add.X
 	}
-	var result strings.Builder
-
+	var result rustExpr
 	if e.mayMove(left, x) {
-		result.WriteString(e.expr(left))
+		result = e.expr(left)
 	} else {
-		result.WriteString(e.value(left))
+		result = e.value(left)
 	}
 	for _, term := range slices.Backward(terms) {
-		result.WriteString(" + ")
-		result.WriteString(e.ref(term))
+		result = result.combine(token.ADD, atom(e.ref(term)))
 	}
-	return e.grouped(x, token.ADD, result.String())
+	return result
 }
 
 func (e *writer) mayMove(left ast.Expr, sum *ast.BinaryExpr) bool {
@@ -109,7 +106,7 @@ func (e *writer) emptyComparison(x *ast.BinaryExpr) string {
 	if words, _ := e.wordsOf(other); words != "" {
 		return neg + words + ".is_empty()"
 	}
-	return neg + e.expr(other) + ".is_empty()"
+	return neg + e.expr(other).method("is_empty").code
 }
 
 func (e *writer) infers(x ast.Expr) bool {
@@ -203,7 +200,7 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 	}
 	if name := e.kept(operand); name != "" {
 		if op == token.ADD_ASSIGN {
-			return e.expr(x) + " += &" + name + ";\n"
+			return e.expr(x).code + " += &" + name + ";\n"
 		}
 		return ""
 	}
@@ -220,7 +217,7 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 			return ""
 		}
 	}
-	place := e.expr(x)
+	place := e.expr(x).code
 	switch {
 	case len(parts) == 1:
 		return place + " += " + e.ref(parts[0]) + ";\n"
@@ -229,10 +226,11 @@ func (e *writer) extend(x ast.Expr, op token.Token, operand ast.Expr) string {
 	case op == token.ASSIGN:
 		return ""
 	case ast.Unparen(x) == base && !e.captures(x, v):
+		sum := atom(place)
 		for _, part := range parts {
-			place += " + " + e.ref(part)
+			sum = sum.combine(token.ADD, atom(e.ref(part)))
 		}
-		return e.expr(x) + " = " + place + ";\n"
+		return place + " = " + sum.code + ";\n"
 	}
 	return place + " += " + e.ref(operand) + ";\n"
 }

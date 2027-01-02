@@ -57,12 +57,12 @@ func (e *writer) bufferedWriter(c *ast.CallExpr) string {
 	if e.flushes[e.newLocal(c)] {
 		e.helpers["writer"] += flushAtEnd
 	}
-	return "writer(&" + e.expr(c.Args[0]) + ")"
+	return "writer(" + e.expr(c.Args[0]).prefix("&").code + ")"
 }
 
 func (e *writer) flush(c *ast.CallExpr) string {
 	e.importsWrite()
-	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".flush()"
+	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("flush").code
 }
 
 func (e *writer) importsWrite() {

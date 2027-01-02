@@ -77,7 +77,7 @@ func (j *judge) namedFile(c *ast.CallExpr) {
 func (e *writer) environment(c *ast.CallExpr) string {
 	if k := e.TypesInfo.Types[c.Args[0]].Value; k != nil {
 		if name := constant.StringVal(k); name != "" && !strings.ContainsAny(name, "=\x00") {
-			return e.library("env") + "::var_os(" + e.expr(c.Args[0]) + ").unwrap_or_default()"
+			return e.library("env") + "::var_os(" + e.expr(c.Args[0]).code + ").unwrap_or_default()"
 		}
 	}
 	e.helpers["getenv"] = getenv
@@ -147,8 +147,8 @@ func (e *writer) namesFailedFile() {
 }
 
 func (e *writer) permission(x ast.Expr) string {
-	if name := e.constantNameAs(x, types.Typ[types.Uint32]); name != "" {
-		return name
+	if name := e.constantNameAs(x, types.Typ[types.Uint32]); name.code != "" {
+		return name.code
 	}
 	mode, _ := constant.Int64Val(e.TypesInfo.Types[x].Value)
 	return fmt.Sprintf("0o%o", mode)

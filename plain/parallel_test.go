@@ -75,7 +75,7 @@ func main(){rows:=3;out:=make([]int,rows);var wg sync.WaitGroup;wg.Add(rows);for
 		t.Fatal(out.Refusals)
 	}
 	rust := onOneLine(rendered(out))
-	for _, part := range []string{"let share =", "for (part, chunk) in out.chunks_mut(share).enumerate()", "for (i, item) in"} {
+	for _, part := range []string{"let share =", "for (part, chunk) in out.chunks_mut(share).enumerate()", "for (i, item) in", "*item = i + 1;"} {
 		if !strings.Contains(rust, part) {
 			t.Errorf("missing %s in %s", part, rust)
 		}

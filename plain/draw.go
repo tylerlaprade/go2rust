@@ -10,11 +10,11 @@ import (
 
 func (e *writer) draw(c *ast.CallExpr) string {
 	e.random = true
-	below := "isize(0.." + e.expr(c.Args[0]) + ")"
+	below := atom("0").span(e.expr(c.Args[0]), "..").code
 	if generator := e.drawnFrom(c); generator != nil {
-		return e.expr(generator) + "." + below
+		return e.expr(generator).method("isize", below).code
 	}
-	return "fastrand::" + below
+	return "fastrand::isize(" + below + ")"
 }
 
 func (e *writer) drawFraction(*ast.CallExpr) string {

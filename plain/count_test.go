@@ -11,6 +11,7 @@ func TestCountedLoops(t *testing.T) {
 		{"for i:=0;i<len(a);i++{fmt.Println(a[i])}", "in &a"},
 		{"n:=3;for i:=0;i<n;i++{fmt.Println(i)}", "for i in 0..n"},
 		{"for i:=0;i<len(a);i++{a[i]++;fmt.Println(i)}", "while i <"},
+		{"for i:=-1;i<=1;i++{fmt.Println(i)}", "for i in -1isize..=1isize"},
 		{"for i:=1;i<=2;i++{fmt.Println(i)}", "for i in 1isize..=2"},
 		{"for i:=1;i<3;i++{i++;fmt.Println(i)}", "while i <"},
 		{"n:=3;for i:=1;i<n;i++{n--;fmt.Println(i)}", "while i <"},

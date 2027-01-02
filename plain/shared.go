@@ -375,38 +375,39 @@ func (e *writer) cellRead(sel *ast.SelectorExpr) string {
 		return e.boundName(at)
 	}
 	if e.plainCell(e.cellField(sel).Type()) {
-		return e.expr(sel) + ".get()"
+		return e.expr(sel).method("get").code
 	}
-	return e.expr(sel) + "()"
+	return e.expr(sel).code + "()"
 }
 
-func (e *writer) cellWrite(x *ast.SelectorExpr, field *types.Var, op token.Token, right string, operand ast.Expr) string {
+func (e *writer) cellWrite(x *ast.SelectorExpr, field *types.Var, op token.Token, right rustExpr, operand ast.Expr) string {
 	if t := e.typ(x); op != token.ASSIGN {
 		if is(t, types.IsString) {
-			right = e.ref(operand)
+			right = atom(e.ref(operand))
 		}
-		right = binary(token.ADD+op-token.ADD_ASSIGN, t, e.cellRead(x), right, e.TypesInfo.Types[operand].Value)
+		right = binary(token.ADD+op-token.ADD_ASSIGN, t, atom(e.cellRead(x)), right, e.TypesInfo.Types[operand].Value)
 	}
-	method := ".replace("
+	method := "replace"
 	if e.plainCell(field.Type()) {
-		method = ".set("
+		method = "set"
 	}
-	return e.expr(x) + method + right + ");\n"
+	return e.expr(x).method(method, right.code).code + ";\n"
 }
 
-func (e *writer) base(x ast.Expr) string {
+func (e *writer) base(x ast.Expr) rustExpr {
 	place := pointee(x)
 	if obj := e.object(place); e.shared(obj) {
-		return e.name(obj)
+		return atom(e.name(obj))
 	}
 	return e.certain(place, e.expr(place))
 }
 
 func (e *writer) pointed(x ast.Expr) (string, holding) {
 	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && address.Op == token.AND {
-		return e.base(address.X), holding{form: counted}
+		return e.base(address.X).prefixOperand(), holding{form: counted}
 	}
-	return e.proven(x, e.expr(x))
+	part, held := e.proven(x, e.expr(x))
+	return part.code, held
 }
 
 func (e *writer) starred(x ast.Expr) string {
@@ -449,25 +450,25 @@ func (e *writer) lendTo(c *ast.CallExpr, x ast.Expr, to *types.Var) string {
 	case !e.optional(x):
 		return "Some(" + lend(x) + ")"
 	case e.refers(x):
-		return e.expr(x)
+		return e.expr(x).code
 	}
-	return e.expr(x) + ".as_deref()"
+	return e.expr(x).method("as_deref").code
 }
 
 func (e *writer) newPointer(x *ast.UnaryExpr) string {
 	if e.pointsInside(e.goal[x]) {
-		return "&" + e.expr(x.X)
+		return e.expr(x.X).prefix("&").code
 	}
 	if _, literal := ast.Unparen(x.X).(*ast.CompositeLit); literal {
-		return e.newShared(e.expr(x.X))
+		return e.newShared(e.expr(x.X).code)
 	}
 	if !e.handed[x] || e.owners[e.object(x.X)] {
-		return e.base(x.X) + ".clone()"
+		return e.base(x.X).method("clone").code
 	}
 	if e.holding(x.X).form == itself {
-		return e.newShared(e.expr(x.X))
+		return e.newShared(e.expr(x.X).code)
 	}
-	return e.newShared(e.value(x.X))
+	return e.newShared(e.value(x.X).code)
 }
 
 func (e *writer) handsBack(x ast.Expr) string {

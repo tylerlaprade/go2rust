@@ -28,5 +28,5 @@ func (j *judge) byteLetter(c *ast.CallExpr) bool {
 }
 
 func (e *writer) letter(c *ast.CallExpr) string {
-	return "char::from(" + e.expr(c.Args[0]) + ")"
+	return "char::from(" + e.expr(c.Args[0]).code + ")"
 }

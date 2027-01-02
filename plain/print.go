@@ -11,94 +11,99 @@ import (
 	"go2rust/rules"
 )
 
-type libraryRule func(*writer, *ast.CallExpr) string
+type libraryRule func(*writer, *ast.CallExpr) rustExpr
+type callRule func(*writer, *ast.CallExpr) string
+
+func callResult(rule callRule) libraryRule {
+	return func(e *writer, c *ast.CallExpr) rustExpr { return atom(rule(e, c)) }
+}
 
 func libraryFunctions() map[string]libraryRule {
 	return map[string]libraryRule{
-		"net.IPNet.Contains":       (*writer).networkCall,
-		"net.IPNet.String":         (*writer).networkCall,
-		"net.IPMask.String":        (*writer).networkCall,
-		"net.ParseCIDR":            (*writer).parseCIDR,
-		"time.Sleep":               (*writer).sleep,
-		"math/rand.Rand.Intn":      (*writer).draw,
-		"math/rand.Intn":           (*writer).draw,
-		"math/rand.Float32":        (*writer).drawFraction,
-		"math/rand.New":            (*writer).newGenerator,
-		"math/rand.Seed":           (*writer).seedNumbers,
-		"os.Open":                  (*writer).openFile,
-		"bufio.NewReader":          (*writer).newLineReader,
-		"bufio.NewScanner":         (*writer).newScanner,
-		"bufio.Scanner.Scan":       (*writer).scannedLine,
-		"bufio.Scanner.Text":       (*writer).scannedLine,
-		"bufio.Scanner.Err":        (*writer).scannedLine,
-		"bufio.Reader.ReadString":  (*writer).readLine,
-		"os.ReadFile":              (*writer).readFile,
-		"os.Create":                (*writer).openFile,
-		"os.Getenv":                (*writer).environment,
-		"os.Lstat":                 (*writer).findFile,
-		"os.File.Stat":             (*writer).askAboutFile,
-		"os.Stat":                  (*writer).askAboutFile,
+		"net.IPNet.Contains":       callResult((*writer).networkCall),
+		"net.IPNet.String":         callResult((*writer).networkCall),
+		"net.IPMask.String":        callResult((*writer).networkCall),
+		"net.ParseCIDR":            callResult((*writer).parseCIDR),
+		"time.Sleep":               callResult((*writer).sleep),
+		"math/rand.Rand.Intn":      callResult((*writer).draw),
+		"math/rand.Intn":           callResult((*writer).draw),
+		"math/rand.Float32":        callResult((*writer).drawFraction),
+		"math/rand.New":            callResult((*writer).newGenerator),
+		"math/rand.Seed":           callResult((*writer).seedNumbers),
+		"os.Open":                  callResult((*writer).openFile),
+		"bufio.NewReader":          callResult((*writer).newLineReader),
+		"bufio.NewScanner":         callResult((*writer).newScanner),
+		"bufio.Scanner.Scan":       callResult((*writer).scannedLine),
+		"bufio.Scanner.Text":       callResult((*writer).scannedLine),
+		"bufio.Scanner.Err":        callResult((*writer).scannedLine),
+		"bufio.Reader.ReadString":  callResult((*writer).readLine),
+		"os.ReadFile":              callResult((*writer).readFile),
+		"os.Create":                callResult((*writer).openFile),
+		"os.Getenv":                callResult((*writer).environment),
+		"os.Lstat":                 callResult((*writer).findFile),
+		"os.File.Stat":             callResult((*writer).askAboutFile),
+		"os.Stat":                  callResult((*writer).askAboutFile),
 		"io/fs.FileInfo.Size":      (*writer).fileSize,
-		"io/fs.FileInfo.IsDir":     (*writer).isFolder,
-		"os.Mkdir":                 (*writer).createOneFolder,
-		"os.MkdirAll":              (*writer).createFolders,
+		"io/fs.FileInfo.IsDir":     callResult((*writer).isFolder),
+		"os.Mkdir":                 callResult((*writer).createOneFolder),
+		"os.MkdirAll":              callResult((*writer).createFolders),
 		"os.IsNotExist":            (*writer).isMissing,
-		"os.WriteFile":             (*writer).writeFile,
-		"os.Remove":                (*writer).removeFile,
-		"bufio.NewWriter":          (*writer).bufferedWriter,
-		"bufio.Writer.WriteString": (*writer).writeText,
-		"bufio.Writer.Flush":       (*writer).flush,
-		"os.Executable":            (*writer).ownPath,
-		pathDir:                    (*writer).folderOf,
-		pathJoin:                   (*writer).joinPath,
-		"os.File.WriteString":      (*writer).writeText,
-		"os.File.Read":             (*writer).readInput,
-		"strings.Split":            (*writer).split,
-		"strings.SplitAfter":       (*writer).splitAfter,
-		"strings.Join":             (*writer).join,
-		"fmt.Scan":                 (*writer).scanInput,
-		"fmt.Scanln":               (*writer).scanInput,
-		"fmt.Print":                (*writer).print,
-		"errors.New":               (*writer).errorNew,
+		"os.WriteFile":             callResult((*writer).writeFile),
+		"os.Remove":                callResult((*writer).removeFile),
+		"bufio.NewWriter":          callResult((*writer).bufferedWriter),
+		"bufio.Writer.WriteString": callResult((*writer).writeText),
+		"bufio.Writer.Flush":       callResult((*writer).flush),
+		"os.Executable":            callResult((*writer).ownPath),
+		pathDir:                    callResult((*writer).folderOf),
+		pathJoin:                   callResult((*writer).joinPath),
+		"os.File.WriteString":      callResult((*writer).writeText),
+		"os.File.Read":             callResult((*writer).readInput),
+		"strings.Split":            callResult((*writer).split),
+		"strings.SplitAfter":       callResult((*writer).splitAfter),
+		"strings.Join":             callResult((*writer).join),
+		"fmt.Scan":                 callResult((*writer).scanInput),
+		"fmt.Scanln":               callResult((*writer).scanInput),
+		"fmt.Print":                callResult((*writer).print),
+		"errors.New":               callResult((*writer).errorNew),
 		"errors.Is":                (*writer).errorIs,
-		"fmt.Errorf":               (*writer).errorWrap,
-		"strconv.Atoi":             (*writer).parseInt,
-		"strconv.ParseInt":         (*writer).parseSized,
-		"math.Sqrt":                methodCall("sqrt"),
-		"math.Abs":                 methodCall("abs"),
-		"math.Ceil":                methodCall("ceil"),
-		"math.Floor":               methodCall("floor"),
-		"math.Trunc":               methodCall("trunc"),
-		"strconv.Itoa":             methodCall("to_string"),
-		"strings.ToUpper":          methodCall("to_ascii_uppercase"),
-		"strings.ToLower":          methodCall("to_ascii_lowercase"),
-		"strings.Repeat":           (*writer).repeat,
-		"strings.Replace":          (*writer).replace,
-		"strings.ReplaceAll":       (*writer).replace,
-		"strings.TrimPrefix":       cutEnd("strip_prefix"),
-		"strings.TrimSuffix":       cutEnd("strip_suffix"),
-		"os.Exit":                  (*writer).exit,
-		"strings.Contains":         predicate("contains"),
-		"strings.HasPrefix":        (*writer).startsWith,
-		"strings.HasSuffix":        (*writer).endsWith,
-		"strings.TrimSpace":        (*writer).trimSpace,
-		"fmt.Printf":               (*writer).printf,
-		"fmt.Println":              (*writer).println,
-		"fmt.Fprint":               (*writer).printError,
-		"fmt.Fprintf":              (*writer).printError,
-		"fmt.Fprintln":             (*writer).printError,
-		"fmt.Sprintf":              (*writer).sprintf,
-		"log.SetFlags":             (*writer).setsLog,
-		"log.SetPrefix":            (*writer).setsLog,
-		"log.Print":                (*writer).log,
-		"log.Printf":               (*writer).log,
-		"log.Println":              (*writer).log,
-		"log.Fatal":                (*writer).log,
-		"log.Fatalf":               (*writer).log,
-		"log.Fatalln":              (*writer).log,
-		"log.Panic":                (*writer).log,
-		"log.Panicf":               (*writer).log,
-		"log.Panicln":              (*writer).log,
+		"fmt.Errorf":               callResult((*writer).errorWrap),
+		"strconv.Atoi":             callResult((*writer).parseInt),
+		"strconv.ParseInt":         callResult((*writer).parseSized),
+		"math.Sqrt":                callResult(methodCall("sqrt")),
+		"math.Abs":                 callResult(methodCall("abs")),
+		"math.Ceil":                callResult(methodCall("ceil")),
+		"math.Floor":               callResult(methodCall("floor")),
+		"math.Trunc":               callResult(methodCall("trunc")),
+		"strconv.Itoa":             callResult(methodCall("to_string")),
+		"strings.ToUpper":          callResult(methodCall("to_ascii_uppercase")),
+		"strings.ToLower":          callResult(methodCall("to_ascii_lowercase")),
+		"strings.Repeat":           callResult((*writer).repeat),
+		"strings.Replace":          callResult((*writer).replace),
+		"strings.ReplaceAll":       callResult((*writer).replace),
+		"strings.TrimPrefix":       callResult(cutEnd("strip_prefix")),
+		"strings.TrimSuffix":       callResult(cutEnd("strip_suffix")),
+		"os.Exit":                  callResult((*writer).exit),
+		"strings.Contains":         callResult(predicate("contains")),
+		"strings.HasPrefix":        callResult((*writer).startsWith),
+		"strings.HasSuffix":        callResult((*writer).endsWith),
+		"strings.TrimSpace":        callResult((*writer).trimSpace),
+		"fmt.Printf":               callResult((*writer).printf),
+		"fmt.Println":              callResult((*writer).println),
+		"fmt.Fprint":               callResult((*writer).printError),
+		"fmt.Fprintf":              callResult((*writer).printError),
+		"fmt.Fprintln":             callResult((*writer).printError),
+		"fmt.Sprintf":              callResult((*writer).sprintf),
+		"log.SetFlags":             callResult((*writer).setsLog),
+		"log.SetPrefix":            callResult((*writer).setsLog),
+		"log.Print":                callResult((*writer).log),
+		"log.Printf":               callResult((*writer).log),
+		"log.Println":              callResult((*writer).log),
+		"log.Fatal":                callResult((*writer).log),
+		"log.Fatalf":               callResult((*writer).log),
+		"log.Fatalln":              callResult((*writer).log),
+		"log.Panic":                callResult((*writer).log),
+		"log.Panicf":               callResult((*writer).log),
+		"log.Panicln":              callResult((*writer).log),
 	}
 }
 
@@ -107,26 +112,26 @@ func (e *writer) exit(c *ast.CallExpr) string {
 	if k := e.TypesInfo.Types[x].Value; k != nil {
 		n, _ := constant.Int64Val(constant.ToInt(k))
 		if n == int64(int32(n)) && e.keepsAName(x) {
-			return e.library("process") + "::exit(" + e.expr(x) + " as i32" + ")"
+			return e.library("process") + "::exit(" + e.expr(x).cast("i32").code + ")"
 		}
 		return e.library("process") + "::exit(" + strconv.FormatInt(int64(int32(n)), 10) + ")"
 	}
-	return e.library("process") + "::exit(" + e.expr(x) + " as i32)"
+	return e.library("process") + "::exit(" + e.expr(x).cast("i32").code + ")"
 }
 
-func methodCall(name string) libraryRule {
+func methodCall(name string) callRule {
 	return func(e *writer, c *ast.CallExpr) string {
-		return e.expr(c.Args[0]) + "." + name + "()"
+		return e.expr(c.Args[0]).method(name).code
 	}
 }
 
-func predicate(name string) libraryRule {
+func predicate(name string) callRule {
 	return func(e *writer, c *ast.CallExpr) string {
-		return e.expr(c.Args[0]) + "." + name + "(" + e.ref(c.Args[1]) + ")"
+		return e.expr(c.Args[0]).method(name, e.ref(c.Args[1])).code
 	}
 }
 
-func (e *writer) libraryCall(key string, c *ast.CallExpr) string {
+func (e *writer) libraryCall(key string, c *ast.CallExpr) rustExpr {
 	return e.functions[key](e, c)
 }
 
@@ -173,7 +178,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		d.args = append(d.args, e.describe(x))
 		return
 	}
-	s := e.expr(x)
+	s := e.expr(x).code
 	if words, _ := e.wordsOf(x); words != "" {
 		s = words
 	}
@@ -186,7 +191,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		s = e.letter(call)
 	} else if ok {
 		if e.functionName(call) == "strconv.Itoa" {
-			s = e.expr(call.Args[0])
+			s = e.expr(call.Args[0]).code
 		}
 	}
 	if id, ok := x.(*ast.Ident); ok && !strings.HasPrefix(s, "r#") && s != "_" {

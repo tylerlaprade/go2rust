@@ -503,7 +503,7 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	last := ast.Unparen(r.Results[len(r.Results)-1])
 	switch {
 	case e.boxed(last):
-		return e.give(r, e.expr(last))
+		return e.give(r, e.expr(last).code)
 	case e.TypesInfo.Types[last].IsNil() && len(r.Results) == 1:
 		return e.give(r, "Ok(())")
 	case e.TypesInfo.Types[last].IsNil():
@@ -513,7 +513,7 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 		return e.give(r, "Ok("+e.returned(r, r.Results[0], nil)+")")
 	}
 	if e.singleError(e.typ(last)) {
-		return e.give(r, "Err("+e.plainValue(last)+")")
+		return e.give(r, "Err("+e.plainValue(last).code+")")
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
 		if e.boxes.atOnce[c] {
@@ -524,7 +524,7 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	if e.boxes.library[e.object(last)] {
 		return e.passedError(r, last)
 	}
-	return e.give(r, "Err("+e.expr(last)+")")
+	return e.give(r, "Err("+e.expr(last).code+")")
 }
 
 func (e *writer) ownText(x ast.Expr) bool {
@@ -545,19 +545,19 @@ func (e *writer) boxedText(c *ast.CallExpr) string {
 		if constant.StringVal(k) == "" {
 			return `""`
 		}
-		return e.expr(x)
+		return e.expr(x).code
 	}
 	if v, ok := e.object(x).(*types.Var); ok && (e.ownText(x) || e.lent[v]) {
-		return e.expr(x)
+		return e.expr(x).code
 	}
 	if parts := e.parts(x); len(parts) > 1 {
 		return e.format(parts)
 	}
-	return e.value(x)
+	return e.value(x).code
 }
 
 func (e *writer) boxCheck(c boxCheck) string {
-	call, err, value := e.expr(c.call), "_", "_"
+	call, err, value := e.expr(c.call).code, "_", "_"
 	if c.told {
 		err = e.name(c.err)
 	}

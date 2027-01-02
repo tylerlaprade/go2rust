@@ -103,14 +103,14 @@ func (e *writer) errorCheck(v *ast.BinaryExpr) string {
 	}
 	if e.boxed(x) || e.boxes.held[e.object(x)] {
 		if v.Op == token.NEQ {
-			return e.expr(x) + ".is_err()"
+			return e.expr(x).method("is_err").code
 		}
-		return e.expr(x) + ".is_ok()"
+		return e.expr(x).method("is_ok").code
 	}
 	if v.Op == token.NEQ {
-		return e.expr(x) + ".is_some()"
+		return e.expr(x).method("is_some").code
 	}
-	return e.expr(x) + ".is_none()"
+	return e.expr(x).method("is_none").code
 }
 
 func (e *writer) failureType() string {
@@ -126,7 +126,7 @@ func (e *writer) errorNew(c *ast.CallExpr) string {
 	return "Some(" + e.newCause(c) + ")"
 }
 func (e *writer) newCause(c *ast.CallExpr) string {
-	return "std::sync::Arc::new(std::io::Error::other(" + e.value(c.Args[0]) + ")) as Failure"
+	return "std::sync::Arc::new(std::io::Error::other(" + e.value(c.Args[0]).code + ")) as Failure"
 }
 
 func (e *writer) errorWrap(c *ast.CallExpr) string {
@@ -134,27 +134,27 @@ func (e *writer) errorWrap(c *ast.CallExpr) string {
 	e.helpers["context"] = contextError
 	e.helpers["wrap"] = wrapError
 	prefix, _ := e.wrapPrefix(c)
-	return "Some(wrap(" + rules.TextLiteral(prefix) + ", " + e.value(c.Args[1]) + "))"
+	return "Some(wrap(" + rules.TextLiteral(prefix) + ", " + e.value(c.Args[1]).code + "))"
 }
 
-func (e *writer) errorIs(c *ast.CallExpr) string {
+func (e *writer) errorIs(c *ast.CallExpr) rustExpr {
 	if e.failure != nil {
 		same := &ast.BinaryExpr{X: c.Args[0], Op: token.EQL, Y: c.Args[1]}
-		return cmp.Or(e.errorCheck(same), e.compareFailures(same))
+		return cmp.Or(atom(e.errorCheck(same)), e.compareFailures(same))
 	}
 	e.failureType()
 	e.helpers["is_failure"] = isFailure
 	err, target := c.Args[0], c.Args[1]
 	if e.holding(err).form == reference {
 		if e.holding(target).form == reference {
-			return "is_failure(" + e.expr(err) + ", " + e.expr(target) + ")"
+			return atom("is_failure(" + e.expr(err).code + ", " + e.expr(target).code + ")")
 		}
 		if sentinel := e.sentinelRef(target); sentinel != "" {
-			return "is_failure(" + e.expr(err) + ", &" + sentinel + ")"
+			return atom("is_failure(" + e.expr(err).code + ", &" + sentinel + ")")
 		}
 	}
 	e.helpers["same_failure"] = sameFailure
-	return "same_failure(" + e.errorRef(err) + ", " + e.errorRef(target) + ")"
+	return atom("same_failure(" + e.errorRef(err) + ", " + e.errorRef(target) + ")")
 }
 
 func (e *writer) sentinelRef(x ast.Expr) string {
@@ -177,7 +177,7 @@ func (e *writer) describe(x ast.Expr) string {
 	}
 	e.failureType()
 	e.helpers["describe"] = describeError
-	return "describe(" + e.expr(x) + ".as_ref())"
+	return "describe(" + e.expr(x).method("as_ref").code + ")"
 }
 
 func (e *writer) sentinelFunc(name, message string) string {
@@ -187,7 +187,7 @@ func (e *writer) sentinelFunc(name, message string) string {
 
 func (e *writer) parseInt(c *ast.CallExpr) string {
 	if e.onlyTested(c) {
-		return e.expr(c.Args[0]) + ".parse::<isize>()"
+		return e.expr(c.Args[0]).method("parse::<isize>").code
 	}
 	if e.boxes.numbers {
 		e.helpers["atoi"] = boxedAtoi
@@ -275,10 +275,10 @@ func (e *judge) messageGuard(branch *ast.IfStmt) types.Object {
 
 func (e *writer) errorRef(x ast.Expr) string {
 	if e.holding(x).form == reference {
-		return "Some(" + e.expr(x) + ")"
+		return "Some(" + e.expr(x).code + ")"
 	}
 	if e.TypesInfo.Types[x].IsNil() {
 		return "None"
 	}
-	return e.expr(x) + ".as_ref()"
+	return e.expr(x).method("as_ref").code
 }

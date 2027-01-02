@@ -287,21 +287,21 @@ func (e *writer) wait(nanos int64) string {
 	return fmt.Sprintf("Duration::from_%s(%d)", unit, nanos/scale)
 }
 
-func (e *writer) constantWait(x ast.Expr) string {
+func (e *writer) constantWait(x ast.Expr) rustExpr {
 	x = ast.Unparen(x)
 	if name := e.constantName(x); name != "" {
-		return name
+		return atom(name)
 	}
 	if op, ok := x.(*ast.BinaryExpr); ok && e.namesAConstant(x) && !e.startsStatic(x) {
-		if text := e.computedWait(op); text != "" {
+		if text := e.computedWait(op); text.code != "" {
 			return text
 		}
 	}
 	nanos, _ := constant.Int64Val(e.TypesInfo.Types[x].Value)
-	return e.wait(nanos)
+	return atom(e.wait(nanos))
 }
 
-func (e *writer) computedWait(x *ast.BinaryExpr) string {
+func (e *writer) computedWait(x *ast.BinaryExpr) rustExpr {
 	left, right := e.TypesInfo.Types[x.X].Value, e.TypesInfo.Types[x.Y].Value
 	named := func(x ast.Expr) bool {
 		c := e.namedConstant(ast.Unparen(x))
@@ -316,19 +316,19 @@ func (e *writer) computedWait(x *ast.BinaryExpr) string {
 	switch x.Op {
 	case token.ADD:
 		if constant.Sign(left) >= 0 && constant.Sign(right) >= 0 && duration(e.typ(x.X)) && duration(e.typ(x.Y)) {
-			return "(" + e.constantWait(x.X) + " + " + e.constantWait(x.Y) + ")"
+			return e.constantWait(x.X).combine(x.Op, e.constantWait(x.Y))
 		}
 	case token.MUL:
 		if n := times(x.Y, right); n != "" && named(x.X) {
-			return "(" + e.constantWait(x.X) + " * " + n + ")"
+			return e.constantWait(x.X).combine(x.Op, atom(n))
 		}
 		if n := times(x.X, left); n != "" && named(x.Y) {
-			return "(" + e.constantWait(x.Y) + " * " + n + ")"
+			return e.constantWait(x.Y).combine(x.Op, atom(n))
 		}
 	case token.QUO:
 		if n := times(x.Y, right); n != "" && named(x.X) {
-			return "(" + e.constantWait(x.X) + " / " + n + ")"
+			return e.constantWait(x.X).combine(x.Op, atom(n))
 		}
 	}
-	return ""
+	return rustExpr{}
 }

@@ -55,22 +55,22 @@ func (e *writer) deferred(d *ast.DeferStmt) string {
 	if e.functionName(d.Call) == "os.Remove" {
 		e.helpers["remove"] = removeFile
 		path := d.Call.Args[0]
-		name := e.expr(path)
+		name := e.expr(path).code
 		if moves != "" {
 			saved := e.temp("path", "saved_path", "file_name")
-			kept = append(kept, "let "+saved+" = "+e.value(path)+";\n")
+			kept = append(kept, "let "+saved+" = "+e.value(path).code+";\n")
 			name = "&" + saved
 		}
 		call = "{ remove(" + name + "); }"
 	} else {
 		for _, x := range d.Call.Args {
 			if e.TypesInfo.Types[x].Value == nil && is(e.typ(x), types.IsString) && e.holding(x).form == itself {
-				kept = append(kept, "let "+e.expr(x)+" = "+e.value(x)+";\n")
+				kept = append(kept, "let "+e.expr(x).code+" = "+e.value(x).code+";\n")
 			}
 		}
 		slices.Sort(kept)
 		kept = slices.Compact(kept)
-		call = strings.TrimSuffix(strings.TrimSpace(e.expr(d.Call)), ";")
+		call = strings.TrimSuffix(strings.TrimSpace(e.expr(d.Call).code), ";")
 		if call == "" || strings.Contains(call, ";\n") {
 			call = "{\n" + call + "\n}"
 		}

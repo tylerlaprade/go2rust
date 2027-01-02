@@ -23,7 +23,7 @@ type holding struct {
 	passing  bool
 }
 
-func (e *writer) keep(x ast.Expr, name string) (forget func()) {
+func (e *writer) keep(x ast.Expr, name rustExpr) (forget func()) {
 	x = ast.Unparen(x)
 	e.early[x] = name
 	return func() { delete(e.early, x) }
@@ -33,7 +33,7 @@ func (e *writer) kept(x ast.Expr) string {
 	if x == nil {
 		return ""
 	}
-	return e.early[ast.Unparen(x)]
+	return e.early[ast.Unparen(x)].code
 }
 
 func (e *writer) holding(x ast.Expr) holding {
@@ -137,28 +137,28 @@ func (h holding) stars() string {
 	panic(fmt.Sprintf("plain: unchecked form %d", h.form))
 }
 
-func (e *writer) proven(x ast.Expr, text string) (string, holding) {
+func (e *writer) proven(x ast.Expr, text rustExpr) (rustExpr, holding) {
 	h := e.holding(x)
 	switch {
 	case !h.optional:
 		return text, h
 	case h.form == counted && !h.passing:
-		text, h.form = text+".as_ref()", lentCounted
+		text, h.form = text.method("as_ref"), lentCounted
 	case h.form == lentCounted:
-		text += ".as_ref()"
+		text = text.method("as_ref")
 	}
 	h.optional = false
-	return text + ".unwrap()", h
+	return text.method("unwrap"), h
 }
 
-func (e *writer) certain(x ast.Expr, text string) string {
+func (e *writer) certain(x ast.Expr, text rustExpr) rustExpr {
 	text, _ = e.proven(x, text)
 	return text
 }
 
-func (e *writer) bare(x ast.Expr) string {
+func (e *writer) bare(x ast.Expr) rustExpr {
 	if h := e.holding(x); h.form == guarded || h.form == reference && !e.sharedPointer(e.typ(x)) {
-		return "*" + e.expr(x)
+		return e.expr(x).prefix("*")
 	}
 	return e.expr(x)
 }

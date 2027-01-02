@@ -18,7 +18,7 @@ func (e *writer) sleep(c *ast.CallExpr) string {
 	case k != nil && constant.Sign(k) <= 0:
 		return ""
 	case e.durations:
-		return e.sleeper() + "(" + e.expr(x) + ")"
+		return e.sleeper() + "(" + e.expr(x).code + ")"
 	case k != nil:
 		nanos, _ := constant.Int64Val(k)
 		return e.sleeper() + "(" + e.wait(nanos) + ")"
@@ -30,7 +30,7 @@ pub(super) fn sleep_nanos(nanos:i64) {
     }
 }
 `
-	return "sleep_nanos(" + e.expr(x) + ")"
+	return "sleep_nanos(" + e.expr(x).code + ")"
 }
 
 func (e *writer) sleeper() string {

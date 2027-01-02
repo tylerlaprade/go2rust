@@ -11,9 +11,9 @@ import (
 
 func (e *writer) membership(lookup *ast.IndexExpr) string {
 	if e.sets[e.object(lookup.X)] {
-		return e.expr(lookup.X) + ".contains(" + e.ref(lookup.Index) + ")"
+		return e.expr(lookup.X).method("contains", e.ref(lookup.Index)).code
 	}
-	return e.expr(lookup.X) + ".contains_key(" + e.ref(lookup.Index) + ")"
+	return e.expr(lookup.X).method("contains_key", e.ref(lookup.Index)).code
 }
 
 func (e *writer) bind(left, right []ast.Expr) string {
@@ -21,7 +21,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		return e.setBinding(e.object(left[0]))
 	}
 	if len(left) == 1 && e.boxes.held[e.object(left[0])] {
-		return "let " + e.name(e.object(left[0])) + " = " + e.expr(right[0]) + ";\n"
+		return "let " + e.name(e.object(left[0])) + " = " + e.expr(right[0]).code + ";\n"
 	}
 	if e.apart(left, right) {
 		var lets strings.Builder
@@ -48,7 +48,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 			names = append(names, name)
 			typs = append(typs, e.held(e.variable(id)))
 			if e.replacesShared(id) {
-				replaced.WriteString(e.store(id, token.ASSIGN, name, nil))
+				replaced.WriteString(e.store(id, token.ASSIGN, atom(name), nil))
 			} else {
 				replaced.WriteString(put(e.name(v), "", name))
 			}
@@ -82,7 +82,7 @@ func (e *writer) bind(left, right []ast.Expr) string {
 		} else if e.view(left[i]) {
 			values = append(values, e.newView(x))
 		} else {
-			values = append(values, e.value(x))
+			values = append(values, e.value(x).code)
 		}
 	}
 	if len(right) == 0 {
@@ -120,7 +120,7 @@ func (e *writer) plainLocals(places []ast.Expr) bool {
 			return false
 		}
 		v := e.variable(id)
-		if v == nil || packageVariable(v) || e.shared(v) || e.expr(id) != e.name(v) {
+		if v == nil || packageVariable(v) || e.shared(v) || e.expr(id).code != e.name(v) {
 			return false
 		}
 		named = true
@@ -180,10 +180,10 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 			if e.lineLists[e.object(s.Lhs[0])] {
 				items = append(items, e.ownLine(item))
 			} else {
-				items = append(items, e.value(item))
+				items = append(items, e.value(item).code)
 			}
 		}
-		base := e.expr(s.Lhs[0])
+		base := e.expr(s.Lhs[0]).code
 		if e.view(s.Lhs[0]) {
 			e.methods.append = true
 			e.methods.growth = e.methods.growth || e.needsRoom(s)
@@ -198,7 +198,7 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		return e.storeLine(s)
 	}
 	if e.shrinks(s) {
-		return e.expr(s.Lhs[0]) + ".pop().unwrap();\n"
+		return e.expr(s.Lhs[0]).method("pop").method("unwrap").code + ";\n"
 	}
 	if len(s.Lhs) == 1 {
 		return e.store(s.Lhs[0], s.Tok, e.value(s.Rhs[0]), s.Rhs[0])
@@ -208,7 +208,7 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		for i, x := range s.Lhs {
 			names[i] = "_"
 			if !isBlank(x) {
-				names[i] = e.expr(x)
+				names[i] = e.expr(x).code
 			}
 		}
 		return tuple(names) + " = " + tuple(e.values(s.Rhs)) + ";\n"
@@ -222,10 +222,10 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 		}
 		name := e.temp("value", "result", "saved")
 		if e.replacesShared(x) {
-			post.WriteString(e.store(x, token.ASSIGN, name, nil))
+			post.WriteString(e.store(x, token.ASSIGN, atom(name), nil))
 		} else {
 			place, key := e.destination(x, &targets)
-			post.WriteString(put(place, key, name))
+			post.WriteString(put(place.code, key, name))
 		}
 		temps = append(temps, name)
 	}
@@ -243,40 +243,39 @@ func put(place, key, value string) string {
 	return place + " = " + value + ";\n"
 }
 
-func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) {
-	if name := e.kept(x); name != "" {
-		return name, ""
+func (e *writer) destination(x ast.Expr, pre *strings.Builder) (rustExpr, string) {
+	if held := e.early[ast.Unparen(x)]; held.code != "" {
+		return held, ""
 	}
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		return e.expr(v), ""
 	case *ast.SelectorExpr:
 		if at := e.locks.through[v]; at != nil {
-			return "*" + e.lockName(at), ""
+			return atom(e.lockName(at)).prefix("*"), ""
 		}
 		place := pointee(v.X)
-		base := e.expr(place)
+		var base rustExpr
 		if at := e.slotAt(place); at != nil {
-			base = e.slotMut(at)
-		} else if !e.locked(place) {
+			base = atom(e.slotMut(at))
+		} else if e.locked(place) {
+			base = e.expr(place)
+		} else {
 			base, _ = e.destination(place, pre)
 		}
 		sel := e.TypesInfo.Selections[v]
-		return e.fields(base, sel.Recv(), sel.Index()), ""
+		return atom(e.fields(base.postfix(), sel.Recv(), sel.Index())), ""
 	case *ast.StarExpr:
 		if at := e.slotAt(v.X); at != nil {
-			return "*" + e.slotMut(at), ""
+			return atom(e.slotMut(at)).prefix("*"), ""
 		}
 		place := e.whole(v.X)
 		if e.lentWhole(v) && e.holding(v).form == reference {
-			return "*" + place, ""
-		}
-		if inner, star := strings.CutPrefix(place, "(*"); star {
-			return "*" + strings.TrimSuffix(inner, ")"), ""
+			return place.prefix("*"), ""
 		}
 		return place, ""
 	case *ast.IndexExpr:
-		var base string
+		var base rustExpr
 		if e.lentWhole(v.X) || e.locked(v.X) {
 			base = e.expr(v.X)
 		} else {
@@ -284,7 +283,7 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 		}
 		if e.isMap(v.X) {
 			key := e.temp("key", "lookup")
-			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index))
+			fmt.Fprintf(pre, "let %s = %s;\n", key, e.value(v.Index).code)
 			return base, key
 		}
 		index := e.index(v.Index)
@@ -293,31 +292,35 @@ func (e *writer) destination(x ast.Expr, pre *strings.Builder) (string, string) 
 			fmt.Fprintf(pre, "let %s = %s;\n", name, index)
 			index = name
 		}
-		return base + "[" + index + "]", ""
+		return base.at(index), ""
 	}
 	panic(fmt.Sprintf("plain: unchecked assignment to %T", x))
 }
 
-func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
+func directUpdate(op token.Token, t types.Type) bool {
+	return op != token.QUO_ASSIGN && op != token.REM_ASSIGN && op != token.AND_NOT_ASSIGN && !is(t, types.IsString)
+}
+
+func (e *writer) store(x ast.Expr, op token.Token, right rustExpr, operand ast.Expr) string {
 	if id, ok := x.(*ast.Ident); ok && id.Name == "_" {
-		return "let _ = " + right + ";\n"
+		return "let _ = " + right.code + ";\n"
 	}
 	if slot := e.slotAt(x); (slot == nil || e.throughMap(slot.X) || len(e.changesWithin(operand)) > 0) && e.valueFirst(x, op, operand) {
 		name := e.temp("value", "result", "saved")
-		defer e.keep(operand, name)()
-		return "{\nlet " + name + " = " + right + ";\n" + e.store(x, op, name, operand) + "}\n"
+		defer e.keep(operand, atom(name))()
+		return "{\nlet " + name + " = " + right.code + ";\n" + e.store(x, op, atom(name), operand) + "}\n"
 	}
 	if write := e.recordWrite(x, op, right, operand); write != "" {
 		return write
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.sets[e.object(slot.X)] {
-		return e.expr(slot.X) + ".insert(" + e.value(slot.Index) + ");\n"
+		return e.expr(slot.X).method("insert", e.value(slot.Index).code).code + ";\n"
 	}
 	if slot, ok := x.(*ast.IndexExpr); ok && e.isMap(slot.X) && op == token.ASSIGN && (e.kept(operand) != "" || (e.object(slot.Index) != nil || e.TypesInfo.Types[slot.Index].Value != nil) && (e.object(operand) != nil || e.TypesInfo.Types[operand].Value != nil)) {
-		return put(e.expr(slot.X), e.value(slot.Index), right)
+		return put(e.expr(slot.X).code, e.value(slot.Index).code, right.code)
 	}
 	if slot := e.slotAt(x); slot != nil && !e.throughMap(slot.X) && len(e.changesWithin(operand)) == 0 {
-		return put(e.expr(slot.X), e.value(slot.Index), right)
+		return put(e.expr(slot.X).code, e.value(slot.Index).code, right.code)
 	}
 	if grown := e.extendSlot(x, op, operand); grown != "" {
 		return grown
@@ -337,13 +340,13 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 	}
 	if op != token.ASSIGN {
 		if is(t, types.IsString) {
-			right = e.ref(operand)
+			right = atom(e.ref(operand))
 		}
 		if e.locked(x) && op == token.ADD_ASSIGN && !e.readsLocked(operand) {
-			return place + " += " + right + ";\n"
+			return place.code + " += " + right.code + ";\n"
 		}
-		if key == "" && pre.Len() == 0 && op != token.QUO_ASSIGN && op != token.REM_ASSIGN && op != token.AND_NOT_ASSIGN && !is(t, types.IsString) {
-			return place + " " + op.String() + " " + right + ";\n"
+		if key == "" && pre.Len() == 0 && directUpdate(op, t) {
+			return place.code + " " + op.String() + " " + right.code + ";\n"
 		}
 		old := place
 		if key == "" && e.inSlot(x) != nil {
@@ -354,24 +357,24 @@ func (e *writer) store(x ast.Expr, op token.Token, right string, operand ast.Exp
 			if e.needsClone(t) {
 				copy = "cloned"
 			}
-			old += ".get(&" + key + ")." + copy + "().unwrap_or_default()"
+			old = old.method("get", "&"+key).method(copy).method("unwrap_or_default")
 		} else if e.needsClone(t) {
 			if e.locked(x) {
 				old = e.expr(x)
 			}
-			old += ".clone()"
+			old = old.method("clone")
 		}
 		right = binary(token.ADD+op-token.ADD_ASSIGN, t, old, right, e.TypesInfo.Types[operand].Value)
 	}
 	if op == token.ASSIGN && e.kept(operand) != "" {
-		return pre.String() + put(place, key, right)
+		return pre.String() + put(place.code, key, right.code)
 	}
 	if key != "" || pre.Len() > 0 {
 		tmp := e.temp("value", "result", "saved")
-		fmt.Fprintf(&pre, "let %s = %s;\n", tmp, right)
-		return "{\n" + pre.String() + put(place, key, tmp) + "}\n"
+		fmt.Fprintf(&pre, "let %s = %s;\n", tmp, right.code)
+		return "{\n" + pre.String() + put(place.code, key, tmp) + "}\n"
 	}
-	return put(place, key, right)
+	return put(place.code, key, right.code)
 }
 
 func (e *writer) valueFirst(x ast.Expr, op token.Token, operand ast.Expr) bool {

@@ -229,6 +229,28 @@ func (e *writer) planBindings(body *ast.BlockStmt) {
 			}
 			return
 		}
+		for base := ast.Unparen(x); base != nil; {
+			switch v := base.(type) {
+			case *ast.SelectorExpr:
+				if lock := e.locks.through[v]; lock != nil {
+					lock.changed = true
+					return
+				}
+				base = ast.Unparen(v.X)
+			case *ast.IndexExpr:
+				base = ast.Unparen(v.X)
+			case *ast.StarExpr:
+				if !e.lentPointer(e.typ(v.X)) {
+					return
+				}
+				base = ast.Unparen(v.X)
+			default:
+				base = nil
+			}
+		}
+		if at := e.boundAt(x); at != nil && at.reassigned {
+			return
+		}
 		root, _ := e.rootOf(x)
 		if root == nil || e.shared(root) || e.throughCell(x) {
 			return
@@ -245,6 +267,11 @@ func (e *writer) planBindings(body *ast.BlockStmt) {
 	}
 	for n := range ast.Preorder(body) {
 		for _, place := range e.changes(n) {
+			if set, ok := n.(*ast.AssignStmt); ok && set.Tok == token.DEFINE {
+				if id, ok := place.(*ast.Ident); ok && e.TypesInfo.Uses[id] != nil && !e.keepsItsPlace(id) {
+					continue
+				}
+			}
 			mark(place)
 		}
 		if c, ok := n.(*ast.CallExpr); ok && slices.Contains(writesText, e.functionName(c)) {
@@ -268,7 +295,7 @@ func (e *writer) changeable(v types.Object) string {
 func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	place := pointee(x)
 	if e.holding(place).form == reference || e.loans[e.object(place)] {
-		return e.expr(place)
+		return e.expr(place).code
 	}
 	if at := e.slotAt(place); at != nil && e.mutable[to] {
 		return e.slotMut(at)
@@ -276,13 +303,13 @@ func (e *writer) lendRecord(x ast.Expr, to *types.Var) string {
 	if e.mutable[to] && e.throughMap(place) {
 		return e.reference(to) + e.changedPlace(place)
 	}
-	return e.reference(to) + e.expr(place)
+	return e.reference(to) + e.expr(place).code
 }
 
-func (e *writer) whole(p ast.Expr) string {
+func (e *writer) whole(p ast.Expr) rustExpr {
 	place := pointee(p)
 	if e.holding(place).form == reference && !e.lentCollection(e.typ(p)) {
-		return "(*" + e.expr(place) + ")"
+		return e.expr(place).prefix("*")
 	}
 	return e.expr(place)
 }
@@ -363,12 +390,12 @@ func (e *writer) heldArguments(c *ast.CallExpr) (string, string) {
 		name, value, start := e.temp("value", "result", "saved"), args[i], "let "
 		args[i] = name
 		if to := e.parameter(c, c.Args[i]); e.lendsRecord(to) {
-			value, args[i] = e.expr(pointee(c.Args[i])), e.reference(to)+name
+			value, args[i] = e.expr(pointee(c.Args[i])).code, e.reference(to)+name
 			if e.mutable[to] {
 				start = "let mut "
 			}
 		} else if e.lent[to] {
-			value, args[i] = e.value(c.Args[i]), "&"+name
+			value, args[i] = e.value(c.Args[i]).code, "&"+name
 		}
 		before.WriteString(start + name + " = " + value + ";\n")
 	}

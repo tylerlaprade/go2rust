@@ -154,7 +154,7 @@ func (e *writer) lentType(v *types.Var) string {
 
 func (e *writer) lend(c *ast.CallExpr, x ast.Expr) string {
 	if e.changesDuring(c, x) {
-		return "&" + e.value(x)
+		return e.value(x).prefix("&").code
 	}
 	if v := e.variable(x); e.startUp.late[v] && !plainText(v.Type()) {
 		return "&" + e.name(v)

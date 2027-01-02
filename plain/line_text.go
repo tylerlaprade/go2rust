@@ -306,7 +306,7 @@ func (e *writer) ownLine(x ast.Expr) string {
 		return "vec![]"
 	}
 	if !e.fileText(x) {
-		return e.value(x) + ".into_bytes()"
+		return e.value(x).method("into_bytes").code
 	}
 	place, form := e.bytePlace(x)
 	if form != byteList {
@@ -345,7 +345,7 @@ func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 	for i, x := range r.Results {
 		switch {
 		case !e.byteResults[results.At(i)]:
-			values[i] = e.value(x)
+			values[i] = e.value(x).code
 		case len(r.Results) == 1:
 			values[i] = e.lastLine(x)
 		default:
@@ -357,7 +357,7 @@ func (e *writer) returnedLines(r *ast.ReturnStmt) string {
 
 func (e *writer) lastLine(x ast.Expr) string {
 	if e.ownedBytes[e.object(x)] {
-		return e.expr(x)
+		return e.expr(x).code
 	}
 	return e.ownLine(x)
 }

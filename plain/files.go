@@ -314,10 +314,10 @@ func (e *writer) newScanner(c *ast.CallExpr) string {
 	if e.isStandardInput(c.Args[0]) {
 		e.helpers["standard_input"] = standardInput
 	} else {
-		from = "&" + e.expr(c.Args[0])
+		from = e.expr(c.Args[0]).prefix("&").code
 		text = e.namedPath(e.object(c.Args[0]))
 		if path := e.scannedPaths[e.newLocal(c)]; e.isArgIndex(path) {
-			text = e.expr(path)
+			text = e.expr(path).code
 		}
 	}
 	if len(e.keepsError) == 0 {

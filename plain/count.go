@@ -195,7 +195,7 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	cond := loop.Cond.(*ast.BinaryExpr)
 	expr := e.expr
 	if e.unsigned[obj] {
-		expr = e.index
+		expr = e.indexValue
 	}
 	span := ".."
 	if cond.Op == token.LEQ {
@@ -205,9 +205,9 @@ func (e *writer) counted(loop *ast.ForStmt, obj types.Object) string {
 	if over == "" {
 		first := expr(start)
 		if e.TypesInfo.Types[cond.Y].Value == nil && e.TypesInfo.Types[start].Value != nil {
-			first = e.index(start)
+			first = e.indexValue(start)
 		}
-		over = first + span + expr(cond.Y)
+		over = first.span(expr(cond.Y), span).code
 	}
 	target := e.target(loop)
 	body := e.body(loop.Body)
@@ -226,7 +226,7 @@ func (e *writer) lengthOf(x ast.Expr) string {
 		return e.library("env") + "::args_os().count()"
 	}
 	if c, ok := x.(*ast.CallExpr); ok && e.splits(c) {
-		return e.pieces(c, e.expr(c.Args[0])) + ".count()"
+		return e.pieces(c, e.expr(c.Args[0]).postfix()) + ".count()"
 	}
 	return e.measured(x) + ".len()"
 }
@@ -318,9 +318,9 @@ func (e *writer) eachItem(loop ast.Stmt, body *ast.BlockStmt, index types.Object
 	if !e.clone(e.typ(scan.reads[0])) {
 		pattern = "&" + item
 	}
-	list := e.expr(scan.list)
+	list := e.expr(scan.list).postfix()
 	if scan.saved != nil {
-		list += "[.." + e.index(scan.saved) + "]"
+		list = atom(list).at(atom("").span(e.indexValue(scan.saved), "..").code).code
 	}
 	over := list
 	switch {

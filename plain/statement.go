@@ -68,7 +68,7 @@ func (e *writer) statements(list []ast.Stmt) string {
 				if network(read.value.Type()) {
 					success = "Some"
 				}
-				bind := "let " + success + "(" + e.changeable(read.value) + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]) + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
+				bind := "let " + success + "(" + e.changeable(read.value) + e.name(read.value) + ") = " + e.expr(assign.Rhs[0]).code + " else " + rules.CommentMark(read.test.Pos()) + e.stmt(read.test.Body) + ";\n"
 				b.WriteString(bind + rules.TrailingMark(read.test.Pos(), read.test.End()))
 				i++
 				continue
@@ -174,8 +174,8 @@ func (e *writer) insertAbsent(lookup *ast.IndexExpr, body *ast.BlockStmt) string
 	if len(body.List) != 1 {
 		return ""
 	}
-	entry := e.expr(lookup.X) + ".entry(" + e.value(lookup.Index) + ")"
-	return rules.CommentMark(insert.Pos()) + entry + ".or_insert(" + e.value(insert.Rhs[0]) + ");\n" + rules.TrailingMark(insert.Pos(), insert.End()) + rules.CommentMark(body.Rbrace)
+	entry := e.expr(lookup.X).method("entry", e.value(lookup.Index).code).code
+	return rules.CommentMark(insert.Pos()) + entry + ".or_insert(" + e.value(insert.Rhs[0]).code + ");\n" + rules.TrailingMark(insert.Pos(), insert.End()) + rules.CommentMark(body.Rbrace)
 }
 
 func (e *writer) countedJumps(loop *ast.ForStmt) {
@@ -241,7 +241,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		return ""
 	}
 	if c := e.boxes.dropped[s]; c != nil {
-		return "let _ = " + e.expr(c) + ";\n"
+		return "let _ = " + e.expr(c).code + ";\n"
 	}
 	switch v := s.(type) {
 	case nil, *ast.EmptyStmt:
@@ -264,7 +264,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if v.Tok == token.DEC {
 			op = token.SUB_ASSIGN
 		}
-		return e.store(v.X, op, "1", nil)
+		return e.store(v.X, op, atom("1"), nil)
 	case *ast.ExprStmt:
 		if at := e.locks.taken[v]; at != nil {
 			return e.takeLock(at)
@@ -272,7 +272,7 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if c, ok := v.X.(*ast.CallExpr); ok && e.calledAtOnce(c.Fun) {
 			return e.once(c.Fun.(*ast.FuncLit))
 		}
-		value := e.expr(v.X)
+		value := e.expr(v.X).code
 		if value == "" {
 			return ""
 		}
@@ -303,13 +303,13 @@ func (e *writer) stmt(s ast.Stmt) string {
 		if len(v.Results) > 0 && borrowedList(e.typ(v.Results[0])) != nil {
 			var lists []string
 			for _, x := range v.Results {
-				lists = append(lists, e.expr(x))
+				lists = append(lists, e.expr(x).code)
 			}
 			return e.give(v, tuple(lists))
 		}
 		if d, ok := e.fn.Node.(*ast.FuncDecl); ok {
 			if fn, ok := e.TypesInfo.Defs[d.Name].(*types.Func); ok && e.fixed[fn] {
-				return e.give(v, e.expr(v.Results[0]))
+				return e.give(v, e.expr(v.Results[0]).code)
 			}
 		}
 		values := e.returnedValues(v)
@@ -336,11 +336,11 @@ func (e *writer) stmt(s ast.Stmt) string {
 			return e.boxCheck(check)
 		}
 		if value := e.ifs[v]; value != nil {
-			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0])
+			read := e.expr(v.Init.(*ast.AssignStmt).Rhs[0]).code
 			code := "if let Ok(" + e.changeable(value) + e.name(value) + ") = " + read
 			_, rest := tests(v.Cond)
 			for _, test := range rest {
-				code += " && " + e.expr(test)
+				code += " && " + e.expr(test).operand(token.LAND, true).condition()
 			}
 			code += " " + e.stmt(v.Body)
 			if v.Else != nil {
@@ -487,12 +487,13 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 	}
 	k, a := e.counter(v.Key), e.counter(v.Value)
 	pattern := k
-	s := e.expr(v.X)
+	source := e.expr(v.X)
+	s := source.postfix()
 	var over, initial string
 	switch t := e.typ(v.X).Underlying().(type) {
 	case *types.Basic:
 		if t.Info()&types.IsInteger != 0 {
-			over = "0.." + s
+			over = atom("0").span(source, "..").code
 			break
 		}
 		switch {
@@ -516,13 +517,14 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 		}
 	case *types.Slice, *types.Array:
 		if a == "_" {
-			over = "0.." + e.lengthOf(v.X)
+			end := atom(e.lengthOf(v.X))
 			if k != "_" && !e.unsigned[e.object(v.Key)] {
-				over += " as isize"
+				end = end.cast("isize")
 			}
+			over = atom("0").span(end, "..").code
 			break
 		}
-		over = e.value(v.X)
+		over = e.value(v.X).code
 		form := rangeCollection
 		if list, ok := t.(*types.Slice); ok {
 			over, form = e.sliceLoop(v, s, list)
@@ -675,13 +677,13 @@ func (e *writer) matched(v *ast.SwitchStmt) string {
 
 func (e *writer) tagText(tag ast.Expr) string {
 	if e.textOf(e.typ(tag)) != nil {
-		return e.bare(tag)
+		return e.bare(tag).code
 	}
 	text := e.expr(tag)
 	if e.TypesInfo.Types[tag].Value == nil && is(e.typ(tag), types.IsString) && e.holding(tag).form != fixed {
-		text += ".as_str()"
+		return text.method("as_str").code
 	}
-	return text
+	return text.condition()
 }
 
 func caseTests(v *ast.SwitchStmt) []*ast.BinaryExpr {
@@ -714,7 +716,7 @@ func (e *writer) casePattern(x ast.Expr) string {
 		return e.textLiteral(tv.Type, constant.StringVal(tv.Value))
 	}
 	if r, ok := e.character(x); ok && (e.besideACharacter(x) || r < utf8.RuneSelf && types.Identical(tv.Type.Underlying(), types.Typ[types.Uint8])) {
-		return e.characterValue(ast.Unparen(x).(*ast.BasicLit))
+		return e.characterValue(ast.Unparen(x).(*ast.BasicLit)).code
 	}
 	if is(tv.Type, types.IsInteger) {
 		return constant.ToInt(tv.Value).ExactString()
@@ -735,12 +737,12 @@ func (e *writer) chained(v *ast.SwitchStmt) string {
 	if v.Tag != nil && !e.readsTagInPlace(v) {
 		tag, value := e.temp("tag", "choice"), ""
 		if e.refers(v.Tag) {
-			value = e.expr(v.Tag)
+			value = e.expr(v.Tag).code
 		} else {
-			value = e.value(v.Tag)
+			value = e.value(v.Tag).code
 		}
 		fmt.Fprintf(&pre, "let %s = %s;\n", tag, value)
-		defer e.keep(v.Tag, tag)()
+		defer e.keep(v.Tag, atom(tag))()
 	}
 	tests := caseTests(v)
 	bodies := make([]string, len(v.Body.List))
@@ -761,7 +763,7 @@ func (e *writer) chained(v *ast.SwitchStmt) string {
 			if v.Tag != nil {
 				x, tests = tests[0], tests[1:]
 			}
-			choices = append(choices, e.expr(x))
+			choices = append(choices, e.expr(x).operand(token.LOR, false).condition())
 		}
 		code := "{\n"
 		for j := i; ; j++ {
@@ -831,7 +833,7 @@ func (e *writer) sliceLoop(loop *ast.RangeStmt, s string, t *types.Slice) (strin
 			if e.TypesInfo.Types[el].Value == nil {
 				break
 			}
-			values = append(values, e.expr(el))
+			values = append(values, e.expr(el).code)
 		}
 		if len(values) == len(list.Elts) {
 			e.borrows[obj] = textLiteral

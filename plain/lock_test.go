@@ -60,3 +60,16 @@ func TestLocksThatDoNotCoverEveryUse(t *testing.T) {
 		}
 	}
 }
+
+func TestDivisionThroughALock(t *testing.T) {
+	out := Emit(checked(t, `package main
+import ("fmt";"sync")
+type count struct{sync.Mutex; n int}
+func main(){var c count;c.Lock();defer c.Unlock();d:=2;c.n/=d;fmt.Println(c.n)}`))
+	if len(out.Refusals) > 0 {
+		t.Fatal(out.Refusals)
+	}
+	if rust := onOneLine(rendered(out)); !strings.Contains(rust, "*n = (*n).wrapping_div(d);") {
+		t.Fatal(rust)
+	}
+}

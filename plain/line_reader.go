@@ -162,18 +162,18 @@ func (e *writer) newLineReader(*ast.CallExpr) string {
 }
 
 func (e *writer) readLine(c *ast.CallExpr) string {
-	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".read_line()"
+	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("read_line").code
 }
 
 func (e *writer) lineBinding(s *ast.AssignStmt) string {
-	line := e.expr(s.Rhs[0])
+	line := e.expr(s.Rhs[0]).code
 	switch {
 	case isBlank(s.Lhs[0]):
 		return line + ";\n"
 	case s.Tok == token.DEFINE:
 		return "let " + e.changeable(e.object(s.Lhs[0])) + e.name(e.object(s.Lhs[0])) + " = " + line + ";\n"
 	}
-	return e.expr(s.Lhs[0]) + " = " + line + ";\n"
+	return e.expr(s.Lhs[0]).code + " = " + line + ";\n"
 }
 
 const lineReader = `

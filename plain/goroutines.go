@@ -430,9 +430,9 @@ func (e *writer) starts(g *ast.GoStmt) string {
 	case run.body != nil:
 		task = "|| {\n" + e.body(run.body) + "}"
 	case len(run.call.Args) == 1:
-		task = e.expr(run.call.Fun)
+		task = e.expr(run.call.Fun).code
 	default:
-		task = "|| " + e.expr(run.call)
+		task = "|| " + e.expr(run.call).code
 	}
 	if !run.crashes {
 		return code + scope + ".spawn(" + task + ");\n"

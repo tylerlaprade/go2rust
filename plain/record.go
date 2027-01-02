@@ -167,23 +167,23 @@ func (e *writer) recordPlace(v *ast.SelectorExpr) string {
 	if star, ok := owner.(*ast.StarExpr); ok {
 		owner = ast.Unparen(star.X)
 	}
-	base := e.expr(owner)
+	base := e.expr(owner).code
 	if obj := e.object(owner); e.shared(obj) {
 		base = e.name(obj)
 	}
 	return base + "." + e.name(e.projectedField(v))
 }
 
-func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand ast.Expr) string {
+func (e *writer) recordWrite(x ast.Expr, op token.Token, right rustExpr, operand ast.Expr) string {
 	var cell, pre string
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		if obj := e.TypesInfo.Uses[v]; e.shared(obj) {
-			return e.name(obj) + ".replace(" + right + ");\n"
+			return e.name(obj) + ".replace(" + right.code + ");\n"
 		}
 	case *ast.IndexExpr:
 		if e.view(v.X) {
-			cell = e.expr(v.X) + "[" + e.index(v.Index) + "]"
+			cell = e.expr(v.X).at(e.index(v.Index)).code
 			if op != token.ASSIGN && e.TypesInfo.Types[v.Index].Value == nil {
 				tmp := e.temp("cell", "slot")
 				pre = "let " + tmp + " = &" + cell + ";\n"
@@ -194,13 +194,13 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 		if e.lentPointer(e.typ(v.X)) {
 			return ""
 		}
-		cell = e.expr(v.X)
+		cell = e.expr(v.X).code
 		if e.sharedPointer(e.typ(v.X)) {
 			place, _ := e.pointed(v.X)
-			return place + ".replace(" + right + ");\n"
+			return place + ".replace(" + right.code + ");\n"
 		}
 		if e.record(e.typ(x)) {
-			return cell + ".replace(" + right + ");\n"
+			return cell + ".replace(" + right.code + ");\n"
 		}
 	case *ast.SelectorExpr:
 		if field := e.cellField(v); field != nil {
@@ -214,9 +214,9 @@ func (e *writer) recordWrite(x ast.Expr, op token.Token, right string, operand a
 		return ""
 	}
 	if op != token.ASSIGN {
-		right = binary(token.ADD+op-token.ADD_ASSIGN, types.Typ[types.Int], cell+".get()", right, e.TypesInfo.Types[operand].Value)
+		right = binary(token.ADD+op-token.ADD_ASSIGN, types.Typ[types.Int], atom(cell+".get()"), right, e.TypesInfo.Types[operand].Value)
 	}
-	return pre + cell + ".set(" + right + ");\n"
+	return pre + cell + ".set(" + right.code + ");\n"
 }
 
 func (j *judge) addressedPlace(x ast.Expr) bool {

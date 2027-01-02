@@ -106,7 +106,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 	onlyRead := onlyReadOutside(judges, made)
 	for i, j := range judges {
 		p := j.Package
-		e := writer{judge: j, ordered: plans.ordered, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]string{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
+		e := writer{judge: j, ordered: plans.ordered, startUp: plans.starts, logPrefix: plans.logPrefix, leaves: map[*ast.ReturnStmt]string{}, durations: durations, visible: visible, onlyRead: onlyRead, Facts: facts.Compute(p.TypesInfo, p.Syntax), helpers: map[string]string{}, libraries: map[string]bool{}, shares: map[string]bool{}, borrows: map[types.Object]borrow{}, early: map[ast.Expr]rustExpr{}, lockNames: map[*lockTaken]string{}, sets: map[types.Object]bool{}, lines: map[types.Object]string{}, ownedBytes: map[types.Object]bool{}, bytesOnlyRead: map[*ast.CallExpr]bool{}}
 		for v := range j.lent {
 			e.borrows[v] = e.lentAs(v)
 		}
@@ -144,7 +144,7 @@ func emit(pkgs []*packages.Package, judges []*judge) Translation {
 					b.WriteString("\n")
 				}
 			}
-			file.Rust = e.withoutStars(b.String())
+			file.Rust = b.String()
 			files = append(files, file)
 		}
 		e.finishConstants(files[start:])
@@ -334,7 +334,7 @@ type writer struct {
 	libraries     map[string]bool
 	shares        map[string]bool
 	borrows       map[types.Object]borrow
-	early         map[ast.Expr]string
+	early         map[ast.Expr]rustExpr
 	lockNames     map[*lockTaken]string
 	lines         map[types.Object]string
 	ownedBytes    map[types.Object]bool
@@ -506,6 +506,9 @@ func literal(v constant.Value, t types.Type) string {
 	case b.Info()&types.IsBoolean != 0:
 		return v.ExactString()
 	case b.Info()&types.IsInteger != 0:
+		if constant.Sign(v) < 0 {
+			return constant.ToInt(v).ExactString() + rules.BasicType(b)
+		}
 		return rules.IntLit(v, b)
 	case b.Info()&types.IsFloat != 0:
 		return rules.FloatLit(v, b)

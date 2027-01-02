@@ -98,21 +98,21 @@ func (j *judge) belowTheProgram(path ast.Expr) bool {
 	return k != nil && !strings.ContainsRune(constant.StringVal(k), ':') && strings.TrimLeft(constant.StringVal(k), `/\`) == constant.StringVal(k)
 }
 
-func (e *writer) isMissing(c *ast.CallExpr) string {
-	return e.grouped(c, token.EQL, e.expr(c.Args[0])+".kind() == "+e.library("io")+"::ErrorKind::NotFound")
+func (e *writer) isMissing(c *ast.CallExpr) rustExpr {
+	return e.expr(c.Args[0]).method("kind").combine(token.EQL, atom(e.library("io")+"::ErrorKind::NotFound"))
 }
 
 func (e *writer) askAboutFile(c *ast.CallExpr) string {
 	if e.functionName(c) == "os.File.Stat" {
-		return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".metadata()"
+		return e.expr(c.Fun.(*ast.SelectorExpr).X).method("metadata").code
 	}
 	return e.library("fs") + "::metadata(" + e.pathRef(c.Args[0]) + ")"
 }
 
-func (e *writer) fileSize(c *ast.CallExpr) string {
-	return e.grouped(c, token.TYPE, e.expr(c.Fun.(*ast.SelectorExpr).X)+".len() as i64")
+func (e *writer) fileSize(c *ast.CallExpr) rustExpr {
+	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("len").cast("i64")
 }
 
 func (e *writer) isFolder(c *ast.CallExpr) string {
-	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".is_dir()"
+	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("is_dir").code
 }

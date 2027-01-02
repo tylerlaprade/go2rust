@@ -1,15 +1,18 @@
 package plain
 
 import (
-	"go/ast"
 	"go/constant"
 	"go/token"
 	"go/types"
-	"slices"
+	"strings"
 )
 
 func rustPriority(op token.Token) int {
 	switch op {
+	case token.ILLEGAL, token.STRUCT, token.PERIOD:
+		return 12
+	case token.ELLIPSIS:
+		return 0
 	case token.LOR:
 		return 1
 	case token.LAND:
@@ -41,79 +44,86 @@ func wrapsDivision(op token.Token, t types.Type, k constant.Value) bool {
 	return (op == token.QUO || op == token.REM) && is(t, types.IsInteger) && !is(t, types.IsUnsigned) && (k == nil || constant.Sign(k) < 0)
 }
 
-func (e *writer) grouped(x ast.Expr, op token.Token, text string) string {
-	if e.needsGroup(x, op) {
-		return "(" + text + ")"
-	}
-	return text
+type rustExpr struct {
+	code       string
+	op         token.Token
+	endsInCast bool
+	record     bool
+	lazy       string
 }
 
-func (e *writer) beforeAngle(x ast.Expr) bool {
-	for {
-		p, ok := e.parents[x].(*ast.BinaryExpr)
-		if !ok {
-			return false
-		}
-		if p.X == x {
-			return p.Op == token.LSS || p.Op == token.LEQ || p.Op == token.SHL
-		}
-		x = p
+func atom(code string) rustExpr { return rustExpr{code: code} }
+
+func (x rustExpr) operand(op token.Token, right bool) rustExpr {
+	in, out := rustPriority(x.op), rustPriority(op)
+	mixed := func(bits, arithmetic int) bool {
+		return bits >= rustPriority(token.OR) && bits <= rustPriority(token.SHL) && arithmetic >= rustPriority(token.ADD) && arithmetic <= rustPriority(token.MUL)
 	}
+	needsAssociation := in == out && (op == token.ELLIPSIS || isComparison(op.String()) || right && in < rustPriority(token.NOT))
+	beforeAngle := !right && x.endsInCast && (op == token.LSS || op == token.LEQ || op == token.SHL)
+	if x.op == token.STRUCT && op == token.PERIOD || in < out || needsAssociation || mixed(in, out) || mixed(out, in) || beforeAngle {
+		return atom("(" + x.code + ")")
+	}
+	return x
 }
 
-func (e *writer) needsGroup(x ast.Expr, op token.Token) bool {
-	switch p := e.parents[x].(type) {
-	case *ast.ReturnStmt, *ast.ValueSpec, *ast.KeyValueExpr, *ast.CompositeLit, *ast.ParenExpr:
-		return false
-	case *ast.AssignStmt:
-		if p.Tok == token.DEFINE || p.Tok == token.ASSIGN {
-			return false
-		}
-		id, ok := p.Lhs[0].(*ast.Ident)
-		return !ok || e.shared(e.object(id)) || p.Tok == token.AND_NOT_ASSIGN || p.Tok == token.QUO_ASSIGN || p.Tok == token.REM_ASSIGN || is(e.typ(x), types.IsString)
-	case *ast.CaseClause:
-		return op == token.STRUCT || rustPriority(op) <= rustPriority(token.EQL)
-	case nil:
-		return op != token.EQL
-	case *ast.SwitchStmt:
-		return op == token.STRUCT || is(e.typ(x), types.IsString)
-	case *ast.IfStmt, *ast.ForStmt:
-		return op == token.STRUCT
-	case *ast.UnaryExpr:
-		return op != token.STRUCT || p.Op != token.AND
-	case *ast.CallExpr:
-		if e.builtin(p) == "print" || e.builtin(p) == "println" {
-			return false
-		}
-		if e.TypesInfo.Types[p.Fun].IsType() {
-			return true
-		}
-		if e.ownFunction(e.callee(p)) {
-			return e.lent[e.parameter(p, x)] && op != token.STRUCT
-		}
-		if e.printsText(p) {
-			return is(e.typ(x), types.IsString) || slices.ContainsFunc(p.Args, e.byteValue)
-		}
-		if op == token.TYPE && e.TypesInfo.Types[x].Value != nil && e.namedConstant(x) != nil {
-			return false
-		}
-		name := e.functionName(p)
-		return name != "math/rand.Intn" && name != "math/rand.Rand.Intn"
-	case *ast.BinaryExpr:
-		if op == token.STRUCT || is(e.typ(x), types.IsString) || p.Op == token.AND_NOT && p.Y == x {
-			return true
-		}
-		if wrapsDivision(p.Op, e.typ(p.X), e.TypesInfo.Types[p.Y].Value) {
-			return p.X == x
-		}
-		if op == token.TYPE && e.beforeAngle(x) {
-			return true
-		}
-		inner, outer := rustPriority(op), rustPriority(p.Op)
-		if inner >= 4 && inner <= 7 && outer >= 8 || outer >= 4 && outer <= 7 && inner >= 8 && inner <= 9 {
-			return true
-		}
-		return inner < outer || inner == outer && (p.Y == x || isComparison(p.Op.String()))
+func (x rustExpr) condition() string {
+	if x.record {
+		return "(" + x.code + ")"
 	}
-	return true
+	return x.code
+}
+
+func (x rustExpr) postfix() string {
+	if x.lazy != "" {
+		return x.lazy
+	}
+	return x.operand(token.PERIOD, false).code
+}
+
+func (x rustExpr) prefixOperand() string { return x.operand(token.NOT, true).code }
+
+func (x rustExpr) prefix(op string) rustExpr {
+	part := x.operand(token.NOT, true)
+	return rustExpr{code: op + part.code, op: token.NOT, endsInCast: part.endsInCast, record: part.record}
+}
+
+func (x rustExpr) cast(t string) rustExpr {
+	part := x.operand(token.TYPE, false)
+	return rustExpr{code: part.code + " as " + t, op: token.TYPE, endsInCast: true, record: part.record}
+}
+
+func (x rustExpr) field(name string) rustExpr {
+	return atom(x.postfix() + "." + name)
+}
+
+func (x rustExpr) method(name string, args ...string) rustExpr {
+	return atom(x.field(name).code + "(" + strings.Join(args, ", ") + ")")
+}
+
+func (x rustExpr) at(index string) rustExpr {
+	return atom(x.postfix() + "[" + index + "]")
+}
+
+func (x rustExpr) span(to rustExpr, op string) rustExpr {
+	return rustExpr{op: token.ELLIPSIS, code: x.operand(token.ELLIPSIS, false).code + op + to.operand(token.ELLIPSIS, true).code}
+}
+
+func (x rustExpr) combine(op token.Token, y rustExpr) rustExpr {
+	if op == token.AND_NOT {
+		op = token.AND
+		y = y.prefix("!")
+	}
+	left, right := x.operand(op, false), y.operand(op, true)
+	return rustExpr{op: op, code: left.code + " " + op.String() + " " + right.code, endsInCast: right.endsInCast, record: left.record || right.record}
+}
+
+func binary(op token.Token, t types.Type, left, right rustExpr, k constant.Value) rustExpr {
+	if wrapsDivision(op, t, k) {
+		if op == token.QUO {
+			return left.method("wrapping_div", right.code)
+		}
+		return left.method("wrapping_rem", right.code)
+	}
+	return left.combine(op, right)
 }

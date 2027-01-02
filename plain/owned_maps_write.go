@@ -363,7 +363,7 @@ func (e *writer) slotMut(at *ast.IndexExpr) string {
 
 func (e *writer) changedMap(x ast.Expr) string {
 	base, _ := e.destination(x, nil)
-	return base
+	return base.postfix()
 }
 
 func (e *writer) changedPlace(x ast.Expr) string {
@@ -373,26 +373,26 @@ func (e *writer) changedPlace(x ast.Expr) string {
 	if e.throughMap(x) {
 		return e.changedMap(x)
 	}
-	return e.expr(x)
+	return e.expr(x).code
 }
 
 func (e *writer) lookedUp(k *lookup) string {
 	changes := e.mutable[k.item]
 	switch {
 	case k.kind == added:
-		return e.changedMap(k.at.X) + ".entry(" + e.value(k.at.Index) + ").or_insert_with(|| " + e.unwrapped(k.fresh) + ")"
+		return e.changedMap(k.at.X) + ".entry(" + e.value(k.at.Index).code + ").or_insert_with(|| " + e.unwrapped(k.fresh) + ")"
 	case k.kind == certainly && changes:
 		return e.slotMut(k.at)
 	case k.kind == certainly:
-		return "&" + e.expr(k.at)
+		return e.expr(k.at).prefix("&").code
 	case changes:
 		return e.changedMap(k.at.X) + ".get_mut(" + e.ref(k.at.Index) + ")"
 	}
-	return e.expr(k.at.X) + ".get(" + e.ref(k.at.Index) + ")"
+	return e.expr(k.at.X).method("get", e.ref(k.at.Index)).code
 }
 
 func (e *writer) unwrapped(x ast.Expr) string {
-	code := e.expr(x)
+	code := e.expr(x).code
 	if _, literal := pointee(x).(*ast.CompositeLit); literal {
 		code = strings.TrimSuffix(strings.TrimPrefix(code, "("), ")")
 	}
@@ -408,7 +408,7 @@ func (e *writer) extendSlot(x ast.Expr, op token.Token, operand ast.Expr) string
 		return ""
 	}
 	place, _ := e.destination(x, nil)
-	return place + " += " + e.ref(operand) + ";\n"
+	return place.code + " += " + e.ref(operand) + ";\n"
 }
 
 func (e *writer) usedAfterTest(k *lookup) bool {
@@ -443,7 +443,7 @@ func (e *writer) lookupStatement(k *lookup) string {
 	}
 	parts := []string{there}
 	for _, one := range all[1:] {
-		parts = append(parts, e.expr(one))
+		parts = append(parts, e.expr(one).operand(token.LAND, true).condition())
 	}
 	code := "if " + strings.Join(parts, " && ") + " " + e.stmt(body)
 	if other != nil {

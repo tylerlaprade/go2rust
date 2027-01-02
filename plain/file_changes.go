@@ -130,7 +130,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 
 func (e *writer) fileFailure(test *ast.IfStmt) string {
 	t := e.fileTests[test]
-	call := e.expr(t.call)
+	call := e.expr(t.call).code
 	if asked, not := e.asksIfMissing(test.Cond); asked != nil {
 		return "if " + not + call + ".is_err_and(|error| error.kind() == " + e.library("io") + "::ErrorKind::NotFound) " + e.stmt(test.Body)
 	}
@@ -149,7 +149,7 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 }
 
 func (e *writer) failing(c *ast.CallExpr) string {
-	call := e.expr(c)
+	call := e.expr(c).code
 	action, path := "write", ""
 	switch e.functionName(c) {
 	case "os.MkdirAll", "os.Stat", "os.File.Stat", "os.WriteFile":
@@ -169,10 +169,10 @@ func (e *writer) failing(c *ast.CallExpr) string {
 
 func (e *writer) pathRef(path ast.Expr) string {
 	if e.isArgIndex(path) {
-		return "&" + e.expr(path)
+		return e.expr(path).prefix("&").code
 	}
 	if _, call := ast.Unparen(path).(*ast.CallExpr); call && e.pathKind(path) != notPath {
-		return e.expr(path)
+		return e.expr(path).code
 	}
 	return e.ref(path)
 }
@@ -237,7 +237,7 @@ func (e *writer) keepPath(file types.Object) string {
 	}
 	name := e.temp(unmarked(e.name(file))+"_path", "path", "file_name")
 	e.keptPath[file] = name
-	return "let " + name + " = " + e.value(e.filePaths[file]) + ";\n"
+	return "let " + name + " = " + e.value(e.filePaths[file]).code + ";\n"
 }
 
 func (e *writer) namedPath(file types.Object) string {
@@ -262,7 +262,7 @@ func (e *writer) removeFile(c *ast.CallExpr) string {
 func (e *writer) writeText(c *ast.CallExpr) string {
 	e.importsWrite()
 	text := e.asBytes(c.Args[0], asReference)
-	return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".write_all(" + text + ")"
+	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("write_all", text).code
 }
 
 const fileError = `

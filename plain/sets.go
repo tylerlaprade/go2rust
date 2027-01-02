@@ -85,7 +85,7 @@ func (e *writer) setBinding(v types.Object) string {
 }
 
 func (e *writer) insertNew(lookup *ast.IndexExpr, body *ast.BlockStmt, insert *ast.AssignStmt) string {
-	call := e.expr(lookup.X) + ".insert(" + e.value(lookup.Index) + ")"
+	call := e.expr(lookup.X).method("insert", e.value(lookup.Index).code).code
 	before := rules.CommentMark(insert.Pos())
 	after := rules.TrailingMark(insert.Pos(), insert.End())
 	end := rules.CommentMark(body.Rbrace)

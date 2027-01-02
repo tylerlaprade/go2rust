@@ -173,7 +173,7 @@ func (l *locker) function(d *ast.FuncDecl) {
 			id, ok := ast.Unparen(v.X).(*ast.Ident)
 			if ok && at != nil && v.Pos() >= after && l.info.Uses[id] == l.info.Uses[at.owner] && declared(l.info.Uses[v.Sel]) == at.value && !l.leaves(v) {
 				l.through[v] = at
-				at.changed = at.changed || l.changes(v)
+
 			}
 		case *ast.Ident:
 			if called, ok := declared(l.info.Uses[v]).(*types.Func); ok {
@@ -271,36 +271,6 @@ func (l *locker) leaves(x ast.Expr) bool {
 		}
 	}
 	return false
-}
-
-func (l *locker) changes(x ast.Expr) bool {
-	for {
-		switch p := l.parents[x].(type) {
-		case *ast.ParenExpr:
-			x = p
-			continue
-		case *ast.IndexExpr:
-			if p.X == x {
-				x = p
-				continue
-			}
-		case *ast.SelectorExpr:
-			pick := l.info.Selections[p]
-			if method, ok := pick.Obj().(*types.Func); ok {
-				_, pointer := types.Unalias(method.Signature().Recv().Type()).(*types.Pointer)
-				return pointer
-			}
-			x = p
-			continue
-		case *ast.AssignStmt:
-			return slices.Contains(p.Lhs, x)
-		case *ast.IncDecStmt:
-			return true
-		case *ast.CallExpr:
-			return deletesFrom(l.info, p, x)
-		}
-		return false
-	}
 }
 
 func (l *locker) checkUse(n ast.Node) {
@@ -482,7 +452,7 @@ func (e *writer) namesALocal(name string) bool {
 }
 
 func (e *writer) takeLock(at *lockTaken) string {
-	change, taken := "", e.base(at.owner)+"."+e.name(at.value)+".lock().unwrap();\n"
+	change, taken := "", e.base(at.owner).field(e.name(at.value)).method("lock").method("unwrap").code+";\n"
 	switch {
 	case at.whole:
 		taken = "&mut *" + taken
@@ -511,11 +481,11 @@ func (e *writer) readsWhole(t types.Type) bool {
 	return basic && !is(t, types.IsString)
 }
 
-func (e *writer) lockedPlace(at *lockTaken) string {
+func (e *writer) lockedPlace(at *lockTaken) rustExpr {
 	if e.readsWhole(at.value.Type()) {
-		return "(*" + e.lockName(at) + ")"
+		return atom(e.lockName(at)).prefix("*")
 	}
-	return e.lockName(at)
+	return atom(e.lockName(at))
 }
 
 func (j *judge) locksAway(value *types.Var) bool {

@@ -9,11 +9,12 @@ import (
 )
 
 type present struct {
-	root  *types.Var
-	field *types.Var
-	owned bool
-	fresh bool
-	name  string
+	root       *types.Var
+	field      *types.Var
+	owned      bool
+	fresh      bool
+	reassigned bool
+	name       string
 }
 
 type presence struct {
@@ -333,6 +334,7 @@ func (j *judge) guardedIn(list []ast.Stmt, scope *types.Scope) {
 			}
 			continue
 		}
+		at.reassigned = len(sets) > 0
 		j.guards[test] = at
 	}
 }
@@ -421,24 +423,24 @@ func (e *writer) namePresent(at *present) {
 	}
 }
 
-func (e *writer) provenChain(v *ast.BinaryExpr) string {
+func (e *writer) provenChain(v *ast.BinaryExpr) rustExpr {
 	all := chain(v, v.Op)
 	if !slices.ContainsFunc(all, func(x ast.Expr) bool { return e.chains[x] != nil }) {
-		return ""
+		return rustExpr{}
 	}
-	return e.grouped(v, v.Op, e.chainFrom(all, v.Op))
+	return e.chainFrom(all, v.Op)
 }
 
-func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
+func (e *writer) chainFrom(all []ast.Expr, op token.Token) rustExpr {
 	at := e.chains[all[0]]
 	if at == nil {
 		if len(all) == 1 {
 			return e.expr(all[0])
 		}
-		return e.expr(all[0]) + " " + op.String() + " " + e.chainFrom(all[1:], op)
+		return e.expr(all[0]).combine(op, e.chainFrom(all[1:], op))
 	}
 	place := besideNil(e.TypesInfo, all[0].(*ast.BinaryExpr))
-	from := e.expr(place)
+	from := e.expr(place).code
 	if h := e.holding(place); h.form != reference && !h.passing {
 		from += ".as_ref()"
 	}
@@ -448,12 +450,12 @@ func (e *writer) chainFrom(all []ast.Expr, op token.Token) string {
 	if op == token.LOR {
 		method = ".is_none_or(|"
 	}
-	return from + method + e.boundName(at) + "| " + e.chainFrom(all[1:], op) + ")"
+	return atom(from + method + e.boundName(at) + "| " + e.chainFrom(all[1:], op).code + ")")
 }
 
 func (e *writer) bindPresent(at *present, place ast.Expr) string {
 	e.namePresent(at)
-	from := e.expr(place)
+	from := e.expr(place).code
 	if h := e.holding(place); !h.lent() && !h.passing {
 		from = "&" + from
 	}
@@ -477,7 +479,7 @@ func (e *writer) condition(cond ast.Expr) string {
 		test, ok := x.(*ast.BinaryExpr)
 		return ok && e.tests[test] != nil
 	}) {
-		return e.expr(cond)
+		return e.expr(cond).condition()
 	}
 	var parts []string
 	for _, one := range all {
@@ -485,7 +487,7 @@ func (e *writer) condition(cond ast.Expr) string {
 			parts = append(parts, e.bindPresent(e.tests[test], besideNil(e.TypesInfo, test)))
 			continue
 		}
-		parts = append(parts, e.expr(one))
+		parts = append(parts, e.expr(one).operand(token.LAND, true).condition())
 	}
 	return strings.Join(parts, " && ")
 }
@@ -500,9 +502,9 @@ func (e *writer) foundFirst(v *ast.IfStmt) string {
 		return ""
 	}
 	e.tests[test].owned = true
-	parts := []string{"let Some(" + e.changeable(e.tests[test].root) + e.name(e.tests[test].root) + ") = " + e.value(set.Rhs[0])}
+	parts := []string{"let Some(" + e.changeable(e.tests[test].root) + e.name(e.tests[test].root) + ") = " + e.value(set.Rhs[0]).code}
 	for _, one := range conjuncts(v.Cond)[1:] {
-		parts = append(parts, e.expr(one))
+		parts = append(parts, e.expr(one).operand(token.LAND, true).condition())
 	}
 	return "if " + strings.Join(parts, " && ") + " " + e.stmt(v.Body)
 }
@@ -516,12 +518,20 @@ func (e *writer) guard(v *ast.IfStmt) string {
 	if !at.owned && !e.refersTo(at.root) {
 		from = "&" + from
 	}
-	return "let Some(" + e.changeable(at.root) + e.name(at.root) + ") = " + from + " else " + strings.TrimSuffix(e.stmt(v.Body), "\n") + ";\n"
+	change := ""
+	if at.reassigned {
+		change = "mut "
+	}
+	return "let Some(" + change + e.name(at.root) + ") = " + from + " else " + strings.TrimSuffix(e.stmt(v.Body), "\n") + ";\n"
+}
+
+func (e *writer) wraps(x ast.Expr) bool {
+	to := e.goal[ast.Unparen(x)]
+	return e.sharedPointer(e.typ(x)) && e.mayBeNil(to) && !e.optional(x) && !e.replacesBound(x)
 }
 
 func (e *writer) wrapped(x ast.Expr, text string) string {
-	to := e.goal[ast.Unparen(x)]
-	if e.sharedPointer(e.typ(x)) && e.mayBeNil(to) && !e.optional(x) && !e.replacesBound(x) {
+	if e.wraps(x) {
 		return "Some(" + text + ")"
 	}
 	return text
@@ -539,34 +549,34 @@ func (e *writer) replacesBound(x ast.Expr) bool {
 func (e *writer) pointerOf(x ast.Expr) string {
 	switch {
 	case e.refers(x) && e.optional(x):
-		return e.expr(x) + ".map(std::ptr::from_ref)"
+		return e.expr(x).method("map", "std::ptr::from_ref").code
 	case e.optional(x):
-		return e.expr(x) + ".as_ref().map(Rc::as_ptr)"
+		return e.expr(x).method("as_ref").method("map", "Rc::as_ptr").code
 	case e.refers(x):
-		return "Some(std::ptr::from_ref(" + e.expr(x) + "))"
+		return "Some(std::ptr::from_ref(" + e.expr(x).code + "))"
 	}
 	return "Some(Rc::as_ptr(" + e.lendPointer(x) + "))"
 }
 
-func (e *writer) comparePointers(v *ast.BinaryExpr) string {
+func (e *writer) comparePointers(v *ast.BinaryExpr) rustExpr {
 	not := ""
 	if v.Op == token.NEQ {
 		not = "!"
 	}
 	if place := besideNil(e.TypesInfo, v); place != nil {
 		if v.Op == token.NEQ {
-			return e.expr(place) + ".is_some()"
+			return e.expr(place).method("is_some")
 		}
-		return e.expr(place) + ".is_none()"
+		return e.expr(place).method("is_none")
 	}
 	if !e.optional(v.X) && !e.optional(v.Y) && (e.refers(v.X) || e.refers(v.Y)) {
-		return not + "std::ptr::eq(" + e.referenceTo(v.X) + ", " + e.referenceTo(v.Y) + ")"
+		return atom(not + "std::ptr::eq(" + e.referenceTo(v.X) + ", " + e.referenceTo(v.Y) + ")")
 	}
 	e.uses("Rc")
 	if !e.optional(v.X) && !e.optional(v.Y) {
-		return not + "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")"
+		return atom(not + "Rc::ptr_eq(" + e.lendPointer(v.X) + ", " + e.lendPointer(v.Y) + ")")
 	}
-	return e.grouped(v, v.Op, e.pointerOf(v.X)+" "+v.Op.String()+" "+e.pointerOf(v.Y))
+	return atom(e.pointerOf(v.X)).combine(v.Op, atom(e.pointerOf(v.Y)))
 }
 
 func (e *writer) held(v *types.Var) string {
@@ -682,10 +692,10 @@ func (e *writer) refersTo(v *types.Var) bool {
 
 func (e *writer) referenceTo(x ast.Expr) string {
 	if address, ok := ast.Unparen(x).(*ast.UnaryExpr); ok && !e.shared(e.object(address.X)) {
-		return "&" + e.expr(address.X)
+		return e.expr(address.X).prefix("&").code
 	}
 	if e.refers(x) {
-		return e.expr(x)
+		return e.expr(x).code
 	}
-	return "&" + e.holding(x).stars() + e.expr(x)
+	return "&" + e.holding(x).stars() + e.expr(x).code
 }

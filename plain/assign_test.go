@@ -17,12 +17,20 @@ func TestOneLetForEachVariable(t *testing.T) {
 	}
 }
 
+func TestNegativeMapKey(t *testing.T) {
+	text := oneLine(t, `package main;func main(){m:=map[int]int{};m[-1]%=5;println(len(m))}`)
+	if !strings.Contains(text, " = -1isize;") {
+		t.Fatal(text)
+	}
+}
+
 func TestAnElementIsWrittenInPlace(t *testing.T) {
 	const start = `package main
 import "math/rand"
 func give() int {return 1}
 func main(){a,b,c:=[]int{1,2,3},[2][3]int{},[3]int{0,1};i:=rand.Intn(1)+give();`
 	for code, want := range map[string]string{
+		"a[i]+=44-i":         "a[i as usize] += 44 - i;",
 		"a[i]+=2":            "a[i as usize] += 2;",
 		"a[i]=i*i":           "a[i as usize] = i * i;",
 		"a[i]++":             "a[i as usize] += 1;",

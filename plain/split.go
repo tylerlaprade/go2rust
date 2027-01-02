@@ -29,26 +29,26 @@ func (e *writer) pieces(c *ast.CallExpr, text string) string {
 	if constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value) == "" {
 		return text + ".chars()"
 	}
-	return text + ".split(" + e.expr(c.Args[1]) + ")"
+	return text + ".split(" + e.expr(c.Args[1]).code + ")"
 }
 
 func (e *writer) split(c *ast.CallExpr) string {
-	return e.pieces(c, e.expr(c.Args[0])) + ".map(String::from).collect::<Vec<_>>()"
+	return e.pieces(c, e.expr(c.Args[0]).postfix()) + ".map(String::from).collect::<Vec<_>>()"
 }
 
 func (e *writer) join(c *ast.CallExpr) string {
-	list := strings.TrimPrefix(e.expr(c.Args[0]), "vec!")
+	list := strings.TrimPrefix(e.expr(c.Args[0]).postfix(), "vec!")
 	if list == "[]" {
 		list = "Vec::<String>::new()"
 	}
-	return list + ".join(" + e.ref(c.Args[1]) + ")"
+	return atom(list).method("join", e.ref(c.Args[1])).code
 }
 
 func (e *writer) splitLoop(loop *ast.RangeStmt) string {
 	c, piece := loop.X.(*ast.CallExpr), e.object(loop.Value)
-	text := e.expr(c.Args[0])
+	text := e.expr(c.Args[0]).postfix()
 	if e.TypesInfo.Types[c.Args[0]].Addressable() && !e.keptWhile(loop, c.Args[0]) {
-		text = e.value(c.Args[0])
+		text = e.value(c.Args[0]).postfix()
 	}
 	over := e.pieces(c, text)
 	if constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value) == "" {

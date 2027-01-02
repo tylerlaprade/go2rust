@@ -183,7 +183,7 @@ func (e *writer) newView(x ast.Expr) string {
 	switch v := x.(type) {
 	case *ast.CompositeLit:
 		e.methods.list = true
-		return name + "::from(" + e.composite(v) + ")"
+		return name + "::from(" + e.composite(v).code + ")"
 	case *ast.CallExpr:
 		e.methods.make = true
 		length := e.index(v.Args[1])
@@ -192,7 +192,7 @@ func (e *writer) newView(x ast.Expr) string {
 		}
 		return name + "::new(" + length + ", Some(" + e.index(v.Args[2]) + "))"
 	}
-	return e.value(x)
+	return e.value(x).code
 }
 
 func (e *writer) sliced(v *ast.SliceExpr) string {
@@ -205,15 +205,15 @@ func (e *writer) sliced(v *ast.SliceExpr) string {
 		if v.Low != nil {
 			low = e.index(v.Low)
 		}
-		return e.expr(v.X) + "[" + low + "..]"
+		return e.expr(v.X).at(atom(low).span(atom(""), "..").code).code
 	}
 	e.methods.view = true
-	low, high := "0", e.expr(v.X)+".len()"
+	low, high := "0", e.expr(v.X).postfix()+".len()"
 	if v.Low != nil {
 		low = e.index(v.Low)
 	}
 	if v.High != nil {
 		high = e.index(v.High)
 	}
-	return e.expr(v.X) + ".view(" + low + ", " + high + ")"
+	return e.expr(v.X).method("view", low, high).code
 }

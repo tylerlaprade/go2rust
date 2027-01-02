@@ -158,21 +158,7 @@ func (e *writer) startFirst() string {
 	return out.String()
 }
 
-func (e *writer) withoutStars(text string) string {
-	for v, late := range e.startUp.late {
-		if !late {
-			continue
-		}
-		name := e.name(v)
-		for _, after := range []string{".", "["} {
-			text = strings.ReplaceAll(text, "(*"+name+")"+after, name+after)
-		}
-		if plainText(v.Type()) && e.pathValues[v] == notPath {
-			text = strings.ReplaceAll(text, "&(*"+name+")", name+".as_str()")
-		}
-		for _, before := range []string{"&", "-", "!"} {
-			text = strings.ReplaceAll(text, before+"(*"+name+")", before+"*"+name)
-		}
-	}
-	return text
+func (e *writer) lazyValue(obj types.Object) rustExpr {
+	name := e.name(obj)
+	return rustExpr{code: "*" + name, lazy: name, op: token.NOT}
 }

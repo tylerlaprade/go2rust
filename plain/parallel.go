@@ -194,7 +194,7 @@ func (e *writer) parallelRows(plan parallelLoop) string {
 	chunk := e.temp("chunk", "rows", "portion")
 	item := e.elementName(plan.output)
 	for _, x := range plan.elements {
-		defer e.keep(x, "(*"+item+")")()
+		defer e.keep(x, atom(item).prefix("*"))()
 	}
 	run := e.goroutines[plan.worker]
 	size := output + ".len().div_ceil(" + thread + "::available_parallelism().map_or(1, usize::from)).max(1)"
@@ -205,11 +205,11 @@ func (e *writer) parallelRows(plan parallelLoop) string {
 	if e.judge.mentions(run.body, plan.index) > len(plan.elements) {
 		part := e.temp("part", "section", "batch")
 		chunks = "(" + part + ", " + chunk + ") in " + output + ".chunks_mut(" + share + ").enumerate()"
-		start := "(" + part + " * " + share + ")"
+		start := atom(part).combine(token.MUL, atom(share))
 		if !e.unsigned[plan.index] {
-			start += " as isize"
+			start = start.cast("isize")
 		}
-		loop = "(" + index + ", " + item + ") in (" + start + "..).zip(" + chunk + ")"
+		loop = "(" + index + ", " + item + ") in " + start.span(atom(""), "..").method("zip", chunk).code
 	}
 	return before + fmt.Sprintf(`%s::scope(|%s| {
 for %s {

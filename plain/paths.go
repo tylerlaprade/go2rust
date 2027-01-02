@@ -246,9 +246,9 @@ func (e *writer) joinPath(c *ast.CallExpr) string {
 	}
 	code := e.expr(c.Args[0])
 	for _, name := range c.Args[1:] {
-		code += ".join(" + e.expr(name) + ")"
+		code = code.method("join", e.expr(name).code)
 	}
-	return code
+	return code.code
 }
 
 func (e *writer) tidies() {
