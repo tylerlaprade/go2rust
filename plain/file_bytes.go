@@ -73,6 +73,10 @@ func (j *judge) planBytes() {
 		case *ast.ParenExpr:
 			todo = append(todo, p)
 			continue
+		case *ast.IndexExpr:
+			if p.X == x {
+				continue
+			}
 		case *ast.SliceExpr:
 			if p.X == x && !p.Slice3 {
 				todo = append(todo, p)
@@ -185,6 +189,17 @@ func (e *writer) bytePlace(x ast.Expr) (string, byteForm) {
 		return e.expr(x).code, byteList
 	}
 	return e.expr(x).code, byteSlice
+}
+
+func (e *writer) textBytesAt(x ast.Expr) rustExpr {
+	if e.fileText(x) {
+		place, _ := e.bytePlace(x)
+		return atom(place)
+	}
+	if e.textOf(e.typ(x)) != nil {
+		return e.expr(x).field("0").method("as_bytes")
+	}
+	return atom(e.asBytes(x, asSlice))
 }
 
 func (e *writer) measured(x ast.Expr) string {

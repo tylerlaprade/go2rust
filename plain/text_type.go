@@ -321,6 +321,10 @@ func (j *judge) calm(body ast.Node) bool {
 func (j *judge) textUse(x ast.Expr) {
 	t := j.TypesInfo.TypeOf(x)
 	switch p := j.parents[x].(type) {
+	case *ast.IndexExpr:
+		if p.X == x {
+			return
+		}
 	case *ast.ParenExpr, *ast.ValueSpec, *ast.ReturnStmt, *ast.Field, *ast.CompositeLit, *ast.KeyValueExpr, *ast.CaseClause, *ast.SwitchStmt:
 		return
 	case *ast.AssignStmt:

@@ -45,6 +45,7 @@ func lineHolders() []holder {
 }
 
 var lineUses = []heldUse{
+	readByte,
 	{"print", `fmt.Println(VALUE)`},
 	{"print beside others", `fmt.Println("n", 1, VALUE, true)`},
 	{"print in a pattern", `fmt.Printf("%d [%s] %v\n", 1, VALUE, VALUE)`},

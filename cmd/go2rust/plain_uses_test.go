@@ -35,6 +35,8 @@ type holder struct{ name, program, field, value, pointer string }
 
 type heldUse struct{ name, body string }
 
+var readByte = heldUse{"read a byte", `if (VALUE) != "" { fmt.Println((VALUE)[0]) }`}
+
 type family struct {
 	prefix  string
 	holders []holder
@@ -302,6 +304,7 @@ func textHolders() []holder {
 }
 
 var textUses = []heldUse{
+	readByte,
 	{"switch", `switch VALUE { case red: fmt.Println(1); case blue: fmt.Println(2); default: fmt.Println(3) }`},
 	{"switch with one case", `switch VALUE { case red: fmt.Println(1) }`},
 	{"compare with a constant", `fmt.Println(VALUE == red, VALUE != blue, red == VALUE)`},

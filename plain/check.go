@@ -711,9 +711,6 @@ func (j *judge) expression(e ast.Expr) {
 			j.no(e, "no rule covers this slice view")
 		}
 	case *ast.IndexExpr:
-		if is(j.TypesInfo.TypeOf(e.X), types.IsString) {
-			j.no(e, "text is read by byte position")
-		}
 		if j.changesPlace(e.Index, e.X) {
 			j.no(e, "a list is read at a place found by changing it")
 		}

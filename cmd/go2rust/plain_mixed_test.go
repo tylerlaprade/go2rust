@@ -144,6 +144,7 @@ func wordHolders() []holder {
 }
 
 var wordUses = append([]heldUse{
+	readByte,
 	{"print", `fmt.Println(VALUE, len(VALUE))`},
 	{"copy, then change the copy", `c := VALUE; c += "c"; fmt.Println(c, VALUE)`},
 	{"copy, then replace", `c := VALUE; VALUE = "n"; fmt.Println(c, VALUE)`},

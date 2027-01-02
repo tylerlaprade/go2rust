@@ -1,4 +1,4 @@
-42143 of 63731 programs are translated. The others are refused:
+42552 of 64216 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
@@ -3042,6 +3042,10 @@ map: add from a call it is lent to
 	a package variable is changed; the address of a package variable is taken
 		package map; package map, in a switch with one case; package map, in a case that is fallen into; package map, in an if with a header; package map from a call; package map from a call, in a switch with one case; package map from a call, in a case that is fallen into; package map from a call, in an if with a header
 
+word: read a byte
+	not Go: it can't be split into two packages
+		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
+
 word: print
 	not Go: it can't be split into two packages
 		word local, in two packages; word in a list, in two packages; word in an array, in two packages; word in a map, in two packages; word in a loop, in two packages; word in an if's header, in two packages; word in an else, in two packages; word in a switch's header, in two packages
@@ -3521,6 +3525,12 @@ chain: move to what a call gives
 chain: move without a test
 	a method's receiver is moved to a pointer that may be nil
 		link receiver; link receiver, in two packages; link receiver, in a switch with one case; link receiver, in a case that is fallen into; link receiver, in an if with a header
+
+line: read a byte
+	another package's function takes or returns file text, which may contain bytes outside UTF-8; file text may contain bytes outside UTF-8 here
+		parameter given a line, in two packages; result, in two packages; variable set from a result, in two packages; first of two results, in two packages; trimmed line with its test in an if's header, in two packages
+	not Go: it can't be split into two packages
+		line, in two packages; saved line, in two packages; line that grows, in two packages; call that reads it, in two packages; line kept from the loop's start, in two packages; line kept after another statement, in two packages; lines added up, in two packages; builder, in two packages; trimmed line, in two packages; part of a line, in two packages; joined line, in two packages; trimmed line in an if's header, in two packages
 
 line: print
 	another package's function takes or returns file text, which may contain bytes outside UTF-8; file text may contain bytes outside UTF-8 here
@@ -4519,6 +4529,10 @@ lock text: lowercase
 		locked local with the lock embedded, in two packages
 	strings.ToLower can receive text outside ASCII
 		receiver that locks; receiver that locks, in two packages; receiver that locks, in a switch with one case; receiver that locks, in a case that is fallen into; receiver that locks, in an if with a header; locked parameter beside a local of its name; locked parameter beside a local of its name, in two packages; locked parameter beside a local of its name, in a switch with one case; locked parameter beside a local of its name, in a case that is fallen into; locked parameter beside a local of its name, in an if with a header; locked local with the lock embedded; locked local with the lock embedded, in a switch with one case; locked local with the lock embedded, in a case that is fallen into; locked local with the lock embedded, in an if with a header
+
+lock text: read a byte
+	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
+		locked local with the lock embedded, in two packages
 
 lock text: print
 	a lock doesn't cover every use of the value beside it; no rule covers the type Store; no rule covers the type struct{sync.Mutex; V string}
@@ -5583,6 +5597,14 @@ lock return: return another record
 		receiver given back, in two packages; parameter given back, in two packages
 	a lock doesn't cover every use of the value beside it; no rule covers the type struct{mu sync.Mutex; n int}; no rule covers the type tally
 		receiver given back; receiver given back, in a switch with one case; receiver given back, in a case that is fallen into; receiver given back, in an if with a header; parameter given back; parameter given back, in a switch with one case; parameter given back, in a case that is fallen into; parameter given back, in an if with a header
+
+text: read a byte
+	a constant is text of a named type
+		fixed item of a package list; fixed item of a package list, in two packages; fixed item of a package list, in a switch with one case; fixed item of a package list, in a case that is fallen into; fixed item of a package list, in an if with a header; fixed item of a package array; fixed item of a package array, in two packages; fixed item of a package array, in a switch with one case; fixed item of a package array, in a case that is fallen into; fixed item of a package array, in an if with a header; fixed value of a package map; fixed value of a package map, in two packages; fixed value of a package map, in a switch with one case; fixed value of a package map, in a case that is fallen into; fixed value of a package map, in an if with a header; fixed field of a package variable; fixed field of a package variable, in two packages; fixed field of a package variable, in a switch with one case; fixed field of a package variable, in a case that is fallen into; fixed field of a package variable, in an if with a header; fixed loop value of a package list; fixed loop value of a package list, in two packages; fixed loop value of a package list, in a switch with one case; fixed loop value of a package list, in a case that is fallen into; fixed loop value of a package list, in an if with a header; built item of a package list; built item of a package list, in two packages; built item of a package list, in a switch with one case; built item of a package list, in a case that is fallen into; built item of a package list, in an if with a header; built item of a package array; built item of a package array, in two packages; built item of a package array, in a switch with one case; built item of a package array, in a case that is fallen into; built item of a package array, in an if with a header; built loop value of a package list; built loop value of a package list, in two packages; built loop value of a package list, in a switch with one case; built loop value of a package list, in a case that is fallen into; built loop value of a package list, in an if with a header
+	a constant is text of a named type; a package variable is compared whole
+		fixed package variable; fixed package variable, in two packages; fixed package variable, in a switch with one case; fixed package variable, in a case that is fallen into; fixed package variable, in an if with a header
+	a package variable is compared whole
+		built package variable; built package variable, in two packages; built package variable, in a switch with one case; built package variable, in a case that is fallen into; built package variable, in an if with a header
 
 text: switch
 	a constant is text of a named type

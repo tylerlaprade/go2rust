@@ -263,6 +263,9 @@ func (e *writer) expr(x ast.Expr) rustExpr {
 	case *ast.SliceExpr:
 		return atom(e.sliced(v))
 	case *ast.IndexExpr:
+		if is(e.typ(v.X), types.IsString) {
+			return e.textBytesAt(v.X).at(e.index(v.Index))
+		}
 		if e.isArgList(v.X) {
 			return atom(e.library("env") + "::args_os().nth(" + e.index(v.Index) + ").unwrap()")
 		}
