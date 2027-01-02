@@ -6,6 +6,8 @@ var braced = strings.NewReplacer("{", "{{", "}", "}}").Replace
 
 func shape(flag, width, verb string) string {
 	switch {
+	case verb == "q":
+		return "{:?}"
 	case verb == "":
 		return "%"
 	case flag == "-" && width != "":

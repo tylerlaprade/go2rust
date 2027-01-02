@@ -47,3 +47,10 @@ func TestIntegerWithStringVerb(t *testing.T) {
 		}
 	}
 }
+
+func TestQuotedRune(t *testing.T) {
+	text := translated(t, `func main(){r:=rune('x');fmt.Printf("%q",r)}`)
+	if !strings.Contains(text, "{:?}") || !strings.Contains(text, "char::from_u32") {
+		t.Fatal(text)
+	}
+}

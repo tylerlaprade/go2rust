@@ -87,9 +87,6 @@ func (j *judge) rowsSignature(d *ast.FuncDecl) {
 			j.no(d, "a function takes a named list of rows")
 		}
 	}
-	if recv := fn.Signature().Recv(); recv != nil && j.displays[recv.Type()] == fn && d.Body != nil && !j.calm(d.Body) {
-		j.no(d, "a String method may panic, and fmt would carry on")
-	}
 	results := fn.Signature().Results()
 	for i := range results.Len() {
 		v := results.At(i)

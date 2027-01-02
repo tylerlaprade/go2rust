@@ -20,6 +20,9 @@ import (
 )
 
 func (j *judge) imports(path string) bool {
+	if path == "flag" && j.flag != nil {
+		return true
+	}
 	if j.local[path] != "" {
 		return true
 	}
@@ -127,6 +130,7 @@ func planTogether(judges []*judge, named bool) {
 		if len(j.Syntax) > 0 {
 			j.planGoroutines()
 			j.planFiles()
+			j.planFlag()
 		}
 	}
 	planInputText(judges)
@@ -193,6 +197,7 @@ func inOrder(whys []Refusal) []Refusal {
 }
 
 type judge struct {
+	flag *durationFlag
 	*programPlan
 	tables map[ast.Node]bool
 	recordPlan
@@ -1035,7 +1040,7 @@ func (j *judge) call(c *ast.CallExpr) {
 	}
 }
 
-var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdstw]))`)
+var verb = regexp.MustCompile(`^%(?:%|(-?|\+?0?)([1-9][0-9]{0,2})?([vdstwq]))`)
 
 func (j *judge) prints(c *ast.CallExpr, name string) {
 	args := c.Args
@@ -1085,7 +1090,7 @@ func (j *judge) prints(c *ast.CallExpr, name string) {
 		if m[3] == "" {
 			continue
 		}
-		if !j.printable(args[0], m[3]) && j.wrongStringVerb(args[0], m[0]) == "" || m[3] == "w" && !j.boxes.made[c] || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
+		if m[3] == "q" && m[0] != "%q" || !j.printable(args[0], m[3]) && j.wrongStringVerb(args[0], m[0]) == "" || m[3] == "w" && !j.boxes.made[c] || m[3] != "d" && strings.ContainsAny(m[1], "+0") {
 			j.no(args[0], "it prints a "+j.TypesInfo.TypeOf(args[0]).String()+" with "+m[0])
 		}
 		if j.byteValue(args[0]) && (name == "Sprintf" || m[1]+m[2] != "") {
@@ -1120,6 +1125,8 @@ func (j *judge) printable(a ast.Expr, verb string) bool {
 			return sameText(k, t)
 		}
 		return is(t, types.IsString|types.IsInteger|types.IsBoolean)
+	case "q":
+		return types.Identical(t, types.Typ[types.Int32])
 	case "d":
 		return is(t, types.IsInteger)
 	case "s":

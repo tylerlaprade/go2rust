@@ -48,7 +48,7 @@ func libraryFunctions() map[string]libraryRule {
 		"os.Stat":                  callResult((*writer).askAboutFile),
 		"io/fs.FileInfo.Size":      (*writer).fileSize,
 		"io/fs.FileInfo.IsDir":     callResult((*writer).isFolder),
-		"os.Mkdir":                 callResult((*writer).createOneFolder),
+		"os.Mkdir":                 callResult((*writer).createFolders),
 		"os.MkdirAll":              callResult((*writer).createFolders),
 		"os.IsNotExist":            (*writer).isMissing,
 		"os.WriteFile":             callResult((*writer).writeFile),
@@ -182,6 +182,9 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	s := e.expr(x).code
+	if form == "{:?}" && !e.characters[e.object(x)] {
+		s = "char::from_u32(" + e.expr(x).cast("u32").code + ").unwrap_or(char::REPLACEMENT_CHARACTER)"
+	}
 	if words, _ := e.wordsOf(x); words != "" {
 		s = words
 	}
