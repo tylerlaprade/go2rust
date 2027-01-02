@@ -63,7 +63,7 @@ jobs:
     needs: translate
     runs-on: ${{ matrix.os }}
     continue-on-error: true
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
