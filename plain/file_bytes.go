@@ -250,7 +250,7 @@ func (e *writer) asBytes(x ast.Expr, borrow string) string {
 	case e.byteValue(x):
 		return s
 	case is(e.typ(x), types.IsString):
-		if isText(s) {
+		if e.TypesInfo.Types[x].Value != nil && isText(s) {
 			return textBytes(s)
 		}
 		return s + ".as_bytes()"

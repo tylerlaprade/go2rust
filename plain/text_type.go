@@ -126,10 +126,17 @@ func (p *programPlan) zeroes(t types.Type) {
 	}
 }
 
+func (p *programPlan) usesTextField(pkg *types.Package, t types.Type) {
+	if text := p.textOf(t); text != nil && types.Unalias(t).(*types.Named).Obj().Pkg() != pkg {
+		text.outside = true
+	}
+}
+
 func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 	info := pkg.TypesInfo
 	switch v := n.(type) {
 	case *ast.IndexExpr:
+		p.usesTextField(pkg.Types, info.TypeOf(v.X))
 		if m, ok := info.TypeOf(v.X).Underlying().(*types.Map); ok {
 			p.zeroes(m.Elem())
 		}
@@ -150,10 +157,10 @@ func (p *programPlan) traceText(pkg *packages.Package, n ast.Node) {
 		to, from := info.TypeOf(v.Fun), info.TypeOf(v.Args[0])
 		if text := p.textOf(to); text != nil && !types.Identical(to, from) {
 			text.built = text.built || info.Types[v.Args[0]].Value == nil
-			text.outside = text.outside || types.Unalias(to).(*types.Named).Obj().Pkg() != pkg.Types
 		}
-		if text := p.textOf(from); text != nil && !types.Identical(to, from) {
-			text.outside = text.outside || types.Unalias(from).(*types.Named).Obj().Pkg() != pkg.Types
+		if !types.Identical(to, from) {
+			p.usesTextField(pkg.Types, to)
+			p.usesTextField(pkg.Types, from)
 		}
 	case *ast.BinaryExpr:
 		if v.Op == token.EQL || v.Op == token.NEQ {
