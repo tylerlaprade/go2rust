@@ -61,6 +61,8 @@ func (j *judge) planReader(f *ast.File) {
 			continue
 		}
 		switch j.functionName(c) {
+		case makeCommand:
+			j.planCommand(c)
 		case "math/big.NewInt":
 			if j.newLocal(c) != nil {
 				j.randomBound(c)

@@ -206,6 +206,7 @@ type judge struct {
 	filePlan
 	linePlan
 	presence
+	streams    map[*ast.CallExpr]map[string]bool
 	generators map[types.Object]bool
 	writerPlan
 	pathPlan
@@ -517,7 +518,7 @@ func (j *judge) writes(n ast.Node) []ast.Expr {
 }
 
 func (j *judge) changes(n ast.Node) []ast.Expr {
-	if c, ok := n.(*ast.CallExpr); ok && j.builtin(c) == "delete" {
+	if c, ok := n.(*ast.CallExpr); ok && (j.builtin(c) == "delete" || j.sorts(c)) {
 		return c.Args[:1]
 	}
 	return j.writes(n)
@@ -877,6 +878,9 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		if j.builtin(p) == "append" && p.Args[0] != e {
 			return literal || j.movesRow(p)
 		}
+		if j.sorts(p) && p.Args[0] == e || j.commandList(p, e) {
+			return true
+		}
 		return j.lends(p, e) || j.joinsList(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:
 		return (j.grows(p) || j.shrinks(p)) && p.Lhs[0] == e || j.replaces(p) && p.Rhs[0] == e || j.renews(p) || p.Tok == token.DEFINE && (literal || j.returnsList(e) || slices.Contains(p.Lhs, e) && j.madeHere(p.Lhs, p.Rhs, e))
@@ -1001,6 +1005,14 @@ func (j *judge) call(c *ast.CallExpr) {
 			return
 		}
 		j.manages(c, name)
+		return
+	}
+	if j.sorts(c) {
+		if _, ok := j.sliceOrder(c); !ok {
+			j.no(c, "a sort needs a comparison of the same key on two elements of its own list")
+		} else {
+			j.vanishes[c.Args[1]] = true
+		}
 		return
 	}
 	j.checkNetworkArguments(c)

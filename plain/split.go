@@ -14,7 +14,7 @@ func (j *judge) joinsList(c *ast.CallExpr, x ast.Expr) bool {
 }
 
 func (j *judge) tail(v *ast.SliceExpr) bool {
-	if c, ok := j.parents[v].(*ast.CallExpr); ok && j.joinsList(c, v) {
+	if c, ok := j.parents[v].(*ast.CallExpr); ok && (j.joinsList(c, v) || j.commandList(c, v)) {
 		return v.High == nil && j.object(v.X) != nil && borrowedList(j.TypesInfo.TypeOf(v.X)) != nil
 	}
 	return j.rangeTail(v)
