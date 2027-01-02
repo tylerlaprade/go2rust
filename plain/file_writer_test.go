@@ -10,6 +10,9 @@ func TestBufferedWriters(t *testing.T) {
 	const beside = `func out()string{e,err:=os.Executable();if err!=nil{panic(err)};return filepath.Join(filepath.Dir(e),"a")};`
 	for _, test := range []struct{ name, before, code, want string }{
 		{"no flush", "", open + `w:=bufio.NewWriter(f);w.WriteString("b")`, "let mut w = writer(&f); w.write_all(b\"b\"); }"},
+		{"only a deferred flush", "", open + `w:=bufio.NewWriter(f);defer w.Flush()`, "let w = writer(&f);"},
+		{"only an explicit flush", "", open + `w:=bufio.NewWriter(f);w.Flush()`, "let mut w = writer(&f); w.flush();"},
+		{"both flushes", "", open + `w:=bufio.NewWriter(f);defer w.Flush();w.Flush()`, "let mut w = writer(&f); w.flush();"},
 		{"a flush", "", open + `w:=bufio.NewWriter(f);w.WriteString("b");w.Flush()`, "w.flush();"},
 		{"a flush at the end", "", open + `w:=bufio.NewWriter(f);defer w.Flush();w.WriteString("b")`, "impl Drop for Writer"},
 		{"a flush's error", "", open + `w:=bufio.NewWriter(f);if err:=w.Flush();err!=nil{fmt.Println(err)}`, `file_error("write", "a", &error)`},

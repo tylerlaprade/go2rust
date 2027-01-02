@@ -274,8 +274,12 @@ func (e *writer) planBindings(body *ast.BlockStmt) {
 			}
 			mark(place)
 		}
-		if c, ok := n.(*ast.CallExpr); ok && slices.Contains(writesText, e.functionName(c)) {
-			mark(c.Fun.(*ast.SelectorExpr).X)
+		if c, ok := n.(*ast.CallExpr); ok {
+			name := e.functionName(c)
+			_, deferred := e.parents[c].(*ast.DeferStmt)
+			if slices.Contains(writesText, name) || name == "bufio.Writer.Flush" && !deferred {
+				mark(c.Fun.(*ast.SelectorExpr).X)
+			}
 		}
 		if s, ok := n.(ast.Stmt); ok {
 			if k := e.lookups[s]; k != nil && (k.kind == added || e.mutable[k.item]) {
@@ -286,7 +290,7 @@ func (e *writer) planBindings(body *ast.BlockStmt) {
 }
 
 func (e *writer) changeable(v types.Object) string {
-	if e.changedBindings[v] || e.keepsError[v] || e.lineReaders[v] || e.generators[v] || e.writers[v] != nil {
+	if e.changedBindings[v] || e.keepsError[v] || e.lineReaders[v] || e.generators[v] {
 		return "mut "
 	}
 	return ""
