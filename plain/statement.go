@@ -234,6 +234,14 @@ func (e *writer) withInit(s, init ast.Stmt, rest func() string) string {
 }
 
 func (e *writer) stmt(s ast.Stmt) string {
+	if e.flag != nil {
+		switch s {
+		case e.flag.register:
+			return ""
+		case e.flag.parse:
+			return e.parseDurationFlag()
+		}
+	}
 	if e.joins[s] {
 		return "});\n"
 	}
