@@ -573,6 +573,16 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"split and read characters": `func main(){
+    file,err:=os.Open("rough.txt")
+    if err!=nil{return}
+    defer file.Close()
+    lines:=bufio.NewScanner(file)
+    for lines.Scan(){
+        parts:=strings.Split(lines.Text(),";")
+        for _,part:=range parts{fmt.Println(len(part));for _,c:=range part{fmt.Println(c)}}
+    }
+}`,
 	"input as text": `func size(s string) int{return len(s)}
 func main(){data,err:=io.ReadAll(os.Stdin);if err!=nil{return};fmt.Println(size(string(data)),size("λ"))}`,
 	"read all input": `func main(){data,err:=io.ReadAll(os.Stdin);if err!=nil{fmt.Printf("%s",err);return};fmt.Println(len(data))}`,

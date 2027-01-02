@@ -99,6 +99,9 @@ func (j *judge) checkLineLists() {
 							continue
 						}
 						c, ok := v.Rhs[0].(*ast.CallExpr)
+						if ok && j.byteSplit(c) && j.newLocal(c) != nil {
+							continue
+						}
 						if !ok || len(v.Rhs) != 1 || len(v.Lhs) < 2 || j.callee(c) == nil || !j.lineLists[j.callee(c).Signature().Results().At(i)] {
 							j.no(name, "a list of input lines starts with other text")
 						}

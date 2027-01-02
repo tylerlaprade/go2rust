@@ -115,6 +115,10 @@ func (j *judge) planBytes() {
 		case *ast.ParenExpr:
 			todo = append(todo, p)
 			continue
+		case *ast.RangeStmt:
+			if p.X == x && (p.Key == nil || isBlank(p.Key)) && j.object(x) != nil && !j.assigns(p.Body, j.object(x)) {
+				continue
+			}
 		case *ast.IndexExpr:
 			if p.X == x {
 				continue
@@ -154,6 +158,12 @@ func (j *judge) planBytes() {
 			if j.builtin(p) == "append" && p.Args[0] != x && lineList(j.TypesInfo.TypeOf(p)) {
 				todo = append(todo, j.markLines(p.Args[0], uses)...)
 				continue
+			}
+			if j.splits(p) && p.Args[0] == x && j.byteSplit(p) {
+				if set, ok := j.parents[p].(*ast.AssignStmt); ok && j.newLocal(p) != nil {
+					todo = append(todo, j.markLines(set.Lhs[0], uses)...)
+					continue
+				}
 			}
 			if j.functionName(p) == "strings.TrimSpace" {
 				todo = append(todo, p)

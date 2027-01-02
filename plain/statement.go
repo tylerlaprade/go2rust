@@ -497,6 +497,12 @@ func (e *writer) loop(v *ast.RangeStmt) string {
 			break
 		}
 		switch {
+		case e.fileText(v.X):
+			pattern = a
+			over = s + `.utf8_chunks().flat_map(|chunk| chunk.valid().chars().chain(std::iter::repeat_n('\u{fffd}', chunk.invalid().len())))`
+			if a != "_" && !e.characters[e.object(v.Value)] {
+				over += ".map(|c| c as i32)"
+			}
 		case a == "_" && k == "_":
 			over = s + ".chars()"
 		case a == "_":

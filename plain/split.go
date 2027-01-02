@@ -3,6 +3,7 @@ package plain
 import (
 	"go/ast"
 	"go/constant"
+	"strconv"
 	"strings"
 )
 
@@ -32,7 +33,20 @@ func (e *writer) pieces(c *ast.CallExpr, text string) string {
 	return text + ".split(" + e.expr(c.Args[1]).code + ")"
 }
 
+func (j *judge) byteSplit(c *ast.CallExpr) bool {
+	if !j.splits(c) || !j.fileText(c.Args[0]) {
+		return false
+	}
+	sep := j.TypesInfo.Types[c.Args[1]].Value
+	return sep != nil && len(constant.StringVal(sep)) == 1
+}
+
 func (e *writer) split(c *ast.CallExpr) string {
+	if e.byteSplit(c) {
+		sep := constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value)
+		text, _ := e.bytePlace(c.Args[0])
+		return text + ".split(|&b| b == " + strconv.Itoa(int(sep[0])) + ").map(<[u8]>::to_vec).collect::<Vec<_>>()"
+	}
 	return e.pieces(c, e.expr(c.Args[0]).postfix()) + ".map(String::from).collect::<Vec<_>>()"
 }
 
