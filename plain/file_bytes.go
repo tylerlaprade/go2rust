@@ -22,7 +22,7 @@ func (j *judge) fileText(x ast.Expr) bool {
 		obj := j.object(v)
 		return j.byteText[obj] || j.pathErrors[obj] || j.raw[obj]
 	case *ast.CallExpr:
-		return j.handles[v] && j.functionName(v) == "bufio.Text" || j.functionName(v) == "strings.TrimSpace" && j.fileText(v.Args[0]) || j.givesLine(v)
+		return j.handles[v] && j.functionName(v) == "bufio.Scanner.Text" || j.functionName(v) == "strings.TrimSpace" && j.fileText(v.Args[0]) || j.givesLine(v)
 	case *ast.SliceExpr:
 		return j.fileText(v.X)
 	case *ast.BinaryExpr:
@@ -152,7 +152,7 @@ func (e *writer) comparedBytes(b *ast.BinaryExpr) string {
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Text" || e.givesLine(c))
+	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Scanner.Text" || e.givesLine(c))
 }
 
 type byteForm int

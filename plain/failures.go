@@ -28,16 +28,11 @@ func (j *judge) sentinel(v *ast.ValueSpec) bool {
 	if !ok || len(c.Args) != 1 {
 		return false
 	}
-	fn := j.callee(c)
-	return fn != nil && fn.Pkg() != nil && fn.Pkg().Path() == "errors" && fn.Name() == "New" && j.TypesInfo.Types[c.Args[0]].Value != nil
+	return j.functionName(c) == "errors.New" && j.TypesInfo.Types[c.Args[0]].Value != nil
 }
 
 func (j *judge) errorCall(c *ast.CallExpr) bool {
-	f := j.callee(c)
-	if f == nil || f.Pkg() == nil {
-		return false
-	}
-	switch f.Pkg().Path() + "." + f.Name() {
+	switch j.functionName(c) {
 	case "strconv.Atoi":
 		if !j.onlyTested(c) && !j.stringsOf(c.Args[0]).known(plainQuoted) {
 			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")

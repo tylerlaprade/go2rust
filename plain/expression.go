@@ -148,7 +148,7 @@ func (e *writer) numberInContext(x ast.Expr) bool {
 	case *ast.ValueSpec, *ast.ReturnStmt:
 		return true
 	case *ast.CallExpr:
-		if e.builtin(p) == "append" || e.functionName(p) == "math/rand.Intn" {
+		if e.builtin(p) == "append" || e.functionName(p) == "math/rand.Intn" || e.functionName(p) == "math/rand.Rand.Intn" {
 			return true
 		}
 		if e.ownFunction(e.callee(p)) {
@@ -660,9 +660,6 @@ func (e *writer) apply(c *ast.CallExpr) string {
 	case *ast.SelectorExpr:
 		obj := e.TypesInfo.Uses[f.Sel]
 		if e.handles[c] {
-			if obj.Pkg().Path() == "net" {
-				return e.networkCall(c)
-			}
 			return e.libraryCall(e.functionName(c), c)
 		}
 		if sel := e.TypesInfo.Selections[f]; sel != nil {
@@ -679,7 +676,7 @@ func (e *writer) apply(c *ast.CallExpr) string {
 			}
 		} else {
 			if e.local[obj.Pkg().Path()] == "" {
-				return e.libraryCall(obj.Pkg().Path()+"."+obj.Name(), c)
+				return e.libraryCall(e.functionName(c), c)
 			}
 			name = e.name(obj) + e.chosenTypes(c)
 		}

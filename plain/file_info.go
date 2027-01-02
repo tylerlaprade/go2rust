@@ -103,7 +103,7 @@ func (e *writer) isMissing(c *ast.CallExpr) string {
 }
 
 func (e *writer) askAboutFile(c *ast.CallExpr) string {
-	if len(c.Args) == 0 {
+	if e.functionName(c) == "os.File.Stat" {
 		return e.expr(c.Fun.(*ast.SelectorExpr).X) + ".metadata()"
 	}
 	return e.library("fs") + "::metadata(" + e.pathRef(c.Args[0]) + ")"

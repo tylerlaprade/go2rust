@@ -2801,21 +2801,21 @@ line: look up in a map
 		line, in two packages; line that grows, in two packages; call that reads it, in two packages; line kept from the loop's start, in two packages; line kept after another statement, in two packages; lines added up, in two packages; builder, in two packages; trimmed line, in two packages; part of a line, in two packages; joined line, in two packages; trimmed line in an if's header, in two packages
 
 path: open
-	it uses os.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check
+	it uses os.File.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check
 		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
-	it uses os.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file must close at function exit
+	it uses os.File.Close; no rule covers the type *os.File; the deferred call may not be made exactly once; the file must close at function exit
 		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
 
 path: change after opening
-	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
+	it uses os.File.Close; it uses os.File.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
 		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
-	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
+	it uses os.File.Close; it uses os.File.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
 		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
 
 path: hide after opening
-	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
+	it uses os.File.Close; it uses os.File.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file and its error need a separate check; the file it writes to isn't one the function creates
 		path parameter, in a switch with one case; path parameter, in a case that is fallen into; path field, in a switch with one case; path field, in a case that is fallen into; path in a list, in a switch with one case; path in a list, in a case that is fallen into; joined path, in a switch with one case; joined path, in a case that is fallen into; formatted path, in a switch with one case; formatted path, in a case that is fallen into
-	it uses os.Close; it uses os.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
+	it uses os.File.Close; it uses os.File.WriteString; no rule covers the type *os.File; the deferred call may not be made exactly once; the file it writes to isn't one the function creates; the file must close at function exit
 		path parameter, in an if with a header; path field, in an if with a header; path in a list, in an if with a header; joined path, in an if with a header; formatted path, in an if with a header
 
 path: remove
@@ -3331,37 +3331,37 @@ tree: start from no branches
 		every way to hold it
 
 parallel: read a neighbor
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
 
 parallel: call a function
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
 
 parallel: use a local
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
 
 parallel: write another element
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
-	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
 
 parallel: read another output
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
-	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker uses another element of its output list; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
 
 parallel: write the input
-	a borrowed list is changed; a function written in place is kept; a worker changes something outside its own element; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a borrowed list is changed; a function written in place is kept; a worker changes something outside its own element; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index; passed index, in two packages; passed index, in a switch with one case; passed index, in an if with a header; captured index; captured index, in two packages; captured index, in a switch with one case; captured index, in an if with a header
-	a borrowed list is changed; a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a borrowed list is changed; a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		passed index, in a case that is fallen into; captured index, in a case that is fallen into
 
 parallel: print
-	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.Add; it uses sync.Done; it uses sync.Wait; it uses sync.WaitGroup; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
+	a function written in place is kept; a worker in a loop calls something other than a calculation; it imports sync; it starts a goroutine in a form no rule covers; it uses sync.WaitGroup; it uses sync.WaitGroup.Add; it uses sync.WaitGroup.Done; it uses sync.WaitGroup.Wait; no rule covers the type sync.WaitGroup; the deferred call may not be made exactly once
 		every way to hold it
 
 lock number: shift

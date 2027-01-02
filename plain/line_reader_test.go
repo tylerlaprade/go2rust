@@ -43,7 +43,7 @@ func TestTypedLinesThatCouldDiffer(t *testing.T) {
 		`r=bufio.NewReader(os.Stdin);r.ReadString('\n')`:                                                                      "its own local variable",
 		`r.ReadString('\n');f,err:=os.Open("a");if err!=nil{return};defer f.Close();q:=bufio.NewReader(f);q.ReadString('\n')`: "a reader needs standard input",
 		`q:=r;q.ReadString('\n')`:                                                                                             "no rule covers the type *bufio.Reader",
-		`fmt.Println(r.Buffered())`:                                                                                           "it uses bufio.Buffered",
+		`fmt.Println(r.Buffered())`:                                                                                           "it uses bufio.Reader.Buffered",
 	} {
 		if whys := strings.Join(Check(checked(t, typedLines(body))), "\n"); !strings.Contains(whys, why) {
 			t.Errorf("%s: no %q in %s", body, why, whys)

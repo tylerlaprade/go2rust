@@ -152,7 +152,7 @@ func (e *writer) failing(c *ast.CallExpr) string {
 	call := e.expr(c)
 	action, path := "write", ""
 	switch e.functionName(c) {
-	case "os.MkdirAll", "os.Stat", "os.WriteFile":
+	case "os.MkdirAll", "os.Stat", "os.File.Stat", "os.WriteFile":
 		return call
 	case "os.Mkdir":
 		action, path = "mkdir", e.pathRef(c.Args[0])
@@ -216,7 +216,7 @@ func (j *judge) openedJustBefore(c *ast.CallExpr, file types.Object) bool {
 		return false
 	}
 	closes, ok := block.List[i-1].(*ast.DeferStmt)
-	if !ok || j.functionName(closes.Call) != "os.Close" {
+	if !ok || j.functionName(closes.Call) != "os.File.Close" {
 		return false
 	}
 	return j.object(closes.Call.Fun.(*ast.SelectorExpr).X) == file

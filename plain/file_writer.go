@@ -8,7 +8,7 @@ import (
 	"slices"
 )
 
-var writesText = []string{"os.WriteString", "bufio.WriteString"}
+var writesText = []string{"os.File.WriteString", "bufio.Writer.WriteString"}
 
 type writerPlan struct {
 	writers  map[types.Object]types.Object
@@ -37,7 +37,7 @@ func (j *judge) newWriter(c *ast.CallExpr) {
 		return
 	}
 	d, ok := block.List[next].(*ast.DeferStmt)
-	if ok && j.functionName(d.Call) == "bufio.Flush" && j.object(d.Call.Fun.(*ast.SelectorExpr).X) == w {
+	if ok && j.functionName(d.Call) == "bufio.Writer.Flush" && j.object(d.Call.Fun.(*ast.SelectorExpr).X) == w {
 		j.flushes[w] = true
 		j.handles[d] = true
 	}

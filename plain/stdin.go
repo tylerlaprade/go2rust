@@ -82,7 +82,7 @@ func isStdin(obj types.Object) bool {
 
 func (j *judge) fillsFromInput(part *ast.SliceExpr) bool {
 	c, ok := j.parents[part].(*ast.CallExpr)
-	return ok && j.functionName(c) == "os.Read" && j.handles[c]
+	return ok && j.functionName(c) == "os.File.Read" && j.handles[c]
 }
 
 func (e *writer) readInput(c *ast.CallExpr) string {

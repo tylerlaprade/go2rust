@@ -85,9 +85,8 @@ func (e *writer) exclusiveReturns(f *ast.FuncDecl, sig *types.Signature) bool {
 		if !ok {
 			return false
 		}
-		fn := e.callee(c)
 		k := e.TypesInfo.Types[s.Results[0]].Value
-		if fn == nil || fn.Pkg() == nil || fn.Pkg().Path() != "errors" || fn.Name() != "New" || k == nil || constant.Sign(k) != 0 {
+		if e.functionName(c) != "errors.New" || k == nil || constant.Sign(k) != 0 {
 			return false
 		}
 	}

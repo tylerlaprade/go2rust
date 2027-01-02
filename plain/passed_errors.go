@@ -6,7 +6,7 @@ import (
 	"go/types"
 )
 
-var saysWhy = map[string]bool{"os.Open": true, "os.Create": true, "os.Remove": true, "os.Mkdir": true, "os.MkdirAll": true, "os.WriteFile": true, "os.WriteString": true, "bufio.WriteString": true, "bufio.Flush": true, "bufio.Err": true}
+var saysWhy = map[string]bool{"os.Open": true, "os.Create": true, "os.Remove": true, "os.Mkdir": true, "os.MkdirAll": true, "os.WriteFile": true, "os.File.WriteString": true, "bufio.Writer.WriteString": true, "bufio.Writer.Flush": true, "bufio.Scanner.Err": true}
 
 func (j *judge) boxLibraryErrors() {
 	for _, f := range j.Syntax {

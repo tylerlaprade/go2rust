@@ -72,7 +72,7 @@ func (j *judge) drawsOnly(id *ast.Ident, generator types.Object, made ast.Node) 
 	switch {
 	case !ok || c.Fun != method:
 		j.no(id, "a random generator is used other than by calling a method on it")
-	case method.Sel.Name != "Intn":
+	case j.functionName(c) != "math/rand.Rand.Intn":
 		j.no(id, "no rule covers "+method.Sel.Name+" of a random generator")
 	case j.running(id) != made:
 		j.no(id, "a closure draws from a random generator")
@@ -130,7 +130,7 @@ func (j *judge) goesUnnoticed(x ast.Expr) bool {
 		switch j.functionName(v) {
 		case "time.Now", "os.Getpid":
 			return true
-		case "time.Unix", "time.UnixNano", "time.UnixMilli", "time.UnixMicro", "time.Nanosecond":
+		case "time.Time.Unix", "time.Time.UnixNano", "time.Time.UnixMilli", "time.Time.UnixMicro", "time.Time.Nanosecond":
 			read, ok := v.Fun.(*ast.SelectorExpr)
 			return ok && j.functionName(ast.Unparen(read.X)) == "time.Now"
 		}
@@ -163,9 +163,9 @@ func (j *judge) clockSeed(x ast.Expr) (unit, suffix string, ok bool) {
 		return "", "", false
 	}
 	switch j.functionName(c) {
-	case "time.Unix":
+	case "time.Time.Unix":
 		return "as_secs()", "", true
-	case "time.UnixNano":
+	case "time.Time.UnixNano":
 		return "as_nanos()", " as u64", true
 	}
 	return "", "", false

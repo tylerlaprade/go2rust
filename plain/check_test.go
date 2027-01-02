@@ -125,3 +125,49 @@ func TestImplicitDiscardsKeepWarnings(t *testing.T) {
 	}
 	writes(t, `func main(){_,_=strconv.Atoi("bad");fmt.Println(1)}`, "let _ =")
 }
+
+func TestMethodAndPackageFunctionWithTheSameName(t *testing.T) {
+	p := checked(t, `package main; import "strings"; func main(){r:=strings.NewReplacer("a","b");println(r.Replace("a"))}`)
+	if len(Emit(p).Refusals) == 0 {
+		t.Fatal("mistook Replacer.Replace for strings.Replace")
+	}
+}
+
+func TestLibraryMethodNames(t *testing.T) {
+	p := checked(t, `package main
+import ("strings"; "os"; "time"; "log"; "math/rand"; "io/fs")
+func calls(f *os.File, root *os.Root, l *log.Logger, r *rand.Rand, t time.Time, s *strings.Reader, i fs.FileInfo) {
+    os.Chmod("x",0)
+    f.Chmod(0)
+    (*os.File).Chmod(f,0)
+    root.Chmod("x",0)
+    os.Stat("x")
+    f.Stat()
+    root.Stat("x")
+    root.ReadFile("x")
+    os.ReadFile("x")
+    log.Println("x")
+    l.Println("x")
+    rand.Intn(1)
+    r.Intn(1)
+    rand.Seed(1)
+    r.Seed(1)
+    time.Unix(0,0)
+    t.Unix()
+    s.Read(nil)
+    f.Read(nil)
+    i.Size()
+}
+func main(){}`)
+	j := &judge{Package: p}
+	var got []string
+	for node := range ast.Preorder(p.Syntax[0]) {
+		if c, ok := node.(*ast.CallExpr); ok {
+			got = append(got, j.functionName(c))
+		}
+	}
+	const want = "os.Chmod os.File.Chmod os.File.Chmod os.Root.Chmod os.Stat os.File.Stat os.Root.Stat os.Root.ReadFile os.ReadFile log.Println log.Logger.Println math/rand.Intn math/rand.Rand.Intn math/rand.Seed math/rand.Rand.Seed time.Unix time.Time.Unix strings.Reader.Read os.File.Read io/fs.FileInfo.Size"
+	if strings.Join(got, " ") != want {
+		t.Fatal(got)
+	}
+}

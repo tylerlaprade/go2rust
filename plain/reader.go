@@ -27,7 +27,21 @@ func (j *judge) functionName(x ast.Expr) string {
 	if fn == nil || fn.Pkg() == nil || fn.Pkg() == j.Types {
 		return ""
 	}
-	return fn.Pkg().Path() + "." + fn.Name()
+	return libraryName(fn)
+}
+
+func libraryName(obj types.Object) string {
+	path := obj.Pkg().Path()
+	if fn, ok := obj.(*types.Func); ok {
+		if recv := fn.Signature().Recv(); recv != nil {
+			named, ok := types.Unalias(pointsTo(recv.Type())).(*types.Named)
+			if !ok {
+				return fn.FullName()
+			}
+			path += "." + named.Obj().Name()
+		}
+	}
+	return path + "." + obj.Name()
 }
 
 func (j *judge) object(x ast.Expr) types.Object {
@@ -49,7 +63,7 @@ func (j *judge) planReader(f *ast.File) {
 		switch j.functionName(c) {
 		case "net.ParseCIDR":
 			j.parseNetwork(c)
-		case "net.Contains", "net.String":
+		case "net.IPNet.Contains", "net.IPNet.String", "net.IPMask.String":
 			j.networkMethod(c)
 		case "os.ReadFile":
 			s, b := j.checkedFirst(c)

@@ -292,7 +292,7 @@ func (e *writer) outlives(x ast.Expr) bool {
 	case *ast.Ident:
 		return !e.assigns(e.fn.Node, e.object(root))
 	case *ast.CallExpr:
-		return e.functionName(root) == "bufio.Text"
+		return e.functionName(root) == "bufio.Scanner.Text"
 	}
 	return false
 }

@@ -53,7 +53,7 @@ func (j *judge) openResult(c *ast.CallExpr) {
 	block := j.parents[s].(*ast.BlockStmt)
 	after := slices.Index(block.List, ast.Stmt(branch.test)) + 1
 	if j.functionBody(block) && after < len(block.List) {
-		if closeFile, ok := block.List[after].(*ast.DeferStmt); ok && j.functionName(closeFile.Call) == "os.Close" {
+		if closeFile, ok := block.List[after].(*ast.DeferStmt); ok && j.functionName(closeFile.Call) == "os.File.Close" {
 			sel, ok := closeFile.Call.Fun.(*ast.SelectorExpr)
 			if ok && j.object(sel.X) == branch.value {
 				j.handles[closeFile] = true
@@ -85,7 +85,7 @@ func (j *judge) fileMethod(c *ast.CallExpr) {
 
 func (j *judge) fileCall(c *ast.CallExpr) {
 	switch j.functionName(c) {
-	case "os.Read":
+	case "os.File.Read":
 		j.inputRead(c)
 	case "os.Open", "os.Create":
 		j.openResult(c)
@@ -95,21 +95,21 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.seeds(c)
 	case "bufio.NewReader":
 		j.lineReader(c)
-	case "bufio.ReadString":
+	case "bufio.Reader.ReadString":
 		j.lineRead(c)
 	case "bufio.NewWriter":
 		j.newWriter(c)
-	case "os.Remove", "os.WriteString", "bufio.WriteString", "bufio.Flush":
+	case "os.Remove", "os.File.WriteString", "bufio.Writer.WriteString", "bufio.Writer.Flush":
 		j.changesFile(c)
 	case "os.Lstat", "os.Mkdir", "os.MkdirAll", "os.WriteFile":
 		j.namedFile(c)
-	case "os.Stat":
+	case "os.Stat", "os.File.Stat":
 		j.asksAboutFile(c)
 	case "os.IsNotExist":
 		if !j.handles[c] {
 			j.no(c, "it asks about an error that isn't from looking up a fixed name in the program's own folder")
 		}
-	case "io/fs.Size", "io/fs.IsDir":
+	case "io/fs.FileInfo.Size", "io/fs.FileInfo.IsDir":
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
 			j.fileMethod(c)
 		}
@@ -132,7 +132,7 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		if !j.openedJustBefore(c, handle) {
 			j.scannedLater = append(j.scannedLater, handle)
 		}
-	case "bufio.Scan", "bufio.Text", "bufio.Err":
+	case "bufio.Scanner.Scan", "bufio.Scanner.Text", "bufio.Scanner.Err":
 		sel, ok := c.Fun.(*ast.SelectorExpr)
 		if !ok || len(c.Args) != 0 {
 			return
@@ -142,11 +142,11 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		if !known {
 			return
 		}
-		if j.functionName(c) == "bufio.Err" {
+		if j.functionName(c) == "bufio.Scanner.Err" {
 			j.scanFailed(c, receiver)
 			return
 		}
-		if j.functionName(c) == "bufio.Scan" {
+		if j.functionName(c) == "bufio.Scanner.Scan" {
 			next, ok := j.parents[c].(*ast.ForStmt)
 			if loop != nil || !ok || next.Cond != c {
 				j.no(c, "a scanner advances outside its reading loop")
@@ -383,7 +383,7 @@ impl<R: std::io::Read> Iterator for ScanLines<R> {
 
 func (j *judge) scannerOf(loop *ast.ForStmt) types.Object {
 	c, ok := loop.Cond.(*ast.CallExpr)
-	if !ok || !j.handles[c] || j.functionName(c) != "bufio.Scan" {
+	if !ok || !j.handles[c] || j.functionName(c) != "bufio.Scanner.Scan" {
 		return nil
 	}
 	return j.object(c.Fun.(*ast.SelectorExpr).X)
@@ -396,7 +396,7 @@ func (e *writer) scannedLine(c *ast.CallExpr) string {
 func (e *writer) lineLoop(loop *ast.ForStmt, scanner types.Object) (head, body string) {
 	var reads []*ast.CallExpr
 	for n := range ast.Preorder(loop.Body) {
-		if c, ok := n.(*ast.CallExpr); ok && e.functionName(c) == "bufio.Text" && e.object(c.Fun.(*ast.SelectorExpr).X) == scanner {
+		if c, ok := n.(*ast.CallExpr); ok && e.functionName(c) == "bufio.Scanner.Text" && e.object(c.Fun.(*ast.SelectorExpr).X) == scanner {
 			reads = append(reads, c)
 		}
 	}

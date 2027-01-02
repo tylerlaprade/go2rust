@@ -393,12 +393,12 @@ func (j *judge) cannotCrash(c *ast.CallExpr) bool {
 		return false
 	}
 	switch name := j.functionName(c); name {
-	case "sync.Done", "time.Sleep", "strconv.Itoa":
+	case "sync.WaitGroup.Done", "time.Sleep", "strconv.Itoa":
 		return true
 	case "strings.Repeat", "strings.NewReplacer":
 		return false
 	default:
-		return strings.HasPrefix(name, "math.") || strings.HasPrefix(name, "strings.")
+		return (strings.HasPrefix(name, "math.") || strings.HasPrefix(name, "strings.")) && j.callee(c).Signature().Recv() == nil
 	}
 }
 

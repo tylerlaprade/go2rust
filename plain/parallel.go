@@ -232,7 +232,7 @@ func checkParallelExits(judges []*judge) {
 				for node := range ast.Preorder(file) {
 					switch n := node.(type) {
 					case *ast.DeferStmt:
-						if other.functionName(n.Call) != "sync.Done" {
+						if other.functionName(n.Call) != "sync.WaitGroup.Done" {
 							other.no(n, "a deferred call can run after a worker in a loop crashes")
 						}
 					case *ast.GoStmt:
