@@ -1,0 +1,42 @@
+diff --git a/rt/src/sched.rs b/rt/src/sched.rs
+index 2a6a3e84c..94b03c15f 100644
+--- a/rt/src/sched.rs
++++ b/rt/src/sched.rs
+@@ -291,3 +291,3 @@ this_thread! {
+ 
+-#[inline(never)]
++#[inline(always)]
+ fn locks() -> &'static Cell<Locks> {
+@@ -351,2 +351,3 @@ pub(crate) fn unlock_after_a_callback() {
+ 
++#[inline(always)]
+ fn worker() -> Option<&'static Worker> {
+@@ -363,2 +364,3 @@ pub(crate) fn runs_a_goroutine() -> bool {
+ /// The goroutine this thread is running, if it runs one.
++#[inline(always)]
+ fn current() -> *mut G {
+@@ -1442,3 +1444,3 @@ this_thread! {
+ /// The running goroutine's own state.
+-#[inline(never)]
++#[inline(always)]
+ pub fn local() -> &'static Local {
+diff --git a/rt/src/this_thread.rs b/rt/src/this_thread.rs
+index ba482c08b..6d8727064 100644
+--- a/rt/src/this_thread.rs
++++ b/rt/src/this_thread.rs
+@@ -1,3 +1,2 @@
+ use std::cell::Cell;
+-use std::sync::atomic::{compiler_fence, Ordering};
+ use std::thread::{AccessError, LocalKey};
+@@ -7,6 +6,5 @@ pub(crate) struct ThisThread<T: 'static>(pub(crate) &'static LocalKey<T>);
+ impl<T: 'static> ThisThread<T> {
+-    #[inline(never)]
++    #[inline(always)]
+     pub(crate) fn try_with<R>(&self, f: impl FnOnce(&T) -> R) -> Result<R, AccessError> {
+         let result = self.0.try_with(f);
+-        compiler_fence(Ordering::SeqCst);
+         result
+@@ -23,3 +21,2 @@ impl<T: Copy + 'static> ThisThread<Cell<T>> {
+         let value = self.0.get();
+-        compiler_fence(Ordering::SeqCst);
+         value

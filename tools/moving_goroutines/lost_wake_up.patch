@@ -1,0 +1,14 @@
+diff --git a/rt/src/sched.rs b/rt/src/sched.rs
+index 2a6a3e84c..f2a3bafa9 100644
+--- a/rt/src/sched.rs
++++ b/rt/src/sched.rs
+@@ -789,3 +789,3 @@ fn found_work(g: &mut MutexGuard<'static, World>) {
+     LOOKING_FOR_WORK.fetch_sub(1, Ordering::SeqCst);
+-    if g.has_work() {
++    if false && g.has_work() {
+         find_a_worker(g);
+@@ -1137,3 +1137,3 @@ fn run_worker(first: bool) {
+                     LOOKING_FOR_WORK.fetch_sub(1, Ordering::SeqCst);
+-                    if g.has_work() {
++                    if false {
+                         LOOKING_FOR_WORK.fetch_add(1, Ordering::SeqCst);

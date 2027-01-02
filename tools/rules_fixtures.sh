@@ -8,6 +8,7 @@
 #   RULES_WORK   working directory (default: $TMPDIR/go2rust-fixtures)
 #   RULES_JOBS   cargo jobs (default: number of processors)
 #   RULES_PROFILE  cargo profile, such as release (default: dev)
+#   RULES_RUNTIME  the runtime to translate with (default: rt)
 #   RULES_TIMEOUT  how long each program may run (default: 30s)
 #   RULES_OWN_LIBRARY  write each program its own library, with only what it uses
 #
@@ -88,7 +89,7 @@ for name in "$@"; do
         continue
     fi
     rm -rf "$out"
-    library=(-runtime "$repo/rt" -cache "$work/stdlib")
+    library=(-runtime "${RULES_RUNTIME:-$repo/rt}" -cache "$work/stdlib")
     if [[ -n "${RULES_OWN_LIBRARY:-}" ]]; then
         library=(-force)
         (( libraries > 0 && libraries % libraries_kept == 0 )) && rm -rf "$work/target"

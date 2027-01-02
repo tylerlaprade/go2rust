@@ -242,7 +242,7 @@ class Macs(unittest.TestCase):
     def test_a_mac_job_leaves_the_result_to_the_verdict(self) -> None:
         for name, systems in (
             ("rules-mac.yml", ["true", "true"]),
-            ("rules-daily.yml", ["${{ startsWith(matrix.os, 'macos') }}"]),
+            ("rules-daily.yml", ["${{ startsWith(matrix.os, 'macos') }}"] * 2),
             ("fixtures.yml", ["${{ startsWith(inputs.os, 'macos') }}"]),
         ):
             with self.subTest(name):

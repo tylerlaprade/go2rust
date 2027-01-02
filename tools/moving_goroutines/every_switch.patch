@@ -1,0 +1,67 @@
+diff --git a/rt/src/chan.rs b/rt/src/chan.rs
+index 151b672ec..da4e948df 100644
+--- a/rt/src/chan.rs
++++ b/rt/src/chan.rs
+@@ -567,2 +567,3 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
+     pub fn send(&self, v: T) {
++        sched::yield_now();
+         let Some(c) = self.obj() else { crate::sema::wait_forever() };
+@@ -599,2 +600,3 @@ impl<T: Clone + Zero + Send + 'static, const D: u8> Chan<T, D> {
+     pub fn recv2(&self) -> (T, bool) {
++        sched::yield_now();
+         self.run_timer();
+@@ -794,2 +796,5 @@ pub fn select(cases: &mut [&mut dyn SelectCase], blocking: bool) -> (isize, bool
+ fn chosen(cases: &mut [&mut dyn SelectCase], blocking: bool) -> Option<(isize, bool)> {
++    if blocking {
++        sched::yield_now();
++    }
+     let mut locks: Vec<&'static Mutex<()>> = cases.iter().filter_map(|c| c.lock_of()).collect();
+diff --git a/rt/src/sched.rs b/rt/src/sched.rs
+index 2a6a3e84c..004dc86fe 100644
+--- a/rt/src/sched.rs
++++ b/rt/src/sched.rs
+@@ -150,2 +150,13 @@ impl World {
+     fn pop(&mut self, turn: u64) -> Option<*mut G> {
++        let here = worker().map_or(std::ptr::null(), |w| Arc::as_ptr(&w.shared));
++        let is_locked = is_locked_to_its_thread();
++        let moves = |gp: &*mut G| !is_locked && unsafe { (**gp).ran_on.get() } != here;
++        let moved = match self.ready.iter().position(moves) {
++            Some(i) => self.ready.remove(i),
++            None => self.yielded.iter().position(moves).and_then(|i| self.yielded.remove(i)),
++        };
++        if moved.is_some() {
++            self.count_the_ready();
++            return moved;
++        }
+         let yielded = if turn.is_multiple_of(TURNS_BETWEEN_YIELDED) { self.yielded.pop_front() } else { None };
+@@ -201,2 +212,3 @@ pub struct G {
+     locked_to: Cell<*const Shared>,
++    ran_on: Cell<*const Shared>,
+ }
+@@ -742,3 +754,3 @@ fn run_next(gp: *mut G) -> Option<*mut G> {
+     let before = match worker() {
+-        Some(w) if !w.current.get().is_null() => w.shared.next.swap(gp, Ordering::SeqCst),
++        Some(w) if w.current.get().is_null() => gp,
+         _ => gp,
+@@ -895,3 +907,3 @@ fn new_g(stack: Option<Stack>, f: impl FnOnce() + Send + 'static) -> *mut G {
+     };
+-    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }))
++    Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()), ran_on: Cell::new(std::ptr::null()) }))
+ }
+@@ -1170,2 +1182,3 @@ fn run_worker(first: bool) {
+         ran = gp;
++        unsafe { (*gp).ran_on.set(Arc::as_ptr(&w.shared)) };
+         match w.then.take() {
+@@ -1565,3 +1578,3 @@ fn new_coro_created(created: Option<Created>, f: impl FnOnce(&'static Coro) + Se
+     });
+-    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()) }));
++    let gp = Box::into_raw(Box::new(G { ctx, local: Local::new(), woken: false, idle: Cell::new(None), locked_to: Cell::new(std::ptr::null()), ran_on: Cell::new(std::ptr::null()) }));
+     let starter = local();
+diff --git a/rt/src/sema.rs b/rt/src/sema.rs
+index ec11c011c..68d781d5c 100644
+--- a/rt/src/sema.rs
++++ b/rt/src/sema.rs
+@@ -185,2 +185,3 @@ pub fn acquire_idle(sema: &AtomicU32) {
+ fn acquire_by(sema: &AtomicU32, lifo: bool, park: fn(Guards)) {
++    sched::yield_now();
+     if can_acquire(sema) {
