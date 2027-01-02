@@ -72,3 +72,36 @@ func TestNamedRowAliases(t *testing.T) {
 		}
 	}
 }
+
+func TestNamedRowsFilled(t *testing.T) {
+	const grow = "var c Cells;for range 2{var r []bool;r=append(r,false);"
+	for _, body := range []string{
+		grow + "c=append(c,r)};println(c.Size())",
+		"c:=fresh(2);for i:=range c{c[i]=make([]bool,1)};println(c[0][0])",
+	} {
+		out := Emit(checked(t, cells+"func main(){"+body+"}"))
+		if len(out.Refusals) > 0 {
+			t.Errorf("%s: %v", body, out.Refusals)
+		} else if strings.Contains(rendered(out), ".clone()") {
+			t.Error(rendered(out))
+		}
+	}
+	for _, body := range []string{
+		grow + "defer inspect(r);c=append(c,r)}",
+		grow + "c=append(c,r);c=append(c,r)}",
+		grow + "c=append(c,r);inspect(r)}",
+		grow + "s:=r;c=append(c,s)}",
+		grow + "for range 2{c=append(c,r)}}",
+		grow + "if true {c=append(c,r)}}",
+		"var c Cells;r:=make([]bool,0,1); c=append(c,append(r,false));r=append(r,true)",
+		"var c Cells;var r []bool;for range 2{r=append(r,true);c=append(c,r)}",
+		"c:=fresh(2);for i:=range c{c[i]=c[0]}",
+		"c:=fresh(2);for i:=range c{c[i+1]=make([]bool,1)}",
+		"c:=fresh(2);for i:=range c{i=0;c[i]=make([]bool,1)}",
+	} {
+		out := Emit(checked(t, cells+"func inspect(r []bool){println(r[0])}\nfunc main(){"+body+";println(c.Size())}"))
+		if len(out.Refusals) == 0 {
+			t.Errorf("accepted %s", body)
+		}
+	}
+}

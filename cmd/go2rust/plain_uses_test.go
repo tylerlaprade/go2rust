@@ -573,6 +573,17 @@ var genericUses = []heldUse{
 }
 
 var toldPrograms = map[string]string{
+	"fresh rows": `type Lights [][]bool
+func (l Lights) Change(i int) {l[i][0]=true}
+func main(){
+    a:=make(Lights,2)
+    for i:=range a {a[i]=make([]bool,1)}
+    var b Lights
+    for range 2 {var r []bool;r=append(r,false);b=append(b,r)}
+    a.Change(1)
+    b.Change(0)
+    fmt.Println(a[0][0],a[1][0],b[0][0],b[1][0])
+}`,
 	"named rows": `type Lamps [][]bool
 func (l Lamps) Size() int {return len(l)}
 func (l Lamps) Change(i int) {l[i][0]=true}

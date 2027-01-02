@@ -54,6 +54,9 @@ func (j *judge) grows(s *ast.AssignStmt) bool {
 		return false
 	}
 	c := s.Rhs[0].(*ast.CallExpr)
+	if namedRows(j.TypesInfo.TypeOf(c)) {
+		return j.movesRow(c)
+	}
 	if networkList(j.TypesInfo.TypeOf(c)) {
 		for _, x := range c.Args[1:] {
 			if j.object(x) == nil || !network(j.TypesInfo.TypeOf(x)) {
@@ -164,6 +167,9 @@ func unnamed(t types.Type) bool {
 }
 
 func (j *judge) element(place ast.Expr, at *ast.IndexExpr) {
+	if namedRows(j.TypesInfo.TypeOf(at.X)) {
+		return
+	}
 	if row, ok := at.X.(*ast.IndexExpr); ok && namedRows(j.TypesInfo.TypeOf(row.X)) {
 		return
 	}

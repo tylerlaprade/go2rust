@@ -186,7 +186,7 @@ func (e *writer) assignment(s *ast.AssignStmt) string {
 				items = append(items, e.value(item).code)
 			}
 		}
-		base := e.expr(s.Lhs[0]).code
+		base := e.listBase(s.Lhs[0], e.expr(s.Lhs[0])).code
 		if e.view(s.Lhs[0]) {
 			e.methods.append = true
 			e.methods.growth = e.methods.growth || e.needsRoom(s)

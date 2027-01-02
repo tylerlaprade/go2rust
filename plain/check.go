@@ -865,7 +865,7 @@ func (j *judge) oneOwner(e ast.Expr) bool {
 		return p.X == e || p.Value == e && j.loans[j.object(e)]
 	case *ast.CallExpr:
 		if j.builtin(p) == "append" && p.Args[0] != e {
-			return literal
+			return literal || j.movesRow(p)
 		}
 		return j.lends(p, e) || j.joinsList(p, e) || j.builtin(p) != "" && p.Args[0] == e && !literal
 	case *ast.AssignStmt:

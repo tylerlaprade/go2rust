@@ -10,7 +10,20 @@ func (l Lights) Set(i,j int, value bool) {l[i][j]=value}
 func (l Lights) Height() int {return len(l)}
 func (l Lights) Width() int {return len(l[0])}
 func (l Lights) Next() Lights {out:=New(l.Height());return out}
-func New(n int) Lights {r:=make(Lights,n);return r}
+func New(n int) Lights {
+    r:=make(Lights,n)
+    for i:=range r {r[i]=make([]bool,2)}
+    return r
+}
+func Rows(n int) Lights {
+    var r Lights
+    for range n {
+        var row []bool
+        for j:=range 2 {row=append(row,j==0)}
+        r=append(r,row)
+    }
+    return r
+}
 func Open(n int)(Lights,error){
     if n<0 {return nil,fmt.Errorf("negative %d",n)}
     r:=New(n)
@@ -29,7 +42,13 @@ func main(){
         if err!=nil {fmt.Println(err);continue}
         fmt.Println(r.Height())
         r=r.Next()
-        if r.Height()>0 {fmt.Println(r.Width())}
+        if r.Height()>0 {
+            r.Set(0,1,true)
+            fmt.Println(r.Width(),r.On(0,1))
+            r=table.Rows(n)
+            r.Set(0,0,false)
+            fmt.Println(r.On(0,0),r.On(n-1,0))
+        }
     }
 }`,
 	})

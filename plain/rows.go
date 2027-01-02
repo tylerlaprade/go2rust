@@ -132,16 +132,20 @@ func (j *judge) rowsUse(x ast.Expr) bool {
 		if len(p.Lhs) == 2 {
 			return p.Tok == token.DEFINE && j.TypesInfo.Defs[x.(*ast.Ident)] == v && j.boxes.functions[j.callee(c)] && j.owning[j.callee(c)]
 		}
-		return len(p.Lhs) == 1 && (j.builtin(c) == "make" || j.owning[j.callee(c)])
+		return len(p.Lhs) == 1 && (j.builtin(c) == "make" || j.owning[j.callee(c)] || j.grows(p))
 	case *ast.ReturnStmt:
 		return p.Results[0] == x && j.reader.returnsWhole(x)
+	case *ast.RangeStmt:
+		return !receiver && p.X == x && p.Value == nil
 	case *ast.CallExpr:
-		return j.builtin(p) == "len"
+		return j.builtin(p) == "len" || !receiver && j.builtin(p) == "append" && p.Args[0] == x && j.movesRow(p)
 	case *ast.IndexExpr:
 		if p.X != x {
 			return false
 		}
 		switch next := j.parents[p].(type) {
+		case *ast.AssignStmt:
+			return !receiver && next.Lhs[0] == p && j.fillsRow(p, next)
 		case *ast.CallExpr:
 			return j.builtin(next) == "len"
 		case *ast.IndexExpr:
@@ -168,7 +172,7 @@ func (j *judge) rowsUse(x ast.Expr) bool {
 			return false
 		}
 		for _, arg := range c.Args {
-			if !j.scalar(arg) {
+			if !is(j.TypesInfo.TypeOf(arg), types.IsInteger|types.IsBoolean) || j.callsTheProgram(arg) {
 				return false
 			}
 		}
@@ -186,4 +190,74 @@ func (e *writer) listBase(x ast.Expr, place rustExpr) rustExpr {
 		return place.field("0")
 	}
 	return place
+}
+
+func (j *judge) fillsRow(row *ast.IndexExpr, set *ast.AssignStmt) bool {
+	if !j.replaces(set) || j.builtin(set.Rhs[0]) != "make" {
+		return false
+	}
+	block, ok := j.parents[set].(*ast.BlockStmt)
+	if !ok || len(block.List) != 1 {
+		return false
+	}
+	loop, ok := j.parents[block].(*ast.RangeStmt)
+	return ok && loop.Value == nil && loop.Key != nil && j.object(row.X) == j.object(loop.X) && j.object(row.Index) == j.object(loop.Key) && j.object(loop.Key) != nil
+}
+
+func (j *judge) movesRow(c *ast.CallExpr) bool {
+	if len(c.Args) != 2 || c.Ellipsis.IsValid() || !namedRows(j.TypesInfo.TypeOf(c)) {
+		return false
+	}
+	s, ok := j.parents[c].(*ast.AssignStmt)
+	if !ok || s.Tok != token.ASSIGN || len(s.Lhs) != 1 || j.object(s.Lhs[0]) != j.object(c.Args[0]) {
+		return false
+	}
+	body, ok := j.parents[s].(*ast.BlockStmt)
+	if !ok || body.List[len(body.List)-1] != s {
+		return false
+	}
+	switch j.parents[body].(type) {
+	case *ast.ForStmt, *ast.RangeStmt:
+	default:
+		return false
+	}
+	row, ok := j.object(c.Args[1]).(*types.Var)
+	if !ok || row.Kind() != types.LocalVar {
+		return false
+	}
+	declared := false
+	for _, stmt := range body.List {
+		if decl, ok := stmt.(*ast.DeclStmt); ok {
+			for _, spec := range decl.Decl.(*ast.GenDecl).Specs {
+				if value, ok := spec.(*ast.ValueSpec); ok && len(value.Values) == 0 && len(value.Names) == 1 && j.object(value.Names[0]) == row {
+					declared = true
+				}
+			}
+		}
+	}
+	if !declared {
+		return false
+	}
+	for _, id := range j.reader.uses[row] {
+		if id == c.Args[1] {
+			continue
+		}
+		if j.enclosing(id) != j.enclosing(c) {
+			return false
+		}
+		var set *ast.AssignStmt
+		switch p := j.parents[id].(type) {
+		case *ast.AssignStmt:
+			set = p
+		case *ast.CallExpr:
+			if j.builtin(p) != "append" || p.Args[0] != id {
+				return false
+			}
+			set, _ = j.parents[p].(*ast.AssignStmt)
+		}
+		if set == nil || !j.grows(set) || j.object(set.Lhs[0]) != row {
+			return false
+		}
+	}
+	return true
 }

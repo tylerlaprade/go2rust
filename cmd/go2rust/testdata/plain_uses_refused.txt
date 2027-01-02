@@ -1,4 +1,4 @@
-42553 of 64217 programs are translated. The others are refused:
+42554 of 64218 programs are translated. The others are refused:
 
 point it at another
 	a pointer comes from a place no rule follows, or leads both to a record of its own and into another; it uses &
