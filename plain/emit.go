@@ -210,10 +210,8 @@ func (e *writer) modules(first *File, names []string, helpers map[string]string)
 		}
 	}
 	imports = append(imports, e.sharingImports()...)
-	if e.helpers["message"] != "" && e.namesFilesByText() {
-		e.helpers["message"] = errorMessageOfText
-	}
 	e.finishNetwork()
+	e.finishParseCauses()
 	if len(e.helpers) > 0 {
 		name := "helpers"
 		for slices.Contains(names, name) {

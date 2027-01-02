@@ -123,9 +123,6 @@ func (j *judge) executable(c *ast.CallExpr) {
 	}
 	j.reads[s] = branch
 	j.pathValues[branch.value] = programPath
-	if branch.used {
-		j.pathErrors[branch.err] = true
-	}
 }
 
 func (j *judge) returnedPath(d *ast.FuncDecl) pathKind {
@@ -208,35 +205,25 @@ func (e *writer) pathType(kind pathKind) string {
 }
 
 func (e *writer) ownPath(*ast.CallExpr) string {
-	text := "String"
-	if e.bytePaths() {
-		text = "Vec<u8>"
-	}
-	e.helpers["message"] = errorMessage
-	e.helpers["executable"] = strings.Replace(executable, "TEXT", text, 1)
-	return "executable()"
+	return e.library("env") + "::current_exe()"
 }
 
 func (e *writer) folderOf(c *ast.CallExpr) string {
+	if e.pathKind(c.Args[0]) == programPath {
+		return e.expr(c.Args[0]).method("parent").method("unwrap").method("to_path_buf").code
+	}
+	e.helpers["clean"] = tidyPath
+	e.helpers["folder_of"] = folderOf
 	if e.pathKind(c.Args[0]) == notPath {
-		e.tidies()
 		e.helpers["folder"] = textFolder
 		return "folder(" + e.lend(c, c.Args[0]) + ")"
 	}
-	if e.pathKind(c.Args[0]).fromSystem() {
-		e.tidies()
-		e.helpers["folder"] = textFolder
-		e.helpers["letters"] = letters
-		e.helpers["folder_of"] = folderOfSystemText
-		return "folder_of(" + e.pathRef(c.Args[0]) + ")"
-	}
-	e.helpers["dir"] = folderOf
-	return "dir(" + e.pathRef(c.Args[0]) + ")"
+	return "folder_of(" + e.pathRef(c.Args[0]) + ")"
 }
 
 func (e *writer) joinPath(c *ast.CallExpr) string {
 	if e.pathKind(c.Args[0]) == notPath {
-		e.tidies()
+		e.helpers["clean"] = tidyPath
 		e.helpers["join"] = textJoin
 		var parts []string
 		for _, part := range c.Args {
@@ -250,67 +237,3 @@ func (e *writer) joinPath(c *ast.CallExpr) string {
 	}
 	return code.code
 }
-
-func (e *writer) tidies() {
-	e.helpers["clean"] = tidyPath
-	e.helpers["volume"] = pathVolume
-}
-
-const folderOf = `
-pub(super) fn dir(path: impl AsRef<std::path::Path>) -> std::path::PathBuf {
-    let path = path.as_ref();
-    let mut folder = std::path::PathBuf::new();
-    for part in path.parent().unwrap_or(path).components() {
-        if part == std::path::Component::ParentDir {
-            folder.pop();
-        } else {
-            folder.push(part);
-        }
-    }
-    folder
-}
-`
-
-const executable = `
-pub(super) fn executable() -> Result<std::path::PathBuf, TEXT> {
-    let path = if cfg!(target_os = "linux") {
-        std::fs::read_link("/proc/self/exe")
-            .map_err(|error| format!("readlink /proc/self/exe: {}", message(&error)))?
-    } else {
-        std::env::current_exe().map_err(|error| message(&error))?
-    };
-    #[cfg(target_os = "linux")]
-    {
-        use std::os::unix::ffi::OsStrExt;
-        if let Some(name) = path.as_os_str().as_bytes().strip_suffix(b" (deleted)") {
-            return Ok(std::ffi::OsStr::from_bytes(name).into());
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        use std::os::unix::{ffi::OsStrExt, fs::MetadataExt};
-        use std::path::{Path, PathBuf};
-        let id = |folder: &Path| {
-            let found = std::fs::metadata(folder).ok()?;
-            Some((found.dev(), found.ino()))
-        };
-        let called = std::env::args_os().next().unwrap_or_default();
-        let name = called.as_bytes();
-        if name.contains(&b'/') && !name.starts_with(b"/") {
-            let folder = std::env::var_os("PWD")
-                .map(PathBuf::from)
-                .filter(|folder| folder.is_absolute() && id(folder) == id(".".as_ref()))
-                .or_else(|| std::env::current_dir().ok());
-            let mut full = folder.unwrap_or_default().into_os_string();
-            full.push("/");
-            full.push(std::ffi::OsStr::from_bytes(name.strip_prefix(b"./").unwrap_or(name)));
-            let full = PathBuf::from(full);
-            let place = |path: &Path| Some((id(path.parent()?)?, path.file_name()?.to_owned()));
-            if place(&full).is_some_and(|found| Some(found) == place(&path)) {
-                return Ok(full);
-            }
-        }
-    }
-    Ok(path)
-}
-`

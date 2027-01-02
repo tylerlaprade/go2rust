@@ -53,12 +53,20 @@ func TestUnprovedScans(t *testing.T) {
 		"var s string; fmt.Scanln(&s,&s)",
 		"var n uint; p:=&n; fmt.Scan(p)",
 		"var s string; fmt.Scanln(&s);fmt.Println(strings.ToUpper(s))",
-		"var s string; fmt.Scanln(&s);n,err:=strconv.Atoi(s);fmt.Println(n,err)",
 	} {
 		p := checked(t, "package main\nimport (\"fmt\";\"strings\";\"strconv\")\nfunc main(){fmt.Println(strings.ToUpper(\"ascii\"),strconv.Itoa(1));"+body+"}")
 		if len(Check(p)) == 0 {
 			t.Errorf("unchecked: %s", body)
 		}
+	}
+}
+
+func TestAtoiAfterScan(t *testing.T) {
+	out := Emit(checked(t, `package main
+import ("fmt";"strconv")
+func main(){var s string;fmt.Scanln(&s);n,err:=strconv.Atoi(s);fmt.Println(n,err)}`))
+	if len(out.Refusals) != 0 {
+		t.Fatal(out.Refusals)
 	}
 }
 

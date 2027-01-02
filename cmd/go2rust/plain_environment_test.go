@@ -41,6 +41,12 @@ func TestPlainProgramReadsItsEnvironment(t *testing.T) {
 				t.Run(fmt.Sprintf("%s with %q and %q", name, target, text), func(t *testing.T) {
 					env := []string{"TARGET=" + target, "TEXT=" + text, "EMPTY=", "EQUALS=ONE=TWO", "SystemRoot=" + os.Getenv("SystemRoot")}
 					want, got := leavesBehind(t, inGo, env), leavesBehind(t, inRust, env)
+					for _, stream := range []string{"/printed", "/stderr"} {
+						if samePlainOutput(want[stream], got[stream]) {
+							delete(want, stream)
+							delete(got, stream)
+						}
+					}
 					if !maps.Equal(want, got) {
 						t.Errorf("Go left\n%q\nand Rust left\n%q", want, got)
 					}

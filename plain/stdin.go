@@ -87,7 +87,6 @@ func (j *judge) fillsFromInput(part *ast.SliceExpr) bool {
 
 func (e *writer) readInput(c *ast.CallExpr) string {
 	e.helpers["read_byte"] = readByte
-	e.helpers["standard_input"] = standardInput
 	part := c.Args[0].(*ast.SliceExpr)
 	at := "0"
 	if part.Low != nil {
@@ -100,48 +99,9 @@ const readByte = `
 pub(super) fn read_byte(byte: &mut u8) {
     use std::io::Read;
     let mut read = [0];
-    if standard_input().read_exact(&mut read).is_ok() {
+    if std::io::stdin().read_exact(&mut read).is_ok() {
         *byte = read[0];
     }
-}
-`
-
-const standardInput = `
-pub(super) fn standard_input() -> impl std::io::Read {
-    use std::fs::File;
-    use std::io::{ErrorKind, IsTerminal, Read, Result, stdin};
-    use std::sync::LazyLock;
-    use std::thread::sleep;
-    use std::time::Duration;
-
-    static INPUT: LazyLock<File> = LazyLock::new(|| {
-        let input = stdin();
-        #[cfg(unix)]
-        let input = std::os::fd::AsFd::as_fd(&input).try_clone_to_owned();
-        #[cfg(windows)]
-        let input = std::os::windows::io::AsHandle::as_handle(&input).try_clone_to_owned();
-        input.expect("no standard input").into()
-    });
-
-    struct Input;
-
-    impl Read for Input {
-        fn read(&mut self, buffer: &mut [u8]) -> Result<usize> {
-            if cfg!(windows) && INPUT.is_terminal() {
-                return stdin().read(buffer);
-            }
-            loop {
-                match (&*INPUT).read(buffer) {
-                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
-                        sleep(Duration::from_millis(1))
-                    }
-                    read => return read,
-                }
-            }
-        }
-    }
-
-    Input
 }
 `
 
@@ -158,7 +118,6 @@ func (j *judge) scansInput(c *ast.CallExpr) {
 	from := c.Args[0].(*ast.SelectorExpr)
 	j.handles[from], j.handles[from.X], j.handles[from.Sel] = true, true, true
 	j.scanners[scanner] = nil
-	j.scannedPaths[scanner] = from
 }
 
 func (l *lender) inputReads() int {
@@ -228,17 +187,11 @@ func (j *judge) checkReadAll(c *ast.CallExpr) {
 	j.boxes.errors[branch.err] = true
 }
 
-func (e *writer) readAll(c *ast.CallExpr) string {
-	e.helpers["standard_input"] = standardInput
-	result, read := "std::io::Error", ""
-	if e.reads[e.parents[c].(*ast.AssignStmt)].used {
-		result, read = "String", `.map_err(|error| format!("read /dev/stdin: {}", message(&error)))`
-		e.helpers["message"] = errorMessage
-	}
+func (e *writer) readAll(*ast.CallExpr) string {
 	e.helpers["read_all"] = `
-pub(super) fn read_all() -> Result<Vec<u8>, ` + result + `> {
+pub(super) fn read_all() -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut standard_input(), &mut bytes)` + read + `?;
+    std::io::Read::read_to_end(&mut std::io::stdin(), &mut bytes)?;
     Ok(bytes)
 }
 `

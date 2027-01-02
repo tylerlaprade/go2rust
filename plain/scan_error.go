@@ -33,9 +33,6 @@ func (j *judge) scanFailed(c *ast.CallExpr, scanner types.Object) {
 	j.fileMethod(c)
 	j.keepsError[scanner] = true
 	j.scanTests[test] = scanTest{scanner, err}
-	if err != nil {
-		j.pathErrors[err] = j.systemPath(j.scannedPaths[scanner])
-	}
 }
 
 func (j *judge) scannersError(err types.Object) bool {

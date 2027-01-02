@@ -1,0 +1,42 @@
+name: Plain output
+on:
+  push:
+    branches: [trial-plain-middle13]
+permissions:
+  contents: read
+jobs:
+  bytes:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 235
+    env:
+      GOMAXPROCS: 2
+      CARGO_BUILD_JOBS: 2
+      GOFLAGS: -p=2
+      PYTHONIOENCODING: utf-8
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rules-setup
+      - name: Vet
+        run: go vet ./plain ./cmd/go2rust
+      - name: Unit tests
+        run: go test -timeout 10m ./plain
+      - name: Command tests
+        if: '!cancelled()'
+        run: go test ./cmd/go2rust -v -timeout 85m -skip '^TestPlainUsesOfWhatIsHeld$'
+      - name: Shared table
+        if: '!cancelled()'
+        run: go test ./cmd/go2rust -v -timeout 125m -run '^TestPlainUsesOfWhatIsHeld$' -update-uses
+      - uses: actions/upload-artifact@v4
+        if: '!cancelled()'
+        with:
+          name: refused-${{ runner.os }}
+          path: cmd/go2rust/testdata/plain_uses_refused.txt
+      - name: Compare snapshot
+        run: git diff --no-ext-diff --exit-code -- cmd/go2rust/testdata/plain_uses_refused.txt

@@ -366,8 +366,8 @@ func (e *writer) trimSpace(c *ast.CallExpr) string {
 	if !e.fileText(c.Args[0]) {
 		return methodCall("trim")(e, c)
 	}
-	e.helpers["trim_space"] = trimSpace
-	return "trim_space(" + e.asBytes(c.Args[0], asReference) + ")"
+	text, _ := e.bytePlace(c.Args[0])
+	return text + ".trim_ascii()"
 }
 
 func (e *writer) startsWith(c *ast.CallExpr) string { return e.testEnd(c, "starts_with") }
@@ -381,17 +381,3 @@ func (e *writer) testEnd(c *ast.CallExpr, method string) string {
 	text, _ := e.bytePlace(c.Args[0])
 	return text + "." + method + "(" + bytesLiteral(constant.StringVal(e.TypesInfo.Types[c.Args[1]].Value)) + ")"
 }
-
-const trimSpace = `
-pub(super) fn trim_space(text: &[u8]) -> &[u8] {
-    let first = text.utf8_chunks().next().map_or("", |part| part.valid());
-    let text = &text[first.len() - first.trim_start().len()..];
-    match text.utf8_chunks().last() {
-        Some(part) if part.invalid().is_empty() => {
-            let spaces = part.valid().len() - part.valid().trim_end().len();
-            &text[..text.len() - spaces]
-        }
-        _ => text,
-    }
-}
-`

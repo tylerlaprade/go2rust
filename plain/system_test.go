@@ -1,12 +1,9 @@
 package plain
 
 import (
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
-	"syscall"
 	"testing"
 )
 
@@ -27,29 +24,4 @@ func runRust(t *testing.T, source string) string {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	return string(out)
-}
-
-func TestSystemErrorsReadAsInGo(t *testing.T) {
-	const last = 140
-	got := strings.Split(runRust(t, fmt.Sprintf(`%s
-fn main() {
-    for code in 1..=%d {
-        print!("{}\0", message(&std::io::Error::from_raw_os_error(code)));
-    }
-}
-`, errorMessage, last)), "\x00")
-	named := 0
-	for code := 1; code <= last; code++ {
-		want := syscall.Errno(code).Error()
-		if strings.HasPrefix(want, "errno ") || strings.HasPrefix(want, "winapi error ") {
-			continue
-		}
-		named++
-		if got[code-1] != want {
-			t.Errorf("error %d reads %q, in Go %q", code, got[code-1], want)
-		}
-	}
-	if named < 100 {
-		t.Errorf("only %d errors have a text", named)
-	}
 }

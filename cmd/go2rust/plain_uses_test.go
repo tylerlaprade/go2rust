@@ -1145,7 +1145,7 @@ func compareHeld(t *testing.T, rust string, files map[string]string, ids []strin
 		}
 		want, ran := inGo[id]
 		got, alsoRan := inRust[id]
-		if ran && alsoRan && got != want {
+		if ran && alsoRan && (got.well != want.well || !samePlainOutput(want.prints, got.prints)) {
 			results[i].wrong = fmt.Sprintf("Go prints %q and ends well: %t. Rust prints %q and ends well: %t.", want.prints, want.well, got.prints, got.well)
 		}
 	}

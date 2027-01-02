@@ -59,7 +59,7 @@ func TestPlainProgramFindsItself(t *testing.T) {
 			if start.link && !linked {
 				t.Skip("this system lets the test make no links")
 			}
-			var printed [2]string
+			var printed, diagnostics [2]string
 			for i, program := range []string{inGo, inRust} {
 				data, err := os.ReadFile(program)
 				if err != nil {
@@ -75,17 +75,62 @@ func TestPlainProgramFindsItself(t *testing.T) {
 					}
 				}
 				run := &exec.Cmd{Path: start.path, Args: []string{cmp.Or(start.called, start.path)}, Dir: start.dir, Env: start.env}
-				out, err := run.CombinedOutput()
+				var stderr strings.Builder
+				run.Stderr = &stderr
+				out, err := run.Output()
 				if err != nil {
-					t.Fatalf("%v\n%s", err, out)
+					t.Fatalf("%v\n%s\n%s", err, out, stderr.String())
 				}
-				printed[i] = string(out)
+				printed[i], diagnostics[i] = string(out), stderr.String()
 			}
-			if runtime.GOOS == "darwin" && start.called != "" {
-				printed[0] = strings.NewReplacer(link, whole+"/real", root, whole).Replace(printed[0])
+			if runtime.GOOS == "darwin" && !filepath.IsAbs(start.path) {
+				physical := strings.NewReplacer(root, whole)
+				if start.dir == link {
+					physical = strings.NewReplacer(link, whole+"/real", root, whole)
+				}
+				printed[0] = physical.Replace(printed[0])
+				diagnostics[0] = physical.Replace(diagnostics[0])
 			}
-			if printed[0] != printed[1] {
-				t.Errorf("Go printed\n%s\nand Rust printed\n%s", printed[0], printed[1])
+			if runtime.GOOS == "linux" {
+				program := filepath.Join(whole, "real", name)
+				printed[0] = strings.Replace(printed[0], "still "+program+"\n", "still "+program+" (deleted)\n", 1)
+			}
+			if !samePlainOutput(printed[0], printed[1]) || !samePlainOutput(diagnostics[0], diagnostics[1]) {
+				t.Errorf("expected stdout %q stderr %q, Rust printed stdout %q stderr %q", printed[0], diagnostics[0], printed[1], diagnostics[1])
+			}
+		})
+	}
+	if runtime.GOOS == "darwin" && linked {
+		t.Run("parent of a linked folder", func(t *testing.T) {
+			if err := os.Symlink(filepath.Join(real, "sub"), filepath.Join(root, "below")); err != nil {
+				t.Fatal(err)
+			}
+			for _, program := range []string{inGo, inRust} {
+				data, err := os.ReadFile(program)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(real, name), data, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				run := exec.Command("below/../" + name)
+				run.Dir = root
+				out, err := run.Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, rest, ok := strings.Cut(string(out), "\nbefore ")
+				path, _, found := strings.Cut(rest, "/in.txt: beside the program\n")
+				if !ok || !found {
+					t.Fatalf("%s did not read its file: %q", program, out)
+				}
+				want := whole
+				if program == inRust {
+					want = filepath.Join(whole, "real")
+				}
+				if got, err := filepath.EvalSymlinks(path); err != nil || got != want {
+					t.Errorf("%s read in %q, want %q: %v", program, got, want, err)
+				}
 			}
 		})
 	}

@@ -4,29 +4,25 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
 	"slices"
 
 	"go2rust/rules"
 )
 
 type filePlan struct {
-	files      map[types.Object]bool
-	created    map[types.Object]bool
-	fileTests  map[*ast.IfStmt]fileTest
-	testedNext map[*ast.AssignStmt]bool
-	scanners   map[types.Object]*ast.ForStmt
-	handles    map[ast.Node]bool
-	pathArgs   map[types.Object]bool
+	removesFiles bool
+	files        map[types.Object]bool
+	created      map[types.Object]bool
+	fileTests    map[*ast.IfStmt]fileTest
+	testedNext   map[*ast.AssignStmt]bool
+	scanners     map[types.Object]*ast.ForStmt
+	handles      map[ast.Node]bool
+	pathArgs     map[types.Object]bool
 
-	pathErrors  map[types.Object]bool
 	byteText    map[types.Object]bool
 	lineLists   map[types.Object]bool
 	byteResults map[types.Object]bool
 
-	filePaths    map[types.Object]ast.Expr
-	scannedPaths map[types.Object]ast.Expr
-	scannedLater []types.Object
 	scannerCalls map[types.Object]*ast.CallExpr
 	keepsError   map[types.Object]bool
 	scanTests    map[*ast.IfStmt]scanTest
@@ -44,7 +40,6 @@ func (j *judge) newLocal(x ast.Expr) *types.Var {
 }
 
 func (j *judge) openResult(c *ast.CallExpr) {
-	path := c.Args[0]
 	s, branch := j.checkedFirst(c)
 	if s == nil {
 		j.no(c, "the file and its error need a separate check")
@@ -63,11 +58,7 @@ func (j *judge) openResult(c *ast.CallExpr) {
 				} else {
 					j.files[branch.value] = false
 				}
-				j.filePaths[branch.value] = path
 				j.reads[s] = branch
-				if branch.used {
-					j.namesPath(branch.err, path)
-				}
 				return
 			}
 		}
@@ -109,7 +100,7 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.asksAboutFile(c)
 	case "os.IsNotExist":
 		if !j.handles[c] {
-			j.no(c, "it asks about an error that isn't from looking up a fixed name in the program's own folder")
+			j.no(c, "it asks whether an unchecked error means a file is missing")
 		}
 	case "io/fs.FileInfo.Size", "io/fs.FileInfo.IsDir":
 		if sel, ok := c.Fun.(*ast.SelectorExpr); ok && j.fileInfos[j.object(sel.X)] {
@@ -130,10 +121,7 @@ func (j *judge) fileCall(c *ast.CallExpr) {
 		j.files[handle] = true
 		j.handles[c.Args[0]] = true
 		j.scanners[scanner] = nil
-		j.scannedPaths[scanner] = j.filePaths[handle]
-		if !j.openedJustBefore(c, handle) {
-			j.scannedLater = append(j.scannedLater, handle)
-		}
+
 	case "bufio.Scanner.Scan", "bufio.Scanner.Text", "bufio.Scanner.Err":
 		sel, ok := c.Fun.(*ast.SelectorExpr)
 		if !ok || len(c.Args) != 0 {
@@ -175,13 +163,10 @@ func (j *judge) planFiles() {
 		scanners:    map[types.Object]*ast.ForStmt{},
 		handles:     map[ast.Node]bool{},
 		pathArgs:    map[types.Object]bool{},
-		pathErrors:  map[types.Object]bool{},
 		byteText:    map[types.Object]bool{},
 		lineLists:   map[types.Object]bool{},
 		byteResults: map[types.Object]bool{},
 
-		filePaths:    map[types.Object]ast.Expr{},
-		scannedPaths: map[types.Object]ast.Expr{},
 		scannerCalls: map[types.Object]*ast.CallExpr{},
 		keepsError:   map[types.Object]bool{},
 		scanTests:    map[*ast.IfStmt]scanTest{},
@@ -190,7 +175,7 @@ func (j *judge) planFiles() {
 	}
 	j.generators = map[types.Object]bool{}
 	j.linePlan = linePlan{lineReaders: map[types.Object]bool{}, lineReads: map[*ast.AssignStmt]bool{}}
-	j.writerPlan = writerPlan{map[types.Object]types.Object{}, map[types.Object]token.Pos{}, map[types.Object]bool{}, map[types.Object]string{}}
+	j.writerPlan = writerPlan{map[types.Object]types.Object{}, map[types.Object]token.Pos{}, map[types.Object]bool{}}
 	for _, f := range j.Syntax {
 		j.planReader(f)
 	}
@@ -218,10 +203,6 @@ func (j *judge) planFiles() {
 		}
 	}
 	j.planTyped()
-	j.keepScannedPaths()
-	j.settlePathErrors()
-	j.passedAsText()
-	j.settleWriters()
 }
 
 func (j *judge) fileUse(id *ast.Ident) bool {
@@ -242,143 +223,65 @@ func (j *judge) fileUse(id *ast.Ident) bool {
 	return false
 }
 
-func (j *judge) bytePaths() bool {
-	return slices.Contains(slices.Collect(maps.Values(j.pathErrors)), true)
-}
-
-func (j *judge) settlePathErrors() {
-	bytes := j.bytePaths()
-	for err := range j.pathErrors {
-		j.pathErrors[err] = bytes
-	}
-}
-
 func (e *writer) openFile(c *ast.CallExpr) string {
-	result := "std::io::Result<std::fs::File>"
-	name, options := "open_file", `options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const BACKUP_SEMANTICS: u32 = 0x02000000;
-        options.custom_flags(BACKUP_SEMANTICS).share_mode(3);
-    }`
+	path := e.pathRef(c.Args[0])
 	create := e.functionName(c) == "os.Create"
-	if create {
-		name, options = "create_file", `options.read(true).write(true).create(true).truncate(true);
-    #[cfg(windows)]
-    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);`
+	if !e.removesFiles {
+		method := "open"
+		if create {
+			method = "create"
+		}
+		return e.library("fs") + "::File::" + method + "(" + path + ")"
 	}
-	open := "options.open(path)"
-	if len(e.pathErrors) > 0 {
-		e.helpers["message"] = errorMessage
-		reason := "message(&error)"
-		if create {
-			reason = "reason"
-		}
-		text, failed := "String", `format!("open {}: {}", path.display(), `+reason+`)`
-		if e.bytePaths() {
-			text, failed = "Vec<u8>", `[b"open ", path.as_os_str().as_encoded_bytes(), b": ", `+reason+`.as_bytes()].concat()`
-		}
-		if create {
-			failed = `{
-        let ends_in_backslash = path.as_os_str().as_encoded_bytes().ends_with(br"\");
-        let reason = if cfg!(windows) && path.is_dir() && !ends_in_backslash {
-            "is a directory".to_string()
-        } else {
-            message(&error)
-        };
-        ` + failed + `
-    }`
-		}
-		result = "Result<std::fs::File, " + text + ">"
-		open = `let opened = if path.as_os_str().is_empty() {
-        Err(std::io::Error::from_raw_os_error(2))
-    } else {
-        options.open(path)
-    };
-    opened.map_err(|error| ` + failed + `)`
+	name, options := "open_file", "read(true)"
+	if create {
+		name, options = "create_file", "write(true).create(true).truncate(true)"
 	}
 	e.helpers[name] = `
-pub(super) fn ` + name + `(path: impl AsRef<std::path::Path>) -> ` + result + ` {
-    let path = path.as_ref();
+pub(super) fn ` + name + `(path: impl AsRef<std::path::Path>) -> std::io::Result<std::fs::File> {
     let mut options = std::fs::File::options();
-    ` + options + `
-    ` + open + `
-}`
-	return name + "(" + e.openedPath(c) + ")"
+    #[cfg(windows)]
+    std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
+    options.` + options + `.open(path)
+}
+`
+	return name + "(" + path + ")"
 }
 
 func (e *writer) newScanner(c *ast.CallExpr) string {
-	from, text := "standard_input()", `"/dev/stdin"`
-	if e.isStandardInput(c.Args[0]) {
-		e.helpers["standard_input"] = standardInput
-	} else {
+	from := "std::io::stdin()"
+	if !e.isStandardInput(c.Args[0]) {
 		from = e.expr(c.Args[0]).prefix("&").code
-		text = e.namedPath(e.object(c.Args[0]))
-		if path := e.scannedPaths[e.newLocal(c)]; e.isArgIndex(path) {
-			text = e.expr(path).code
-		}
 	}
 	if len(e.keepsError) == 0 {
 		e.helpers["scan_lines"] = scanLines
-		return "scan_lines(" + from + ")"
+	} else {
+		e.helpers["scan_lines"] = failingLines
 	}
-	e.helpers["message"] = errorMessage
-	e.helpers["scan_lines"] = failingLines(e.bytePaths())
-	return "scan_lines(" + from + ", " + text + ")"
+	return "scan_lines(" + from + ")"
 }
 
-func failingLines(bytes bool) string {
-	path, name, own, text := "&str", "String", "path.to_string()", "String"
-	failed := `format!("read {}: {}", self.path, message(&error))`
-	long := `"bufio.Scanner: token too long".to_string()`
-	if bytes {
-		path, name, own, text = "impl AsRef<std::ffi::OsStr>", "std::ffi::OsString", "path.as_ref().to_owned()", "Vec<u8>"
-		failed = `[b"read ", self.path.as_encoded_bytes(), b": ", message(&error).as_bytes()].concat()`
-		long = `b"bufio.Scanner: token too long".to_vec()`
-	}
-	return `
-pub(super) fn scan_lines<R: std::io::Read>(file: R, path: ` + path + `) -> ScanLines<R> {
-    ScanLines {
-        reader: std::io::BufReader::with_capacity(4096, file),
-        path: ` + own + `,
-        ended: false,
-        error: None,
-    }
+const failingLines = `
+pub(super) fn scan_lines<R: std::io::Read>(file: R) -> ScanLines<R> {
+    use std::io::{BufRead, BufReader};
+    ScanLines { lines: BufReader::new(file).split(b'\n'), error: None }
 }
 
 pub(super) struct ScanLines<R> {
-    reader: std::io::BufReader<R>,
-    path: ` + name + `,
-    ended: bool,
-    pub(super) error: Option<` + text + `>,
+    lines: std::io::Split<std::io::BufReader<R>>,
+    pub(super) error: Option<std::io::Error>,
 }
 
 impl<R: std::io::Read> Iterator for ScanLines<R> {
     type Item = Vec<u8>;
 
     fn next(&mut self) -> Option<Vec<u8>> {
-        use std::io::{BufRead, Read};
-        if self.ended {
-            return None;
-        }
-        let mut line = Vec::new();
-        let read = self.reader.by_ref().take(65536).read_until(b'\n', &mut line);
-        self.error = read.err().map(|error| ` + failed + `);
-        self.ended = line.pop_if(|b| *b == b'\n').is_none();
-        if line.len() == 65536 {
-            self.error = Some(` + long + `);
-            return None;
-        }
-        if self.ended && line.is_empty() {
-            return None;
-        }
+        let mut line = self.lines.next()?.map_err(|err| self.error = Some(err)).ok()?;
         line.pop_if(|b| *b == b'\r');
         Some(line)
     }
 }
 `
-}
 
 func (j *judge) scannerOf(loop *ast.ForStmt) types.Object {
 	c, ok := loop.Cond.(*ast.CallExpr)
@@ -482,19 +385,9 @@ func (j *judge) scansOnce(loop *ast.ForStmt, scanner types.Object) bool {
 
 const scanLines = `
 pub(super) fn scan_lines(file: impl std::io::Read) -> impl Iterator<Item = Vec<u8>> {
-    use std::io::{BufRead, Read};
-    let mut reader = std::io::BufReader::with_capacity(4096, file);
-    let mut ended = false;
-    std::iter::from_fn(move || {
-        if ended {
-            return None;
-        }
-        let mut line = Vec::new();
-        let _ = reader.by_ref().take(65536).read_until(b'\n', &mut line);
-        ended = line.pop_if(|b| *b == b'\n').is_none();
-        if ended && (line.is_empty() || line.len() == 65536) {
-            return None;
-        }
+    use std::io::{BufRead, BufReader};
+    BufReader::new(file).split(b'\n').map_while(|line| {
+        let mut line = line.ok()?;
         line.pop_if(|b| *b == b'\r');
         Some(line)
     })

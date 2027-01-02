@@ -16,12 +16,13 @@ func TestReadsTypedLines(t *testing.T) {
 		`var s string;s,_=r.ReadString('\n');fmt.Println(s!="")`:                                  {"s = r.read_line();"},
 		`_,_=r.ReadString('\n')`: {"; r.read_line();"},
 		`r.ReadString('\n')`:     {"; r.read_line();"},
+		`s,_:=r.ReadString('\n');n,err:=strconv.Atoi(s);fmt.Println(n,err)`:                           {"atoi(&s)"},
 		`s,_:=r.ReadString(10);if n,err:=strconv.Atoi(strings.TrimSpace(s));err==nil{fmt.Println(n)}`: {"if let Ok(n) = s.trim().parse::<isize>()"},
 		`other:=bufio.NewReader(os.Stdin);r.ReadString('\n');other.ReadString('\n')`:                  {"r.read_line();", "other.read_line();"},
 	} {
 		text := marks.ReplaceAllString(oneLine(t, typedLines(body)), "")
 		text = strings.Join(strings.Fields(text), " ")
-		for _, want := range append(wants, "fn read_line(&mut self) -> String", "fn standard_input()") {
+		for _, want := range append(wants, "fn read_line(&mut self) -> String", "std::io::stdin()") {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: no %s in %s", body, want, text)
 			}
@@ -36,7 +37,6 @@ func TestTypedLinesThatCouldDiffer(t *testing.T) {
 		`s,_:=r.ReadString('\n');u:=strings.TrimSpace(s);fmt.Print(u)`:                                                        "outside UTF-8",
 		`s,_:=r.ReadString('\n');fmt.Println(s=="\ufffd")`:                                                                    "outside UTF-8",
 		`s,_:=r.ReadString('\n');u,_:=r.ReadString('\n');fmt.Println(s==u)`:                                                   "outside UTF-8",
-		`s,_:=r.ReadString('\n');n,err:=strconv.Atoi(s);fmt.Println(n,err)`:                                                   "outside UTF-8",
 		`s,_:=r.ReadString('\n');p:=&s;fmt.Println(*p=="y")`:                                                                  "outside UTF-8",
 		`s,err:=r.ReadString('\n');fmt.Println(s=="y",err)`:                                                                   "whether a line was read",
 		`s,_:=r.ReadString(' ');fmt.Println(s=="y")`:                                                                          "end of a line",

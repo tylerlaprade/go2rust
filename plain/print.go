@@ -54,7 +54,7 @@ func libraryFunctions() map[string]libraryRule {
 		"os.WriteFile":             callResult((*writer).writeFile),
 		"os.Remove":                callResult((*writer).removeFile),
 		"bufio.NewWriter":          callResult((*writer).bufferedWriter),
-		"bufio.Writer.WriteString": callResult((*writer).writeText),
+		"bufio.Writer.WriteString": callResult((*writer).writeBuffered),
 		"bufio.Writer.Flush":       callResult((*writer).flush),
 		"os.Executable":            callResult((*writer).ownPath),
 		pathDir:                    callResult((*writer).folderOf),
@@ -181,7 +181,7 @@ func (d *display) show(e *writer, x ast.Expr, form string) {
 		return
 	}
 	id, _ := x.(*ast.Ident)
-	if _, text := e.pathErrors[e.TypesInfo.Uses[id]]; !text && failure(e.typ(x)) && e.holding(x).form != reference && !e.results.bound[e.TypesInfo.Uses[id]] {
+	if !e.boxes.holds(e.TypesInfo.Uses[id]) && failure(e.typ(x)) && e.holding(x).form != reference && !e.results.bound[e.TypesInfo.Uses[id]] {
 		d.WriteString(form)
 		d.args = append(d.args, e.describe(x))
 		return
@@ -290,7 +290,7 @@ func (e *writer) patternBytes(args []ast.Expr) []string {
 			return
 		}
 		flush()
-		parts = append(parts, e.byteParts(x, asReference)...)
+		parts = append(parts, e.byteParts(x, asSlice)...)
 	})
 	flush()
 	return parts
@@ -318,8 +318,8 @@ func (e *writer) prompt(c *ast.CallExpr, d *display) string {
 	if e.lineFollows(c) {
 		return d.write("print")
 	}
-	e.helpers["write"] = "use std::io::{self, Write};"
-	return d.write("print") + ";\nio::stdout().flush().unwrap()"
+	e.importsWrite()
+	return d.write("print") + ";\n" + e.library("io") + "::stdout().flush().unwrap()"
 }
 
 func (e *writer) sprintf(c *ast.CallExpr) string {

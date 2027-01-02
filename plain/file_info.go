@@ -2,10 +2,8 @@ package plain
 
 import (
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"go/types"
-	"strings"
 )
 
 func (j *judge) ownOpenFile(c *ast.CallExpr) bool {
@@ -57,9 +55,6 @@ func (j *judge) asksIfMissing(cond ast.Expr) (*ast.CallExpr, string) {
 }
 
 func (j *judge) onlyIfMissing(c *ast.CallExpr, err *types.Var) bool {
-	if j.callee(c).Signature().Recv() != nil || !j.belowTheProgram(c.Args[0]) {
-		return false
-	}
 	uses, asked := 0, []*ast.CallExpr{}
 	for id, v := range j.TypesInfo.Uses {
 		if v != err {
@@ -69,6 +64,9 @@ func (j *judge) onlyIfMissing(c *ast.CallExpr, err *types.Var) bool {
 		switch p := j.parents[id].(type) {
 		case *ast.BinaryExpr:
 		case *ast.CallExpr:
+			if j.printsText(p) {
+				continue
+			}
 			if j.functionName(p) != "os.IsNotExist" {
 				return false
 			}
@@ -77,7 +75,7 @@ func (j *judge) onlyIfMissing(c *ast.CallExpr, err *types.Var) bool {
 			return false
 		}
 	}
-	tested := false
+	tested := len(asked) == 0
 	for test, t := range j.fileTests {
 		if t.call == c {
 			first, _ := j.asksIfMissing(test.Cond)
@@ -91,11 +89,6 @@ func (j *judge) onlyIfMissing(c *ast.CallExpr, err *types.Var) bool {
 		j.fileMethod(c)
 	}
 	return true
-}
-
-func (j *judge) belowTheProgram(path ast.Expr) bool {
-	k := j.TypesInfo.Types[path].Value
-	return k != nil && !strings.ContainsRune(constant.StringVal(k), ':') && strings.TrimLeft(constant.StringVal(k), `/\`) == constant.StringVal(k)
 }
 
 func (e *writer) isMissing(c *ast.CallExpr) rustExpr {

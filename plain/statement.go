@@ -58,7 +58,6 @@ func (e *writer) statements(list []ast.Stmt) string {
 				continue
 			}
 			if read, ok := e.reads[assign]; ok {
-				b.WriteString(e.keepPath(read.value))
 				if read.used {
 					b.WriteString(e.resultBranch(assign, read))
 					i++

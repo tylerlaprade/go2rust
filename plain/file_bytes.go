@@ -20,7 +20,7 @@ func (j *judge) fileText(x ast.Expr) bool {
 	switch v := ast.Unparen(x).(type) {
 	case *ast.Ident:
 		obj := j.object(v)
-		return j.byteText[obj] || j.pathErrors[obj] || j.raw[obj]
+		return j.byteText[obj] || j.raw[obj]
 	case *ast.CallExpr:
 		return j.handles[v] && j.functionName(v) == "bufio.Scanner.Text" || j.functionName(v) == "strings.TrimSpace" && j.fileText(v.Args[0]) || j.givesLine(v)
 	case *ast.SliceExpr:
@@ -208,7 +208,7 @@ func (e *writer) comparedBytes(b *ast.BinaryExpr) rustExpr {
 
 func (e *writer) ownsBytes(x ast.Expr) bool {
 	c, ok := ast.Unparen(x).(*ast.CallExpr)
-	return e.pathErrors[e.object(x)] || e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Scanner.Text" || e.givesLine(c))
+	return e.ownedBytes[e.object(x)] || ok && (e.functionName(c) == "bufio.Scanner.Text" || e.givesLine(c))
 }
 
 type byteForm int
@@ -237,7 +237,7 @@ func (e *writer) bytePlace(x ast.Expr) (string, byteForm) {
 	case *ast.BinaryExpr:
 		return joinedBytes(e.byteParts(v, asSlice)), byteList
 	}
-	if e.ownsBytes(x) && !e.scannersError(e.object(x)) {
+	if e.ownsBytes(x) {
 		return e.expr(x).code, byteList
 	}
 	return e.expr(x).code, byteSlice
@@ -324,12 +324,21 @@ func textBytes(quoted string) string {
 }
 
 func (e *writer) writeBytes(parts []string, stderr bool) string {
-	name, source := "write_bytes", writeBytes
+	e.importsWrite()
+	stream := "stdout"
 	if stderr {
-		name, source = "write_error", strings.NewReplacer("write_bytes", "write_error", "stdout", "stderr", ".and_then(|()| out.flush())", "").Replace(writeBytes)
+		stream = "stderr"
 	}
-	e.helpers[name] = source
-	return name + "(&[" + strings.Join(parts, ", ") + "])"
+	data := parts[0]
+	if len(parts) > 1 {
+		data = "&" + joinedBytes(parts)
+	}
+	dest := e.library("io") + "::" + stream + "()"
+	write := dest + ".write_all(" + data + ").unwrap()"
+	if !stderr && !strings.HasSuffix(parts[len(parts)-1], `\n"`) {
+		write += ";\n" + dest + ".flush().unwrap()"
+	}
+	return write
 }
 
 func (e *writer) bytePrint(c *ast.CallExpr) []string {
@@ -347,7 +356,7 @@ func (e *writer) bytePrint(c *ast.CallExpr) []string {
 				parts = append(parts, `b" "`)
 			}
 		}
-		parts = append(parts, e.byteParts(x, asReference)...)
+		parts = append(parts, e.byteParts(x, asSlice)...)
 	}
 	if e.endsLine(c) {
 		parts = append(parts, `b"\n"`)

@@ -43,25 +43,6 @@ func (j *judge) passedAtOnce(c *ast.CallExpr) *types.Var {
 	return j.TypesInfo.Defs[d.Name].(*types.Func).Signature().Results().At(0)
 }
 
-func (j *judge) namesPath(err *types.Var, path ast.Expr) {
-	j.pathErrors[err] = j.pathErrors[err] || j.systemPath(path)
-}
-
-func (j *judge) passedAsText() {
-	if !j.bytePaths() {
-		return
-	}
-	for _, f := range j.Syntax {
-		for n := range ast.Preorder(f) {
-			id, named := n.(*ast.Ident)
-			c, called := n.(*ast.CallExpr)
-			if named && j.passesUp(id) || called && j.boxes.atOnce[c] {
-				j.no(n, "an error that names a path is passed on, and a path in this program may contain bytes outside UTF-8")
-			}
-		}
-	}
-}
-
 func (e *writer) passesAlone(test *ast.IfStmt, err *types.Var) bool {
 	if outer, ok := e.parents[test].(*ast.IfStmt); ok && outer.Else == ast.Stmt(test) {
 		return false
@@ -72,7 +53,7 @@ func (e *writer) passesAlone(test *ast.IfStmt, err *types.Var) bool {
 func (e *writer) passedError(r *ast.ReturnStmt, x ast.Expr) string {
 	text := e.expr(x).code
 	if e.scannersError(e.object(x)) {
-		text += ".as_str()"
+		text += ".to_string()"
 	}
 	return e.give(r, "Err("+text+".into())")
 }

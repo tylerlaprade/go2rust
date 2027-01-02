@@ -18,6 +18,8 @@ func (j *judge) defers(d *ast.DeferStmt) {
 	}
 	switch j.functionName(d.Call) {
 	case "os.Remove":
+	case "bufio.Writer.Flush":
+		j.flushes[j.object(d.Call.Fun.(*ast.SelectorExpr).X)] = true
 	case "fmt.Print", "fmt.Println", "fmt.Printf":
 		for _, x := range d.Call.Args {
 			if !j.keepsForLater(x) {

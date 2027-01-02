@@ -238,16 +238,3 @@ pub(super) fn split_after(bytes: &[u8], sep: u8) -> impl Iterator<Item = &[u8]> 
     bytes.split_inclusive(move |&b| b == sep).chain(last.then_some(&bytes[bytes.len()..]))
 }
 `
-
-const writeBytes = `
-pub(super) fn write_bytes(parts: &[&[u8]]) {
-    use std::io::{IsTerminal, Write};
-    let mut bytes = parts.concat();
-    let mut out = std::io::stdout().lock();
-    if cfg!(windows) && out.is_terminal() {
-        let readable = |c: std::str::Utf8Chunk| c.valid().to_owned() + &"\u{fffd}".repeat(c.invalid().len());
-        bytes = bytes.utf8_chunks().map(readable).collect::<String>().into_bytes();
-    }
-    out.write_all(&bytes).and_then(|()| out.flush()).expect("failed printing to stdout");
-}
-`

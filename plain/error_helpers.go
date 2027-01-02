@@ -33,15 +33,24 @@ pub(super) fn wrap(prefix: &str, cause: Option<Failure>) -> Failure {
 }
 `
 
-const isFailure = `
+func isFailure(parse string) string {
+	return `
 pub(super) fn is_failure(error: &Failure, target: &Failure) -> bool {
-    let mut current: Option<&dyn std::error::Error> = Some(error.as_ref());
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(error.as_ref());
     while let Some(e) = current {
         if std::ptr::addr_eq(e, target.as_ref()) { return true; }
-        current = e.source();
+` + parse + `        current = e.source();
     }
     false
 }
+`
+}
+
+const parseFailure = `        if let Some(number) = e.downcast_ref::<std::num::ParseIntError>() {
+            use std::num::IntErrorKind::{NegOverflow, PosOverflow};
+            let overflow = matches!(number.kind(), PosOverflow | NegOverflow);
+            return %s;
+        }
 `
 
 const sameFailure = `
@@ -62,37 +71,20 @@ pub(super) fn describe(error: Option<&Failure>) -> String {
 
 const strconvAtoi = `
 pub(super) fn atoi(text: &str) -> (isize, Option<Failure>) {
-    let negative = text.starts_with('-');
-    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let limit = isize::MAX as usize + usize::from(negative);
-    let (value, cause) = match digits.parse::<usize>() {
-        _ if digits.starts_with('+') => (0, invalid_syntax()),
-        Ok(n) if n <= limit => {
-            let n = n as isize;
-            return (if negative { n.wrapping_neg() } else { n }, None);
-        }
-        Err(e) if e.kind() != &std::num::IntErrorKind::PosOverflow => (0, invalid_syntax()),
-        Ok(_) | Err(_) => (if negative { isize::MIN } else { isize::MAX }, out_of_range()),
+    use std::num::IntErrorKind::{NegOverflow, PosOverflow};
+    let error = match text.parse::<isize>() {
+        Ok(n) => return (n, None),
+        Err(error) => error,
     };
-    let prefix = format!("strconv.Atoi: parsing {text:?}: ");
-    (value, Some(wrap(&prefix, Some(cause))))
-}
-`
-
-const boxedAtoi = `
-pub(super) fn atoi(text: &str) -> Result<isize, Box<dyn std::error::Error>> {
-    let negative = text.starts_with('-');
-    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
-    let limit = isize::MAX as usize + usize::from(negative);
-    let problem = match digits.parse::<usize>() {
-        _ if digits.starts_with('+') => "invalid syntax",
-        Ok(n) if n <= limit => {
-            let n = n as isize;
-            return Ok(if negative { n.wrapping_neg() } else { n });
-        }
-        Err(e) if e.kind() != &std::num::IntErrorKind::PosOverflow => "invalid syntax",
-        Ok(_) | Err(_) => "value out of range",
+    let value = match error.kind() {
+        PosOverflow => isize::MAX,
+        NegOverflow => isize::MIN,
+        _ => return (0, Some(std::sync::Arc::new(error))),
     };
-    Err(format!("strconv.Atoi: parsing {text:?}: {problem}").into())
+    let digits = text.strip_prefix(['+', '-']).unwrap_or(text);
+    if let Err(e) = digits.parse::<usize>() && e.kind() != &PosOverflow {
+        return (0, Some(std::sync::Arc::new(e)));
+    }
+    (value, Some(std::sync::Arc::new(error)))
 }
 `

@@ -43,11 +43,12 @@ func TestReturnedErrors(t *testing.T) {
 		"the value first":             {`func main(){if h,err:=half(1);err==nil{fmt.Println(h)}}`, `if let Ok(h) = half(1) {`},
 		"made from text it joins":     {`func f(a,b string)error{return errors.New(a+b)};func main(){_=f("a","b")}`, `{ Err(format!("{a}{b}").into()) }`},
 		"a comment keeps the check":   {"func f(n int)error{if err:=check(n,\"a\");err!=nil{\n//why\nreturn err};return nil};func main(){_=f(1)}", `if let Err(err) = check(n, "a") {`},
-		"a number beside its own":     {`func main(){n,err:=strconv.Atoi("1");if err!=nil{fmt.Println(err);return};h,err:=half(n);if err!=nil{fmt.Println(err);return};fmt.Println(h)}`, `let n = match atoi("1") { Ok(value) => value, Err(err) => { println!("{err}"); return; } }`},
-		"a number passed on":          {`func f(s string)(int,error){n,err:=strconv.Atoi(s);if err!=nil{return 0,err};return n*2,nil};func main(){f("1")}`, `let n = atoi(s)?;`},
-		"a number returned":           {`func f(s string)(int,error){return strconv.Atoi(s)};func main(){f("1")}`, `{ atoi(s) }`},
+		"a number beside its own":     {`func main(){n,err:=strconv.Atoi("1");if err!=nil{fmt.Println(err);return};h,err:=half(n);if err!=nil{fmt.Println(err);return};fmt.Println(h)}`, `let n = match "1".parse::<isize>() { Ok(value) => value, Err(err) => { println!("{err}"); return; } }`},
+		"a number passed on":          {`func f(s string)(int,error){n,err:=strconv.Atoi(s);if err!=nil{return 0,err};return n*2,nil};func main(){f("1")}`, `let n = s.parse::<isize>()?;`},
+		"a number returned":           {`func f(s string)(int,error){return strconv.Atoi(s)};func main(){f("1")}`, `{ s.parse::<isize>().map_err(|err| err.into()) }`},
+		"reported then returned":      {`func f(s string)(int,error){n,err:=strconv.Atoi(s);if err!=nil{fmt.Println(err);return 0,err};return n,nil};func main(){f("1")}`, `return Err(err.into());`},
 		"a number only tested":        {`func main(){if _,err:=strconv.Atoi("1\n");err!=nil{fmt.Println("bad")}}`, `.parse::<isize>().is_err() {`},
-		"a number and a wrapper":      {`func f(s string)error{if _,err:=strconv.Atoi(s);err!=nil{return fmt.Errorf("size %s: %w",s,err)};return nil};func main(){f("1")}`, `if let Err(err) = atoi(s) { return Err(format!("size {s}: {err}").into()); }`},
+		"a number and a wrapper":      {`func f(s string)error{if _,err:=strconv.Atoi(s);err!=nil{return fmt.Errorf("size %s: %w",s,err)};return nil};func main(){f("1")}`, `if let Err(err) = s.parse::<isize>() { return Err(format!("size {s}: {err}").into()); }`},
 		"tested beside a read":        {`func main(){l:=[]string{"a"};fmt.Println(l[0],check(1,l[0])==nil)}`, `let result = check(1, &l[0]); println!("{} {}", l[0], result.is_ok());`},
 		"tested later":                {`func main(){a:=check(1,"a");b:=check(2,"b");fmt.Println(a==nil,b!=nil)}`, `println!("{} {}", a.is_ok(), b.is_err());`},
 		"a call in an else if":        {`func main(){l:=[]int{2};if err:=check(0,"a");err!=nil{fmt.Println(err)}else if l[0]>len(fmt.Sprintf("%d",l[0])){fmt.Println("more")}}`, `if let Err(err) = check(0, "a") { println!("{err}"); } else {`},
@@ -114,7 +115,7 @@ func TestANumbersErrorIsTheOnlyKind(t *testing.T) {
 				t.Fatal(out.Refusals)
 			}
 			text := rendered(out)
-			for _, old := range []string{"Failure", "Context", "wrap(", "invalid_syntax", "out_of_range", "Option<"} {
+			for _, old := range []string{"Failure", "Context", "wrap(", "fn atoi(", "invalid_syntax", "out_of_range", "Option<"} {
 				if strings.Contains(text, old) {
 					t.Errorf("%s is in\n%s", old, text)
 				}

@@ -18,16 +18,9 @@ func (j *judge) systemPath(path ast.Expr) bool {
 	return j.isArgIndex(path) || j.pathArgs[j.object(path)] || j.pathKind(path) != notPath
 }
 
-func (j *judge) worksOut(path ast.Expr) bool {
-	_, sum := ast.Unparen(path).(*ast.BinaryExpr)
-	_, call := ast.Unparen(path).(*ast.CallExpr)
-	return j.TypesInfo.Types[path].Value == nil && (sum || call || !j.isArgIndex(path) && j.callsFunction(path))
-}
-
 func (j *judge) changesFile(c *ast.CallExpr) {
-	path := ast.Expr(nil)
 	if j.functionName(c) == "os.Remove" {
-		path = c.Args[0]
+		j.removesFiles = true
 		j.handles[c] = true
 	} else {
 		file := j.object(c.Fun.(*ast.SelectorExpr).X)
@@ -40,19 +33,9 @@ func (j *judge) changesFile(c *ast.CallExpr) {
 			j.no(c, "a writer already writes to this file")
 			return
 		}
-		path = j.filePaths[file]
 		j.fileMethod(c)
 	}
-	if err := j.testsFailure(c); err != nil {
-		if j.functionName(c) == "os.Remove" {
-			if j.worksOut(path) {
-				j.no(c, "the path is worked out again for its error")
-			}
-		} else {
-			j.keepsPathOf(j.writtenFile(c))
-		}
-		j.namesPath(err, path)
-	}
+	j.testsFailure(c)
 }
 
 func (j *judge) testsFailure(c *ast.CallExpr) *types.Var {
@@ -101,7 +84,7 @@ func (j *judge) failureTested(c *ast.CallExpr) (*ast.IfStmt, *types.Var) {
 	if !ok || test.Init != nil && test.Init != set {
 		return nil, nil
 	}
-	if asked, _ := j.asksIfMissing(test.Cond); asked != nil && j.functionName(c) == "os.Stat" && j.object(asked.Args[0]) == err {
+	if asked, _ := j.asksIfMissing(test.Cond); asked != nil && (j.functionName(c) == "os.Stat" || j.functionName(c) == "os.Lstat") && j.object(asked.Args[0]) == err {
 		return test, err
 	}
 	cmp, ok := test.Cond.(*ast.BinaryExpr)
@@ -141,30 +124,10 @@ func (e *writer) fileFailure(test *ast.IfStmt) string {
 		}
 		return "if " + call + tested + e.stmt(test.Body)
 	}
-	call = e.failing(t.call)
 	if e.passesAlone(test, t.err) {
 		return call + "?;\n"
 	}
 	return "if let Err(" + e.name(t.err) + ") = " + call + " " + e.stmt(test.Body)
-}
-
-func (e *writer) failing(c *ast.CallExpr) string {
-	call := e.expr(c).code
-	action, path := "write", ""
-	switch e.functionName(c) {
-	case "os.MkdirAll", "os.Stat", "os.File.Stat", "os.WriteFile":
-		return call
-	case "os.Mkdir":
-		action, path = "mkdir", e.pathRef(c.Args[0])
-	case "os.Remove":
-		action, path = "remove", e.pathRef(c.Args[0])
-	default:
-		path = e.namedPath(e.writtenFile(c))
-	}
-	e.namesFailedFile()
-	cause := e.temp("error", "cause", "failure")
-	defer delete(e.active, spelling(cause))
-	return call + ".map_err(|" + cause + "| file_error(\"" + action + "\", " + path + ", &" + cause + "))"
 }
 
 func (e *writer) pathRef(path ast.Expr) string {
@@ -177,83 +140,6 @@ func (e *writer) pathRef(path ast.Expr) string {
 	return e.ref(path)
 }
 
-func (j *judge) writtenFile(c *ast.CallExpr) types.Object {
-	file := j.object(c.Fun.(*ast.SelectorExpr).X)
-	if j.writers[file] != nil {
-		return j.writers[file]
-	}
-	return file
-}
-
-func (j *judge) keepsPathOf(file types.Object) {
-	path := j.filePaths[file]
-	if j.worksOut(path) || j.TypesInfo.Types[path].Value == nil && !j.systemPath(path) || j.namedTwice(path) {
-		j.keptPath[file] = "path"
-	}
-}
-
-func (j *judge) namedTwice(path ast.Expr) bool {
-	v := j.object(path)
-	if v == nil {
-		return false
-	}
-	for id, other := range j.TypesInfo.Defs {
-		if _, ok := other.(*types.Var); ok && other != v && id.Name == v.Name() && j.enclosing(id) == j.enclosing(path) {
-			return true
-		}
-	}
-	return false
-}
-
-func (j *judge) openedJustBefore(c *ast.CallExpr, file types.Object) bool {
-	set := j.parents[c].(*ast.AssignStmt)
-	block, ok := j.parents[set].(*ast.BlockStmt)
-	if !ok || j.worksOut(j.filePaths[file]) {
-		return false
-	}
-	i := slices.Index(block.List, ast.Stmt(set))
-	if i == 0 {
-		return false
-	}
-	closes, ok := block.List[i-1].(*ast.DeferStmt)
-	if !ok || j.functionName(closes.Call) != "os.File.Close" {
-		return false
-	}
-	return j.object(closes.Call.Fun.(*ast.SelectorExpr).X) == file
-}
-
-func (j *judge) keepScannedPaths() {
-	if len(j.keepsError) == 0 {
-		return
-	}
-	for _, file := range j.scannedLater {
-		j.keepsPathOf(file)
-	}
-}
-
-func (e *writer) keepPath(file types.Object) string {
-	if e.keptPath[file] == "" {
-		return ""
-	}
-	name := e.temp(unmarked(e.name(file))+"_path", "path", "file_name")
-	e.keptPath[file] = name
-	return "let " + name + " = " + e.value(e.filePaths[file]).code + ";\n"
-}
-
-func (e *writer) namedPath(file types.Object) string {
-	if name := e.keptPath[file]; name != "" {
-		return "&" + name
-	}
-	return e.pathRef(e.filePaths[file])
-}
-
-func (e *writer) openedPath(c *ast.CallExpr) string {
-	if set, ok := e.parents[c].(*ast.AssignStmt); ok {
-		return e.namedPath(e.object(set.Lhs[0]))
-	}
-	return e.pathRef(c.Args[0])
-}
-
 func (e *writer) removeFile(c *ast.CallExpr) string {
 	e.helpers["remove"] = removeFile
 	return "remove(" + e.pathRef(c.Args[0]) + ")"
@@ -264,19 +150,6 @@ func (e *writer) writeText(c *ast.CallExpr) string {
 	text := e.asBytes(c.Args[0], asReference)
 	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("write_all", text).code
 }
-
-const fileError = `
-pub(super) fn file_error(action: &str, path: &str, error: &std::io::Error) -> String {
-    format!("{action} {path}: {}", message(error))
-}
-`
-
-const fileErrorBytes = `
-pub(super) fn file_error(action: &str, path: impl AsRef<std::ffi::OsStr>, error: &std::io::Error) -> Vec<u8> {
-    let path = path.as_ref().as_encoded_bytes();
-    [action.as_bytes(), b" ", path, b": ", message(error).as_bytes()].concat()
-}
-`
 
 const removeFile = `
 pub(super) fn remove(path: impl AsRef<std::path::Path>) -> std::io::Result<()> {

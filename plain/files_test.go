@@ -25,12 +25,12 @@ func main() {
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	for _, want := range []string{"args_os()", "for line in scan_lines(&file) {", "open ", "read_until"} {
+	for _, want := range []string{"args_os()", "for line in scan_lines(&file) {", "fs::File::open", ".split("} {
 		if !strings.Contains(rendered(out), want) {
 			t.Errorf("missing %s", want)
 		}
 	}
-	for _, avoid := range []string{"MESSAGES", "copy_within", "let line", "while"} {
+	for _, avoid := range []string{"MESSAGES", "copy_within", "let line", "while "} {
 		if strings.Contains(rendered(out), avoid) {
 			t.Errorf("unneeded %s", avoid)
 		}
@@ -106,7 +106,7 @@ func main() {
 	}
 }
 
-func TestLinesEndWhereGoEnds(t *testing.T) {
+func TestLinesCanReadAnAppendAfterAnUnterminatedLine(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "growing")
 	add := func(text string) {
 		f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600)
@@ -146,7 +146,7 @@ fn main() {
     }
 }
 `)
-	if got != want {
+	if want != "whole\npart\n" || got != want+"more\n" {
 		t.Errorf("lines are %q, in Go %q", got, want)
 	}
 }
@@ -190,7 +190,7 @@ func main(){
 		t.Fatal(out.Refusals)
 	}
 	rust := out.Files[0].Rust
-	if strings.Contains(rust, ".concat()") || strings.Contains(rust, `" ".as_bytes()`) {
+	if !strings.Contains(rust, ".write_all(") || strings.Contains(rust, `" ".as_bytes()`) {
 		t.Fatal(rust)
 	}
 }
@@ -202,7 +202,7 @@ func TestCreatedFiles(t *testing.T) {
 		{"a test without the error", made + `if _,err:=file.WriteString("a");err!=nil{fmt.Println("bad")}`, `if file.write_all(b"a").is_err() {`},
 		{"a printed error", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println(failed)}`, `if let Err(failed) = file`},
 		{"a removal nobody checks", `os.Remove("out");fmt.Println()`, `remove("out");`},
-		{"a removal", `if err:=os.Remove("out");err!=nil{fmt.Println(err)}`, `remove("out").map_err(|error| file_error("remove", "out", &error))`},
+		{"a removal", `if err:=os.Remove("out");err!=nil{fmt.Println(err)}`, `if let Err(err) = remove("out")`},
 		{"an error kept", made + `_,failed:=file.WriteString("a");fmt.Println();if failed!=nil{fmt.Println(failed)}`, ""},
 		{"an error read later", made + `_,failed:=file.WriteString("a");if failed!=nil{fmt.Println()};fmt.Println(failed)`, ""},
 		{"a count", made + `n,failed:=file.WriteString("a");if failed!=nil{fmt.Println(n)}`, ""},

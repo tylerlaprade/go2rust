@@ -2,6 +2,7 @@ package plain
 
 import (
 	"cmp"
+	"fmt"
 	"go/ast"
 	"go/constant"
 	"go/token"
@@ -33,10 +34,6 @@ func (j *judge) sentinel(v *ast.ValueSpec) bool {
 
 func (j *judge) errorCall(c *ast.CallExpr) bool {
 	switch j.functionName(c) {
-	case "strconv.Atoi":
-		if !j.onlyTested(c) && !j.stringsOf(c.Args[0]).known(plainQuoted) {
-			j.no(c, "strconv.Atoi may need to quote a non-printable, non-ASCII or escaped character")
-		}
 	case "strconv.ParseInt":
 		j.parsesInt(c)
 	case "fmt.Errorf":
@@ -63,15 +60,6 @@ func (j *judge) errorCall(c *ast.CallExpr) bool {
 func (j *judge) noError(at ast.Node, why string) {
 	j.no(at, why)
 	j.whys = append(j.whys, j.boxes.against...)
-}
-
-func plainQuoted(s string) bool {
-	for _, r := range s {
-		if r < ' ' || r > '~' || r == '"' || r == '\\' {
-			return false
-		}
-	}
-	return true
 }
 
 func (j *judge) wrapPrefix(c *ast.CallExpr) (string, bool) {
@@ -143,7 +131,7 @@ func (e *writer) errorIs(c *ast.CallExpr) rustExpr {
 		return cmp.Or(atom(e.errorCheck(same)), e.compareFailures(same))
 	}
 	e.failureType()
-	e.helpers["is_failure"] = isFailure
+	e.helpers["is_failure"] = isFailure("")
 	err, target := c.Args[0], c.Args[1]
 	if e.holding(err).form == reference {
 		if e.holding(target).form == reference {
@@ -186,29 +174,42 @@ func (e *writer) sentinelFunc(name, message string) string {
 }
 
 func (e *writer) parseInt(c *ast.CallExpr) string {
-	if e.onlyTested(c) {
+	if e.onlyTested(c) || e.boxes.numbers {
 		return e.expr(c.Args[0]).method("parse::<isize>").code
 	}
-	if e.boxes.numbers {
-		e.helpers["atoi"] = boxedAtoi
-		return "atoi(" + e.ref(c.Args[0]) + ")"
-	}
 	e.failureType()
-	e.helpers["context"] = contextError
-	e.helpers["wrap"] = wrapError
 	e.helpers["atoi"] = strconvAtoi
-	e.parseCause("ErrRange")
-	e.parseCause("ErrSyntax")
 	return "atoi(" + e.ref(c.Args[0]) + ")"
 }
 
 func (e *writer) parseCause(which string) string {
-	name, message := "invalid_syntax", "invalid syntax"
-	if which == "ErrRange" {
-		name, message = "out_of_range", "value out of range"
+	var name string
+	switch which {
+	case "ErrSyntax":
+		name = "invalid_syntax"
+	case "ErrRange":
+		name = "out_of_range"
+	default:
+		panic(which)
 	}
-	e.helpers[name] = "pub(super) " + e.sentinelFunc(name, message)
+	e.helpers[name] = "pub(super) " + e.sentinelFunc(name, "strconv."+which)
 	return name + "()"
+}
+
+func (e *writer) finishParseCauses() {
+	if e.helpers["is_failure"] == "" {
+		return
+	}
+	var checks []string
+	if e.helpers["invalid_syntax"] != "" {
+		checks = append(checks, "!overflow && std::sync::Arc::ptr_eq(target, &invalid_syntax())")
+	}
+	if e.helpers["out_of_range"] != "" {
+		checks = append(checks, "overflow && std::sync::Arc::ptr_eq(target, &out_of_range())")
+	}
+	if len(checks) > 0 {
+		e.helpers["is_failure"] = isFailure(fmt.Sprintf(parseFailure, strings.Join(checks, " || ")))
+	}
 }
 
 func (j *judge) errorDestination(x ast.Expr) bool {

@@ -37,7 +37,7 @@ const logBytes = `
 pub(super) fn log_bytes(parts: &[&[u8]]) {
     let text = parts.concat();
     let end: &[u8] = if text.ends_with(b"\n") { b"" } else { b"\n" };
-    write_error(&[PREFIX, &text, end]);
+    std::io::Write::write_all(&mut std::io::stderr(), &[PREFIX, text.as_slice(), end].concat()).unwrap();
 }
 `
 
@@ -232,12 +232,11 @@ func (e *writer) logsBytes(c *ast.CallExpr) string {
 			parts = append(parts, `b"\n"`)
 		}
 	}
-	e.writeBytes(nil, true)
 	body, prefix := logBytes, bytesLiteral(e.logPlan.prefix)
 	if e.logPlan.timed {
-		body = strings.Replace(body, "    write_error", `    let now = chrono::Local::now();
+		body = strings.Replace(body, "    std::io::Write::write_all", `    let now = chrono::Local::now();
     let stamp = `+localStamp+`.to_string();
-    write_error`, 1)
+    std::io::Write::write_all`, 1)
 		prefix += `, stamp.as_bytes(), b" "`
 	}
 	e.helpers["log_bytes"] = strings.Replace(body, "PREFIX", prefix, 1)

@@ -12,6 +12,7 @@ func TestPaths(t *testing.T) {
 	const home = `func home()string{program,err:=os.Executable();if err!=nil{panic(err)};return filepath.Dir(program)};`
 	const main = "func main(){"
 	for _, test := range []struct{ name, code, want string }{
+		{"the executable", home + main + `fmt.Println(home())}`, "env::current_exe()"},
 		{"a folder", home + main + `fmt.Println(home())}`, "fn home() -> PathBuf {"},
 		{"a fixed name", home + main + `fmt.Println(filepath.Join(home(),"a.txt"))}`, `home().join("a.txt")`},
 		{"two names", home + main + `fmt.Println(filepath.Join(home(),"a","..b"))}`, `home().join("a").join("..b")`},
@@ -20,9 +21,9 @@ func TestPaths(t *testing.T) {
 		{"a name kept", home + main + `path:=home();fmt.Println(path);os.Remove(path)}`, "remove(&path)"},
 		{"a path copied", home + main + `path:=home();same:=path;fmt.Println(path,same)}`, "let same = path.clone();"},
 		{"the program's own type", home + "type PathBuf struct{n int};" + main + `fmt.Println(home(),PathBuf{1}.n)}`, "fn home() -> std::path::PathBuf {"},
-		{"a path found twice", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, "let file_path = home().join(\"a\");"},
+		{"a path used to create a file", home + main + `file,err:=os.Create(filepath.Join(home(),"a"));if err!=nil{return};defer file.Close();if _,err:=file.WriteString("a");err!=nil{fmt.Println(err)}}`, `fs::File::create(home().join("a"))`},
 
-		{"a path beside an error", home + main + `path:=home();if err:=os.Remove(path);err!=nil{fmt.Fprintf(os.Stderr,"no %s: %v\n",home(),err)}}`, `write_error(&[b"no ", home().as_os_str().as_encoded_bytes(), b": ", &err, b"\n"]);`},
+		{"a path beside an error", home + main + `path:=home();if err:=os.Remove(path);err!=nil{fmt.Fprintf(os.Stderr,"no %s: %v\n",home(),err)}}`, `io::stderr().write_all(&[b"no ", home().as_os_str().as_encoded_bytes(), format!(": {err}\n").as_bytes()].concat()).unwrap();`},
 		{"a path that must come first", home + main + `n:=1;func(){n=2}();fmt.Println(n,home())}`, `result.as_os_str().as_encoded_bytes()`},
 		{"text that must come first", "func next()int{fmt.Println();return 1};" + main + `fmt.Fprintln(os.Stderr,"a",next());fmt.Println(filepath.Dir("a"))}`, `eprintln!("a {}", next());`},
 
@@ -86,4 +87,39 @@ func TestPathsFromAnotherPackageAreListedInOrder(t *testing.T) {
 	if len(lines) != 12 || !slices.IsSorted(lines) {
 		t.Errorf("the lines are %v", lines)
 	}
+}
+
+func TestNativePathCleaning(t *testing.T) {
+	source := `mod paths {` + tidyPath + folderOf + textFolder + textJoin + `}
+fn main() {
+    use paths::{folder, join};
+    use std::path::{Path, MAIN_SEPARATOR_STR};
+    for (parts, want) in [
+        (vec![".", "note"], "note"),
+        (vec!["saves", "/note"], "saves/note"),
+        (vec!["one", "..", "..", "two"], "../two"),
+        (vec!["..", "..", "file"], "../../file"),
+        (vec!["a", ".."], "."),
+        (vec!["", ""], ""),
+        (vec!["/", "..", "file"], "/file"),
+    ] {
+        assert_eq!(join(&parts), want.replace('/', MAIN_SEPARATOR_STR));
+    }
+    for (name, want) in [("a", "."), ("", "."), ("a/", "a"), ("a/.", "a"), ("a/b/../prog", "a"), ("/", "/")] {
+        assert_eq!(folder(name), want.replace('/', MAIN_SEPARATOR_STR));
+    }
+    assert_eq!(paths::folder_of(Path::new("link/../prog")), Path::new("."));
+    #[cfg(windows)]
+    {
+        assert_eq!(folder("C:rel"), "C:.");
+        assert_eq!(join(&["base", "D:/child"]), r"base\D:\child");
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::OsStr::from_bytes(b"\xff/file");
+        assert_eq!(paths::folder_of(name).as_os_str().as_bytes(), b"\xff");
+    }
+}`
+	runRust(t, source)
 }

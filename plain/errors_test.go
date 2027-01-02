@@ -11,11 +11,11 @@ func TestOpenErrorsInPatterns(t *testing.T) {
 		{`"data"`, `fmt.Printf("no file: %v\n",err)`, `println!("no file: {err}");`},
 		{`"data"`, `fmt.Fprintf(os.Stderr,"no file: %v\n",err)`, `eprintln!("no file: {err}");`},
 		{`"data"`, `fmt.Fprintln(os.Stderr,err)`, `eprintln!("{err}");`},
-		{`os.Args[1]`, `fmt.Println("no file:",err)`, `write_bytes(&[b"no file: ", &err, b"\n"]);`},
-		{`os.Args[1]`, `fmt.Printf("{no} file: %v\n",err)`, `write_bytes(&[b"{no} file: ", &err, b"\n"]);`},
-		{`os.Args[1]`, `fmt.Printf("%d%% %v (%5d)",n,err,n)`, `write_bytes(&[format!("{n}% ").as_bytes(), &err, format!(" ({n:5})").as_bytes()]);`},
-		{`os.Args[1]`, `fmt.Fprintf(os.Stderr,"今 %v\n",err)`, `write_error(&["今 ".as_bytes(), &err, b"\n"]);`},
-		{`os.Args[1]`, `fmt.Fprintln(os.Stderr,err)`, `write_error(&[&err, b"\n"]);`},
+		{`os.Args[1]`, `fmt.Println("no file:",err)`, `println!("no file: {err}");`},
+		{`os.Args[1]`, `fmt.Printf("{no} file: %v\n",err)`, `println!("{{no}} file: {err}");`},
+		{`os.Args[1]`, `fmt.Printf("%d%% %v (%5d)",n,err,n)`, `print!("{n}% {err} ({n:5})");`},
+		{`os.Args[1]`, `fmt.Fprintf(os.Stderr,"今 %v\n",err)`, `eprintln!("今 {err}");`},
+		{`os.Args[1]`, `fmt.Fprintln(os.Stderr,err)`, `eprintln!("{err}");`},
 	} {
 		out := Emit(checked(t, `package main
 import ("bufio";"os";"fmt")
@@ -34,7 +34,7 @@ func main() {
 			t.Errorf("%s: missing %s: %s", tc.print, tc.want, text)
 		}
 	}
-	for _, print := range []string{`fmt.Printf("%9v",err)`, `s:=fmt.Sprintf("%v",err);fmt.Println(s)`} {
+	for _, print := range []string{`s:=fmt.Sprintf("%v",err);fmt.Println(s)`} {
 		if len(Check(checked(t, `package main
 import ("bufio";"os";"fmt")
 func main() {

@@ -22,21 +22,21 @@ const orError = `func f(s string)(string,error){if s==""{return "",errors.New("n
 
 func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 	for _, c := range []struct{ declarations, body, rust string }{
-		{"", `line:=lines.Text();line=strings.TrimSpace(line);fmt.Println(line)`, "line = trim_space(&line).to_vec();"},
-		{"", `line:=strings.TrimSpace(lines.Text());fmt.Println(line)`, "let line = trim_space(&input);"},
+		{"", `line:=lines.Text();line=strings.TrimSpace(line);fmt.Println(line)`, "line = line.trim_ascii().to_vec();"},
+		{"", `line:=strings.TrimSpace(lines.Text());fmt.Println(line)`, "let line = input.trim_ascii();"},
 		{"", `line:=lines.Text();if strings.HasPrefix(line,"λ")||strings.HasSuffix(line,";"){fmt.Println(line)}`, `line.starts_with("λ".as_bytes()) || line.ends_with(b";")`},
 		{"", `var line string;line=lines.Text();fmt.Println(line)`, "let mut line"},
 		{"", `line:="x";line+=lines.Text()+"y";fmt.Println(line)`, `line.extend_from_slice(b"y");`},
 		{`func f(s string) string{return s}`, `fmt.Println(f(lines.Text()))`, "fn f(s: &[u8]) -> Vec<u8>"},
 		{`func f(s string) (int,string){if s==""{return 1,""};return 2,"a"+s}`, `n,line:=f(lines.Text());fmt.Println(n,line)`, `(2, [b"a", s].concat())`},
-		{`func f(s string) string{s=strings.TrimSpace(s);return s}`, `fmt.Println(f(lines.Text()))`, "s = trim_space(s);"},
+		{`func f(s string) string{s=strings.TrimSpace(s);return s}`, `fmt.Println(f(lines.Text()))`, "s = s.trim_ascii();"},
 		{"", `fmt.Println("a");line:=lines.Text();fmt.Println(line)`, "for input in"},
 		{"", `last:="";for lines.Scan(){last=lines.Text()};fmt.Println(last)`, "last = line;"},
 		{"", `all:="";for lines.Scan(){all+=lines.Text()};fmt.Println(all)`, "all.extend_from_slice(&line);"},
 		{"", `var all strings.Builder;for lines.Scan(){all.WriteString(lines.Text())};fmt.Println(all.String())`, "all.extend_from_slice(&line);"},
 		{"", `last:="";for lines.Scan(){for range 2{last=lines.Text()}};fmt.Println(last)`, "last = line.clone();"},
 		{"", `last:="";for lines.Scan(){last=lines.Text();fmt.Println(lines.Text())};fmt.Println(last)`, "last = line.clone();"},
-		{"", `out,err:=os.Create("out");if err!=nil{return};defer out.Close();for lines.Scan(){line:=lines.Text();out.WriteString(strings.TrimSpace(line)+"\n")}`, `write_all(&[trim_space(&line), b"\n"].concat())`},
+		{"", `out,err:=os.Create("out");if err!=nil{return};defer out.Close();for lines.Scan(){line:=lines.Text();out.WriteString(strings.TrimSpace(line)+"\n")}`, `write_all(&[line.trim_ascii(), b"\n"].concat())`},
 		{"", `row:="<"+lines.Text();whole:=row+">";fmt.Println(whole)`, `[row.as_slice(), b">"].concat()`},
 		{`func f(s string) string{row:="<"+s;return row+">"}`, `fmt.Println(f(lines.Text()))`, `[row.as_slice(), b">"].concat()`},
 		{"", `line:=lines.Text();row:="a"+("bc"+line);fmt.Println(row)`, `[b"a".as_slice(), b"bc", line.as_slice()].concat()`},
@@ -49,7 +49,7 @@ func TestLinesOfAFileKeepTheirBytes(t *testing.T) {
 		{orError, `line,err:=f(lines.Text());if err!=nil{fmt.Println(err);return};fmt.Println(line)`, "fn f(s: &[u8]) -> Result<Vec<u8>, Box<dyn Error>>"},
 		{orError, `line,err:=f(lines.Text());if err!=nil{return};fmt.Println(line)`, "Ok(s.to_vec())"},
 		{orError, `line,err:=f(lines.Text());if err!=nil{return};line+="a";fmt.Println(line)`, `line.extend_from_slice(b"a");`},
-		{orError, `if line,err:=f(lines.Text());err==nil{fmt.Println("a"+line)}`, `write_bytes(&[b"a", &line, b"\n"]);`},
+		{orError, `if line,err:=f(lines.Text());err==nil{fmt.Println("a"+line)}`, `write_all(&[b"a", line.as_slice(), b"\n"].concat()).unwrap();`},
 		{orError + `;func g(s string)(string,error){line,err:=f(s);if err!=nil{return "",err};return line,nil}`, `line,err:=g(lines.Text());if err!=nil{return};fmt.Println(line)`, "let line = f(s)?;"},
 		{orError + `;func g(s string)(string,error){return f(s)}`, `line,err:=g(lines.Text());if err!=nil{return};fmt.Println(line)`, "fn g(s: &[u8]) -> Result<Vec<u8>, Box<dyn Error>>"},
 		{`func f(s string)(string,int){return s,1};func g(s string)(string,int){return f(s)}`, `line,n:=g(lines.Text());fmt.Println(line,n)`, "fn g(s: &[u8]) -> (Vec<u8>, isize)"},
@@ -132,7 +132,7 @@ func TestListsOfLinesKeepBytes(t *testing.T) {
 	if len(out.Refusals) > 0 {
 		t.Fatal(out.Refusals)
 	}
-	for _, wanted := range []string{"&[Vec<u8>]", "Vec<Vec<u8>>", "write_bytes("} {
+	for _, wanted := range []string{"&[Vec<u8>]", "Vec<Vec<u8>>", "write_all("} {
 		if !strings.Contains(rendered(out), wanted) {
 			t.Errorf("missing %s: %s", wanted, rendered(out))
 		}

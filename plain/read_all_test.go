@@ -19,7 +19,7 @@ func main(){`
 			continue
 		}
 		rust := rendered(out)
-		for _, want := range []string{"read_to_end", "read /dev/stdin:", "exit(1)", "chrono::Local::now()"} {
+		for _, want := range []string{"read_to_end", "std::io::stdin()", "exit(1)", "chrono::Local::now()"} {
 			if !strings.Contains(rust, want) {
 				t.Errorf("missing %s in %s", want, rust)
 			}

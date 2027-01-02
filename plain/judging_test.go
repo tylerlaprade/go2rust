@@ -118,7 +118,7 @@ func TestPlansAreOfTheTreeThatIsWritten(t *testing.T) {
 }
 
 func TestNoPlanIsKeptFromBeforeOrder(t *testing.T) {
-	filledWhileWriting := []string{"active", "keptPath", "scannerCalls"}
+	filledWhileWriting := []string{"active", "scannerCalls"}
 	working := []string{"sources", "whys"}
 	carried := []string{"Package", "local", "underscores", "receivers", "restores", "leftOut"}
 	tried := map[string]bool{}

@@ -163,6 +163,6 @@ func TestNumericStemIsNotARustBinding(t *testing.T) {
 }
 
 func TestPathNameDoesNotBecomeTheError(t *testing.T) {
-	writes(t, `func main(){error:="out";if err:=os.Remove(error);err!=nil{fmt.Println(err)}}`, `map_err(|cause| file_error("remove", &error, &cause))`)
+	writes(t, `func main(){error:="out";if err:=os.Remove(error);err!=nil{fmt.Println(err)}}`, `if let Err(err) = remove(&error) { println!("{err}"); }`)
 	writes(t, `func main(){path:="out";defer os.Remove(path);fmt.Println(path)}`, "let saved_path =")
 }

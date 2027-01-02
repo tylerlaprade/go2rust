@@ -280,9 +280,11 @@ func (e *writer) planBindings(body *ast.BlockStmt) {
 		}
 		if c, ok := n.(*ast.CallExpr); ok {
 			name := e.functionName(c)
-			_, deferred := e.parents[c].(*ast.DeferStmt)
-			if slices.Contains(writesText, name) || name == "bufio.Writer.Flush" && !deferred {
-				mark(c.Fun.(*ast.SelectorExpr).X)
+			if slices.Contains(writesText, name) || name == "bufio.Writer.Flush" {
+				receiver := c.Fun.(*ast.SelectorExpr).X
+				if !e.flushes[e.object(receiver)] {
+					mark(receiver)
+				}
 			}
 		}
 		if s, ok := n.(ast.Stmt); ok {

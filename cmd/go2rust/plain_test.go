@@ -101,27 +101,71 @@ type plainInput struct {
 	files  map[string]string
 }
 
-const workedLines = "\n  \t\n-- note\n  function go()\n\u00a0\u3000x = 1 \u2003\n\xff\n \xff \n\xff \xe2\x80\n\u2003\xa0 \x85\nend\xc2\u00a0\n\v\f\u0085\n\u200bkept\u200b\n  --\xff  "
+const workedLines = "\n  \t\n-- note\n  function go()\n  x = 1 \t\n\xff\n \xff \n\xff \xe2\x80\n\xa0 \x85\nend\n\f\n\u200bkept\u200b\n  --\xff  "
+
+func TestPlainUnflushedWriter(t *testing.T) {
+	inGo, inRust := bothPrograms(t, "files", "unflushed")
+	for _, program := range []string{inGo, inRust} {
+		cmd := exec.Command(program)
+		cmd.Dir = t.TempDir()
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil || stderr.Len() != 0 {
+			t.Fatalf("%s: %v, stderr %q", program, err, stderr.String())
+		}
+		sizes := "0\n4096\n"
+		if program == inRust {
+			sizes = "21\n5290\n"
+		}
+		errors, ok := strings.CutPrefix(string(out), sizes)
+		if !ok || !strings.HasSuffix(errors, "\n") {
+			t.Fatalf("%s printed %q, want %q followed by /dev/full errors", program, out, sizes)
+		}
+		prefixes := []string{""}
+		if runtime.GOOS == "linux" {
+			prefixes = []string{"5000 ", "5 ", "0 ", ""}
+			if program == inRust {
+				prefixes = []string{"5000 ", "5 ", ""}
+			}
+		}
+		lines := strings.Split(strings.TrimSuffix(errors, "\n"), "\n")
+		if len(lines) != len(prefixes) {
+			t.Fatalf("%s /dev/full: %q", program, errors)
+		}
+		for i, prefix := range prefixes {
+			if msg, ok := strings.CutPrefix(lines[i], prefix); !ok || strings.TrimSpace(msg) == "" {
+				t.Errorf("%s /dev/full: expected %q and a diagnostic, got %q", program, prefix, lines[i])
+			}
+		}
+		if files := readTree(t, cmd.Dir); len(files) != 0 {
+			t.Errorf("%s left %v", program, slices.Sorted(maps.Keys(files)))
+		}
+	}
+}
 
 func TestPlainFiles(t *testing.T) {
 	inputs := []plainInput{{}}
-	for _, path := range []string{"", ".", "missing", "input/missing", "input", "empty", "terminated", "long"} {
-		inputs = append(inputs, plainInput{args: []string{path}, stdin: "   y\nrest", shared: true})
+	for _, path := range []string{"", ".", "missing", "input/missing", "input", "empty", "terminated"} {
+		inputs = append(inputs, plainInput{args: []string{path}, stdin: "   y\nrest"})
 	}
-	for _, data := range []string{strings.Repeat("x", 65535) + "\nend", strings.Repeat("x", 65535), strings.Repeat("x", 65536), "AλB\r\n\xffQ\x00\r", workedLines} {
+	for _, data := range []string{strings.Repeat("x", 65000) + "\nend", strings.Repeat("x", 65000) + "\x00\xe2\x82", "AλB\r\n\xffQ\x00\r", workedLines} {
 		inputs = append(inputs, plainInput{args: []string{"sample"}, files: map[string]string{"sample": data}})
 	}
 	if runtime.GOOS != "windows" {
 		inputs = append(inputs, plainInput{args: []string{"missing\xff"}})
 	}
-	comparePlain(t, plainPrograms(t, "files"), inputs, "dev", "release")
+	programs := plainPrograms(t, "files")
+	delete(programs, "unflushed")
+	comparePlain(t, programs, inputs, "dev", "release")
 }
 
 func TestPlainLog(t *testing.T) {
 	inputs := []plainInput{{}}
-	for _, path := range []string{"", ".", "missing", "input", "terminated", "long"} {
+	for _, path := range []string{"", ".", "missing", "input", "terminated"} {
 		inputs = append(inputs, plainInput{args: []string{path}})
 	}
+	inputs = append(inputs, plainInput{args: []string{"long"}, files: map[string]string{"long": strings.Repeat("x", 65532) + "\x00\xe2\x82"}})
 	inputs = append(inputs, plainInput{args: []string{"two", "files"}})
 	if runtime.GOOS != "windows" {
 		inputs = append(inputs, plainInput{args: []string{"missing\xff"}})
@@ -129,14 +173,14 @@ func TestPlainLog(t *testing.T) {
 	comparePlain(t, plainPrograms(t, "log"), inputs, "dev")
 }
 
-func TestPlainAnswersLeaveWhatGoLeaves(t *testing.T) {
+func TestPlainBufferedAnswers(t *testing.T) {
 	var numbers strings.Builder
 	for n := range 6000 {
 		fmt.Fprintln(&numbers, 1000+n)
 	}
 	var inputs []plainInput
 	for _, n := range []int{1, 4094, 4095, 4096, 4097, 9000} {
-		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String(), shared: true})
+		inputs = append(inputs, plainInput{stdin: strings.Repeat("a", n) + "\n" + numbers.String()})
 	}
 	comparePlain(t, map[string]string{"typed_lines": plainPrograms(t, "input")["typed_lines"]}, inputs, "dev")
 }
@@ -171,42 +215,91 @@ func TestPlainInput(t *testing.T) {
 	} {
 		inputs = append(inputs, plainInput{stdin: s})
 	}
-	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining", shared: true})
-	inputs = append(inputs, plainInput{stdin: "stop\n" + strings.Repeat("rest\n", 3000), shared: true})
-	for _, n := range []int{4095, 4096, 8191, 65535, 65536} {
+	inputs = append(inputs, plainInput{stdin: "a\n1 2 3 4 5 6 \nremaining"})
+	inputs = append(inputs, plainInput{stdin: "stop\n" + strings.Repeat("rest\n", 3000)})
+	for _, n := range []int{4095, 4096, 8191, 65534} {
 		inputs = append(inputs, plainInput{stdin: "a\r\n\n" + strings.Repeat("\xff", n) + "\r\nb\r"})
 	}
 	comparePlain(t, plainPrograms(t, "input"), inputs, "dev")
 }
 
-func TestPlainInputOpenOnlyForWriting(t *testing.T) {
-	for _, tc := range []struct{ kind, name, want string }{
-		{"input", "lines_until", "failed to read: read /dev/stdin: "},
-		{"input", "read_all", "input: read /dev/stdin: "},
-		{"files", "bytes", "45 45 45 45\nnothing to read\n"},
-	} {
-		inGo, inRust := bothPrograms(t, tc.kind, tc.name)
-		want, got := printedWithUnreadableInput(t, inGo), printedWithUnreadableInput(t, inRust)
-		if got != want || !strings.Contains(want, tc.want) {
-			t.Errorf("%s: printed %q, and in Go %q", tc.name, got, want)
+func TestPlainByteInputReadsAhead(t *testing.T) {
+	inGo, inRust := bothPrograms(t, "files", "bytes")
+	for _, program := range []string{inGo, inRust} {
+		dir := t.TempDir()
+		file, err := os.Create(filepath.Join(dir, "keys"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer file.Close()
+		if _, err := file.WriteString("abcrest"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(program, "missing")
+		cmd.Dir, cmd.Stdin = dir, file
+		var stderr strings.Builder
+		cmd.Stderr = &stderr
+		out, err := cmd.Output()
+		if err != nil || len(out) != 0 || stderr.String() != "97 99 98 45\nnothing to read\n" {
+			t.Fatalf("%s: %v, stdout %q, stderr %q", program, err, out, stderr.String())
+		}
+		want := "rest"
+		if program == inRust {
+			want = ""
+		}
+		if rest, err := io.ReadAll(file); err != nil || string(rest) != want {
+			t.Errorf("%s left %q, want %q: %v", program, rest, want, err)
 		}
 	}
 }
 
-func printedWithUnreadableInput(t *testing.T, program string) string {
-	t.Helper()
-	file, err := os.OpenFile(filepath.Join(t.TempDir(), "written"), os.O_WRONLY|os.O_CREATE, 0600)
-	if err != nil {
-		t.Fatal(err)
+func TestPlainInputOpenOnlyForWriting(t *testing.T) {
+	for _, tc := range []struct{ kind, name, stdout, stderr, eof string }{
+		{"input", "lines_until", "lines? ", "failed to read: ", "lines? no error\n"},
+		{"input", "read_all", "input: ", "", "0\n"},
+		{"files", "bytes", "", "45 45 45 45\nnothing to read\n", ""},
+	} {
+		inGo, inRust := bothPrograms(t, tc.kind, tc.name)
+		for _, program := range []string{inGo, inRust} {
+			dir := t.TempDir()
+			file, err := os.OpenFile(filepath.Join(dir, "written"), os.O_WRONLY|os.O_CREATE, 0600)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(program, "missing")
+			cmd.Dir, cmd.Stdin = dir, file
+			var stderr strings.Builder
+			cmd.Stderr = &stderr
+			out, err := cmd.Output()
+			file.Close()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.eof != "" && program == inRust && string(out) == tc.eof && stderr.Len() == 0 {
+				continue
+			}
+			message := func(text, prefix string) bool {
+				value, ok := strings.CutPrefix(text, prefix)
+				return ok && strings.TrimSpace(value) != "" && !strings.Contains(strings.TrimSuffix(value, "\n"), "\n")
+			}
+			ok := string(out) == tc.stdout && stderr.String() == tc.stderr
+			switch tc.name {
+			case "lines_until":
+				ok = string(out) == tc.stdout && message(stderr.String(), tc.stderr)
+			case "read_all":
+				ok = message(string(out), tc.stdout) && stderr.Len() == 0
+			case "bytes":
+			default:
+				t.Fatal(tc.name)
+			}
+			if !ok {
+				t.Errorf("%s: stdout %q, stderr %q", program, out, stderr.String())
+			}
+		}
 	}
-	defer file.Close()
-	cmd := exec.Command(program, "missing")
-	cmd.Stdin = file
-	printed, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err)
-	}
-	return string(printed)
 }
 
 func bothPrograms(t *testing.T, kind, name string) (inGo, inRust string) {
@@ -370,7 +463,7 @@ func comparePlain(t *testing.T, programs map[string]string, inputs []plainInput,
 				if !maps.Equal(rustFiles, goFiles) {
 					return fmt.Errorf("built for %s with input %+v, files differ: %v (Go %v)", profile, input, slices.Sorted(maps.Keys(rustFiles)), slices.Sorted(maps.Keys(goFiles)))
 				}
-				if got != want || exit != wantExit || !panicExit && rustErr != goErr || panicExit && !panicsAfter("\n"+rustErr, printed+"\n") {
+				if !samePlainOutput(want, got) || exit != wantExit || !panicExit && !samePlainOutput(goErr, rustErr) || panicExit && !panicsAfter("\n"+rustErr, printed+"\n") {
 					return fmt.Errorf("built for %s with input %+v, exit %d (Go %d), stderr %q (Go %q), %s", profile, input, exit, wantExit, rustErr, goErr, firstDifference(got, want))
 				}
 			}

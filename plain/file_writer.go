@@ -4,17 +4,14 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
-	"maps"
-	"slices"
 )
 
 var writesText = []string{"os.File.WriteString", "bufio.Writer.WriteString"}
 
 type writerPlan struct {
-	writers  map[types.Object]types.Object
-	wrapped  map[types.Object]token.Pos
-	flushes  map[types.Object]bool
-	keptPath map[types.Object]string
+	writers map[types.Object]types.Object
+	wrapped map[types.Object]token.Pos
+	flushes map[types.Object]bool
 }
 
 func (j *judge) newWriter(c *ast.CallExpr) {
@@ -26,43 +23,44 @@ func (j *judge) newWriter(c *ast.CallExpr) {
 	j.handles[c.Args[0]] = true
 	j.wrapped[file] = c.Pos()
 	j.writers[w] = file
-	set := j.parents[c].(*ast.AssignStmt)
-	block, ok := j.parents[set].(*ast.BlockStmt)
-	j.flushes[w] = false
-	if !ok || !j.functionBody(block) {
-		return
-	}
-	next := slices.Index(block.List, ast.Stmt(set)) + 1
-	if next == len(block.List) {
-		return
-	}
-	d, ok := block.List[next].(*ast.DeferStmt)
-	if ok && j.functionName(d.Call) == "bufio.Writer.Flush" && j.object(d.Call.Fun.(*ast.SelectorExpr).X) == w {
-		j.flushes[w] = true
-		j.handles[d] = true
-	}
-}
-
-func (j *judge) settleWriters() {
-	any := slices.Contains(slices.Collect(maps.Values(j.flushes)), true)
-	for w, flushes := range j.flushes {
-		if any && !flushes {
-			j.no(w, "one writer is flushed at the end and another isn't")
-		}
-	}
 }
 
 func (e *writer) bufferedWriter(c *ast.CallExpr) string {
-	e.helpers["writer"] = bufferedWriter
+	value := e.library("io") + "::BufWriter::with_capacity(4096, " + e.expr(c.Args[0]).prefix("&").code + ")"
 	if e.flushes[e.newLocal(c)] {
-		e.helpers["writer"] += flushAtEnd
+		e.uses("RefCell")
+		return "RefCell::new(" + value + ")"
 	}
-	return "writer(" + e.expr(c.Args[0]).prefix("&").code + ")"
+	return value
+}
+
+func (e *writer) outputBuffer(c *ast.CallExpr) rustExpr {
+	x := c.Fun.(*ast.SelectorExpr).X
+	out := e.expr(x)
+	if e.flushes[e.object(x)] {
+		return out.method("borrow_mut")
+	}
+	return out
+}
+
+func (e *writer) bufferResult(c *ast.CallExpr, call string) string {
+	switch e.parents[c].(type) {
+	case *ast.ExprStmt, *ast.DeferStmt:
+		return call + ".unwrap()"
+	}
+	return call
+}
+
+func (e *writer) writeBuffered(c *ast.CallExpr) string {
+	e.helpers["write_buffered"] = writeBuffered
+	out := e.outputBuffer(c).prefix("&mut ").code
+	text := e.asBytes(c.Args[0], asReference)
+	return e.bufferResult(c, "write_buffered("+out+", "+text+")")
 }
 
 func (e *writer) flush(c *ast.CallExpr) string {
 	e.importsWrite()
-	return e.expr(c.Fun.(*ast.SelectorExpr).X).method("flush").code
+	return e.bufferResult(c, e.outputBuffer(c).method("flush").code)
 }
 
 func (e *writer) importsWrite() {
@@ -71,56 +69,20 @@ func (e *writer) importsWrite() {
 	}
 }
 
-const bufferedWriter = `
-pub(super) fn writer(file: &std::fs::File) -> Writer<'_> {
-    Writer { file, text: Vec::with_capacity(4096), error: None }
-}
-
-pub(super) struct Writer<'a> {
-    file: &'a std::fs::File,
-    text: Vec<u8>,
-    error: Option<(std::io::ErrorKind, String)>,
-}
-
-impl Writer<'_> {
-    fn result(&self) -> std::io::Result<()> {
-        self.error.as_ref().map_or(Ok(()), |(kind, text)| Err(std::io::Error::new(*kind, text.clone())))
+const writeBuffered = `
+pub(super) fn write_buffered(out: &mut std::io::BufWriter<&std::fs::File>, mut text: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let room = out.capacity() - out.buffer().len();
+    if !out.buffer().is_empty() && text.len() > room {
+        let (first, rest) = text.split_at(room);
+        out.write_all(first)?;
+        out.flush()?;
+        text = rest;
     }
-}
-
-impl std::io::Write for Writer<'_> {
-    fn write(&mut self, text: &[u8]) -> std::io::Result<usize> {
-        self.write_all(text).map(|()| text.len())
+    if text.len() == out.capacity() {
+        out.write_all(&text[..1])?;
+        text = &text[1..];
     }
-
-    fn write_all(&mut self, text: &[u8]) -> std::io::Result<()> {
-        self.result()?;
-        let room = 4096 - self.text.len();
-        if text.len() <= room {
-            self.text.extend(text);
-            return Ok(());
-        }
-        let now = if room == 4096 { text.len() } else { room };
-        self.text.extend(&text[..now]);
-        self.flush()?;
-        self.write_all(&text[now..])
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        self.result()?;
-        if let Err(error) = self.file.write_all(&self.text) {
-            self.error = Some((error.kind(), error.to_string()));
-        }
-        self.text.clear();
-        self.result()
-    }
-}
-`
-
-const flushAtEnd = `
-impl Drop for Writer<'_> {
-    fn drop(&mut self) {
-        let _ = std::io::Write::flush(self);
-    }
+    out.write_all(text)
 }
 `

@@ -12,7 +12,7 @@ func TestFailureValues(t *testing.T) {
 		ok   bool
 	}{
 		{`v,err:=strconv.Atoi("45x"); fmt.Println(v,err,errors.Is(err,strconv.ErrSyntax))`, true},
-		{`v,err:=strconv.Atoi("4\n"); fmt.Println(v,err,errors.Is(err,strconv.ErrSyntax))`, false},
+		{`v,err:=strconv.Atoi("4\n"); fmt.Println(v,err,errors.Is(err,strconv.ErrSyntax))`, true},
 		{`fmt.Println(errors.Is(errors.New("a"),errors.New("a")))`, true},
 		{`var a error; fmt.Println(errors.Is(a,nil))`, true},
 		{`fmt.Println(errors.Is(fmt.Errorf("%w %w",nil,nil),nil))`, false},
@@ -37,7 +37,7 @@ func TestANumberWhoseErrorIsNeverShown(t *testing.T) {
 		`n,err:=strconv.Atoi(s);if err!=nil{fmt.Println("no");return};fmt.Println(n)`:  `let Ok(n) = s.parse::<isize>() else { println!("no"); return; } ;`,
 		`n,err:=strconv.Atoi(s);if err!=nil{return};n++;fmt.Println(n)`:                `let Ok(mut n) = s.parse::<isize>() else { return; } ;`,
 		`n,err:=strconv.Atoi("9");if err!=nil{fmt.Println(n);return};fmt.Println(n)`:   `atoi("9")`,
-		`n,err:=strconv.Atoi("9");if err!=nil{fmt.Println(err);return};fmt.Println(n)`: `atoi("9")`,
+		`n,err:=strconv.Atoi("9");if err!=nil{fmt.Println(err);return};fmt.Println(n)`: `"9".parse::<isize>()`,
 		`if n,err:=strconv.Atoi("9");err==nil{fmt.Println(n)}else{fmt.Println(n)}`:     `atoi("9")`,
 	} {
 		out := Emit(checked(t, "package main\nimport (\"fmt\";\"strconv\")\nfunc show(s string){"+code+"}\nfunc main(){show(\"4\\n\")}"))
@@ -47,6 +47,31 @@ func TestANumberWhoseErrorIsNeverShown(t *testing.T) {
 		}
 		if text := strings.Join(strings.Fields(marks.ReplaceAllString(rendered(out), "")), " "); !strings.Contains(text, want) {
 			t.Errorf("%s: no %s in %s", code, want, text)
+		}
+	}
+}
+
+func TestAtoiWithCauses(t *testing.T) {
+	out := Emit(checked(t, `package main
+import ("errors";"fmt";"strconv")
+func main(){
+ for _,s:=range []string{"-9223372036854775809","9223372036854775808x","18446744073709551616x","++1","雪"}{
+  n,err:=strconv.Atoi(s)
+  fmt.Println(n,err,errors.Is(err,strconv.ErrSyntax),errors.Is(err,strconv.ErrRange))
+ }
+}`))
+	if len(out.Refusals) != 0 {
+		t.Fatal(out.Refusals)
+	}
+	text := rendered(out)
+	for _, want := range []string{"PosOverflow => isize::MAX", "NegOverflow => isize::MIN", "digits.parse::<usize>()", "downcast_ref::<std::num::ParseIntError>()", "&invalid_syntax()", "&out_of_range()"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("missing %s in\n%s", want, text)
+		}
+	}
+	for _, old := range []string{"strconv.Atoi: parsing", "invalid syntax", "value out of range", "Context", "fn wrap("} {
+		if strings.Contains(text, old) {
+			t.Errorf("%s is in\n%s", old, text)
 		}
 	}
 }

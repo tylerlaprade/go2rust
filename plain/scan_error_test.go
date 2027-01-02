@@ -25,7 +25,7 @@ func TestAScannersError(t *testing.T) {
 		want       []string
 	}{
 		{`"data"`, `for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{`let mut s = scan_lines(&file, "data");`, "for line in &mut s {", "if let Some(err) = &s.error {", `println!("reading: {err}");`, "error: Option<String>"}},
+if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{`let mut s = scan_lines(&file);`, "for line in &mut s {", "if let Some(err) = &s.error {", `println!("reading: {err}");`, "error: Option<std::io::Error>"}},
 		{`"data"`, `for s.Scan(){text:=s.Text();fmt.Println(text)}
 if err:=s.Err();err!=nil{fmt.Println(err);os.Exit(1)}`, []string{"for text in &mut s {", "process::exit(1)"}},
 		{`"data"`, `for s.Scan(){n++}
@@ -38,14 +38,14 @@ if err:=s.Err();err!=nil{fmt.Println(err)}else{n++}`, []string{"if let Some(err)
 if err:=s.Err();err!=nil{fmt.Println("failed")}
 if s.Err()!=nil{fmt.Println(n)}`, []string{"if s.error.is_some() {"}},
 		{`os.Args[1]`, `for s.Scan(){fmt.Println(s.Text())}
-if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file, env::args_os().nth(1).unwrap())", "path: impl AsRef<std::ffi::OsStr>", "error: Option<Vec<u8>>", `write_bytes(&[b"reading: ", err, b"\n"]);`}},
+if err:=s.Err();err!=nil{fmt.Println("reading:",err)}`, []string{"scan_lines(&file)", "error: Option<std::io::Error>", `println!("reading: {err}");`}},
 	} {
 		out := Emit(checked(t, scanProgram(tc.path, tc.loop)))
 		if len(out.Refusals) > 0 {
 			t.Errorf("%s: %v", tc.loop, out.Refusals)
 			continue
 		}
-		text := rendered(out)
+		text := onOneLine(rendered(out))
 		for _, want := range tc.want {
 			if !strings.Contains(text, want) {
 				t.Errorf("%s: missing %s: %s", tc.loop, want, text)

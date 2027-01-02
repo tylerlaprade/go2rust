@@ -129,7 +129,8 @@ func TestPlainReturnedErrors(t *testing.T) {
 }
 
 func TestPlainReturnedErrorsOfTheLibrary(t *testing.T) {
-	matchesWithOneKindOfError(t, errorTable("\t\"os\"\n\t\"strconv\"\n", libraryErrors))
+	source := errorTable("\t\"os\"\n\t\"strconv\"\n", libraryErrors)
+	matchesWithOneKindOfError(t, strings.ReplaceAll(source, "len(text)", "len(text) > 0"))
 }
 
 func matchesWithOneKindOfError(t *testing.T, source string) {

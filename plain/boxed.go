@@ -51,12 +51,12 @@ func planBoxes(judges []*judge) {
 			}
 		}
 		plan.numbers = plan.numbers || j.readsNumbers()
+		j.boxLibraryErrors()
 	}
 	if len(plan.functions) == 0 && !plan.numbers {
 		return
 	}
 	for _, j := range judges {
-		j.boxLibraryErrors()
 		j.boxCalls()
 	}
 	for _, j := range judges {
@@ -66,6 +66,9 @@ func planBoxes(judges []*judge) {
 	if len(plan.against) > 0 {
 		against := plan.against
 		plan = newBoxPlan()
+		for _, j := range judges {
+			j.boxLibraryErrors()
+		}
 		plan.against = against
 	}
 }
@@ -240,6 +243,9 @@ func (j *judge) boxSet(c *ast.CallExpr, set *ast.AssignStmt, pair bool) string {
 		}
 	}
 	check.passes = check.okay == nil && j.passesOn(check.test.Body, err)
+	if j.functionName(c) == "strconv.Atoi" {
+		j.boxes.library[err] = true
+	}
 	j.boxes.errors[err], j.boxes.tested[c] = true, !check.told
 	if next {
 		j.boxes.checks[set] = check
@@ -503,7 +509,11 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	last := ast.Unparen(r.Results[len(r.Results)-1])
 	switch {
 	case e.boxed(last):
-		return e.give(r, e.expr(last).code)
+		value := e.expr(last).code
+		if e.functionName(last) == "strconv.Atoi" {
+			value += ".map_err(|err| err.into())"
+		}
+		return e.give(r, value)
 	case e.TypesInfo.Types[last].IsNil() && len(r.Results) == 1:
 		return e.give(r, "Ok(())")
 	case e.TypesInfo.Types[last].IsNil():
@@ -517,7 +527,7 @@ func (e *writer) boxedReturn(r *ast.ReturnStmt) string {
 	}
 	if c, ok := last.(*ast.CallExpr); ok {
 		if e.boxes.atOnce[c] {
-			return e.failing(c) + "?;\n" + e.give(r, "Ok(())")
+			return e.expr(c).code + "?;\n" + e.give(r, "Ok(())")
 		}
 		return e.give(r, "Err("+e.boxedText(c)+".into())")
 	}

@@ -116,9 +116,7 @@ func (j *judge) planTyped() {
 				todo = append(todo, p)
 				continue
 			case "strconv.Atoi", "strconv.ParseInt":
-				if j.onlyTested(p) {
-					continue
-				}
+				continue
 			case "strings.Contains", "strings.HasPrefix", "strings.HasSuffix":
 				if p.Args[0] == x && j.wholeText(p.Args[1]) {
 					continue
@@ -156,7 +154,6 @@ func (j *judge) wholeText(x ast.Expr) bool {
 }
 
 func (e *writer) newLineReader(*ast.CallExpr) string {
-	e.helpers["standard_input"] = standardInput
 	e.helpers["LineReader"] = lineReader
 	return "LineReader::default()"
 }
@@ -195,7 +192,7 @@ impl LineReader {
             searched = self.unread.len();
             let mut buffer = [0; CAPACITY];
             let room = CAPACITY - searched % CAPACITY;
-            match standard_input().read(&mut buffer[..room]) {
+            match std::io::stdin().read(&mut buffer[..room]) {
                 Ok(read) if read > 0 => self.unread.extend_from_slice(&buffer[..read]),
                 _ => break searched,
             }
